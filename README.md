@@ -88,6 +88,7 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
 - **Desfazer na hora:** depois de apagar, o aviso mostra o botão **Desfazer** por 10 segundos.
 - **Restaurar depois:** na Lixeira, um toque em **Restaurar**. Se precisar de outra coisa que também está na lixeira (a pesagem
   precisa do lote), o app avisa e traz as duas. Se o lugar foi ocupado (outro lote entrou no piquete), volta sem o piquete e explica.
+  O piquete que não cabe mais na área do módulo (outro piquete usou a área) não volta: o motivo fica embaixo do item.
 - **Apagar todos os dados** e **Restaurar cópia** (arquivo) guardam antes uma **cópia inteira** do celular na Lixeira (as 3 últimas).
 - **Com a nuvem**, o servidor não apaga: só marca como apagado e guarda os dados. A lixeira é a mesma em todos os celulares da
   equipe, com quem apagou e quando; restaurar passa pelas mesmas regras de gravar (o vaqueiro não restaura lote, o consultor só olha).

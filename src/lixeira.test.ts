@@ -9,7 +9,7 @@ import {
   excluirRegistro, excluirIngrediente, comprarInsumo, saldoIngrediente, guardarCopiaInteira, COPIA_INTEIRA, MAX_COPIAS, registrarCompraLote, TABELAS,
 } from './db';
 import {
-  apagarTodosOsDados, contarLixeira, dependencias, listarLixeira, motivoNaoRestaura, restaurar, trocarPeloArquivo, voltarCopiaInteira,
+  apagarTodosOsDados, comTipo, contarLixeira, dependencias, listarLixeira, motivoNaoRestaura, restaurar, trocarPeloArquivo, voltarCopiaInteira,
 } from './lixeira';
 import { entrarNoPiquete, excluirOcupacao, quemEstaNoPiquete } from './pasto';
 import { excluirAnotacao, salvarAnotacao } from './anotacoes';
@@ -206,7 +206,7 @@ describe('lixeira no celular', () => {
     const f = await fazenda();
     const antes = await contagem();
     const pm = await excluirModulo(f.mod);
-    expect((await listarLixeira())[0]).toMatchObject({ titulo: 'Módulo Módulo 1', detalhe: 'Junto: 2 piquetes.' });
+    expect((await listarLixeira())[0]).toMatchObject({ titulo: 'Módulo 1', detalhe: 'Junto: 2 piquetes.' });
     await restaurar(pm!);
     const pf = await excluirPropriedade(f.pid);
     expect(await contagem()).toMatchObject({ propriedades: 0, lotes: 0, piquetes: 0, pesagens: 0 });
@@ -216,6 +216,60 @@ describe('lixeira no celular', () => {
     await restaurar(pf!);
     expect(await contagem()).toEqual(antes);
     expect(await db.lixeira.count()).toBe(0);
+  });
+
+  it('piquete que não cabe mais na área do módulo não volta e explica (a mesma regra do cadastro)', async () => {
+    const f = await fazenda();
+    await db.modulos.update(f.mod, { areaHa: 10 }); // P1 + P2 = 10 ha
+    const pacote = (await excluirPiquetes([f.p2]))!;
+    await db.piquetes.add({ moduloId: f.mod, nome: 'P3', areaHa: 4, criadoEm: 0 }); // no lugar do P2
+    const antes = await contagem();
+    await expect(restaurar(pacote)).rejects.toThrow('Não dá para voltar "Piquete P2": ele tem 5 ha, mas o Módulo 1 tem 10 ha '
+      + 'e os outros piquetes já usam 9 ha. Aumente a área do módulo ou diminua outro piquete e restaure de novo.');
+    expect(await contagem()).toEqual(antes);
+    expect((await listarLixeira()).map((p) => p.titulo)).toEqual(['Piquete P2']);
+    // Só ele no módulo e maior que o módulo inteiro
+    await db.piquetes.where('moduloId').equals(f.mod).delete();
+    await db.modulos.update(f.mod, { areaHa: 3 });
+    await expect(restaurar(pacote)).rejects.toThrow('ele tem 5 ha, mas o Módulo 1 tem só 3 ha.');
+    // Aumentou a área do módulo: agora volta
+    await db.modulos.update(f.mod, { areaHa: 5 });
+    await restaurar(pacote);
+    expect(await db.piquetes.get(f.p2)).toMatchObject({ nome: 'P2', areaHa: 5 });
+    expect(await contarLixeira()).toBe(0);
+  });
+
+  it('com área no módulo: Desfazer logo depois de apagar o piquete e o módulo inteiro voltam sem barrar', async () => {
+    const f = await fazenda();
+    await db.modulos.update(f.mod, { areaHa: 10 }); // todo dividido: P1 + P2 = 10 ha
+    await restaurar((await excluirPiquetes([f.p2]))!);
+    await restaurar((await excluirPiquetes([f.p1, f.p2]))!); // os dois voltam juntos: a conta inclui o que já voltou
+    await restaurar((await excluirModulo(f.mod))!);
+    expect(await db.piquetes.where('moduloId').equals(f.mod).count()).toBe(2);
+    // Piquete sem área e módulo antigo sem área não pesam na conta
+    await db.piquetes.update(f.p2, { areaHa: undefined });
+    await restaurar((await excluirPiquetes([f.p2]))!);
+    await db.modulos.update(f.mod, { areaHa: undefined });
+    await db.piquetes.update(f.p2, { areaHa: 50 });
+    await restaurar((await excluirPiquetes([f.p2]))!);
+    expect(await contarLixeira()).toBe(0);
+  });
+
+  it('o título não repete o tipo quando o nome já começa com ele ("Lote 5", e não "Lote Lote 5")', async () => {
+    expect(comTipo('Lote', 'Lote 5')).toBe('Lote 5');
+    expect(comTipo('Lote', 'Nelore 1')).toBe('Lote Nelore 1');
+    expect(comTipo('Módulo', 'modulo 2')).toBe('modulo 2'); // sem acento e com letra pequena também
+    expect(comTipo('Fazenda', 'Fazenda Boa Vista')).toBe('Fazenda Boa Vista');
+    expect(comTipo('Piquete', 'Piquetão')).toBe('Piquete Piquetão');
+    expect(comTipo('piquete', undefined)).toBe('piquete');
+    const f = await fazenda();
+    await db.lotes.update(f.lote, { nome: 'Lote 5' });
+    await db.piquetes.update(f.p1, { nome: 'Piquete 1' });
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: f.lote, piqueteId: f.p1, data: '2026-11-01', cabecas: 40 });
+    await excluirRegistro('pesagens', (await db.pesagens.toCollection().first())!.id!);
+    await excluirPiquetes([f.p1]);
+    await excluirLote(f.lote);
+    expect((await listarLixeira()).map((p) => p.titulo)).toEqual(['Lote 5', 'Piquete 1', 'Pesagem do Lote 5 em 01/10/2026 (250 kg)']);
   });
 
   it('anotação apagada volta sem o piquete, se o piquete também foi apagado', async () => {
