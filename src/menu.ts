@@ -73,6 +73,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'pasto piquete capim lotacao ua hectare ndvi satelite descanso verde modulo' },
   { id: 'sanidade', icone: '🩺', titulo: 'Sanidade', curto: 'Sanidade', descricao: 'Vacinas marcadas, carência para abate e prazos do ano', para: '/sanidade', secao: 'rebanho',
     palavras: 'sanidade calendario carencia vacina agenda brucelose aftosa declaracao rebanho prazo lembrete' },
+  { id: 'rastreabilidade', icone: '📍', titulo: 'Rastreabilidade', descricao: 'CAR, ITR, CCIR, GTA, PNIB e a localização da fazenda para vender à Europa', para: '/rastreabilidade', secao: 'rebanho',
+    palavras: 'rastreabilidade rastrear car itr ccir gta guia transito pnib sisbov europa ue eudr exportacao mapa localizacao coordenada documento' },
   { id: 'fazenda', icone: '🏡', titulo: 'Fazenda, módulos e piquetes', descricao: 'Cadastrar e mudar a fazenda, os módulos (retiros) e os piquetes', para: '/fazenda', secao: 'rebanho',
     palavras: 'fazenda propriedade modulo retiro piquete area hectare cadastro cadastrar municipio nome' },
 
