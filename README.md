@@ -80,6 +80,21 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
 - **Avisos com seta (›)** levam para onde se resolve: pesar o lote, aba Saúde ou Dinheiro do lote, ficha do piquete, Estoque ou Sanidade.
 - **Fazenda**: o dono e o gerente mudam o nome, o município e a área da fazenda pelo botão "Editar".
 
+## Lixeira (nada some de verdade)
+
+- **Tudo o que se apaga vai para a Lixeira** (*Menu › Lixeira*): lote, pesagem, venda, trato, batida, vacina, lançamento, custo fixo,
+  lembrete, funcionário, fórmula, ingrediente, anotação, entrada em piquete, piquete, módulo e fazenda. O que sai junto vai no mesmo
+  pacote (o lote com as pesagens, os tratos e as vacinas dele) e volta junto, com o mesmo registro de antes.
+- **Desfazer na hora:** depois de apagar, o aviso mostra o botão **Desfazer** por 10 segundos.
+- **Restaurar depois:** na Lixeira, um toque em **Restaurar**. Se precisar de outra coisa que também está na lixeira (a pesagem
+  precisa do lote), o app avisa e traz as duas. Se o lugar foi ocupado (outro lote entrou no piquete), volta sem o piquete e explica.
+- **Apagar todos os dados** e **Restaurar cópia** (arquivo) guardam antes uma **cópia inteira** do celular na Lixeira (as 3 últimas).
+- **Com a nuvem**, o servidor não apaga: só marca como apagado e guarda os dados. A lixeira é a mesma em todos os celulares da
+  equipe, com quem apagou e quando; restaurar passa pelas mesmas regras de gravar (o vaqueiro não restaura lote, o consultor só olha).
+  O que foi apagado antes da Lixeira existir volta para ela com os dados da auditoria (migração `20261125020000_lixeira.sql`).
+- Continuam apagando de verdade só **Apagar minha conta** e **apagar a fazenda da nuvem** (LGPD, confirmados por escrito) e trocar
+  de conta no mesmo celular (os dados da outra pessoa saem do aparelho).
+
 Para ligar a nuvem, siga [CONFIGURAR.md](CONFIGURAR.md). Segurança em [SEGURANCA.md](SEGURANCA.md) e privacidade em [PRIVACIDADE.md](PRIVACIDADE.md).
 
 ## Para desenvolver
@@ -105,6 +120,7 @@ A cada envio para `main`, o GitHub Actions roda os testes e publica o app no Git
 - `src/faixas.ts`: faixa adequada de cada nutriente por tipo de fórmula (com as fontes); `src/comparar.ts`: comparação de produtos.
 - `src/relatorios.ts` e `src/exportar.ts`: tabelas dos relatórios, Excel e PDF gerados no próprio celular.
 - `src/db.ts`: banco local (Dexie/IndexedDB), regras de estoque/trato e cópia de segurança.
+- `src/lixeira.ts`: lista, restaura e confere a Lixeira; `src/components/Apagar.tsx`: o "Desfazer" depois de apagar.
 - `src/nuvem/`: sincronização, login e equipe (`sinc.ts`, `cliente.ts`) e os testes do servidor.
 - `src/balanca.ts`: balança Bluetooth.
 - `src/pasto.ts` e `src/pastoGeo.ts`: contas do pasto, ocupação dos piquetes, leitura do NDVI e contorno do piquete; `supabase/functions/ndvi`: busca do satélite.
@@ -121,3 +137,9 @@ A cada envio para `main`, o GitHub Actions roda os testes e publica o app no Git
 - **Toda tela tem Voltar.** O `Topo` já mostra o botão "Voltar" (só o Início fica sem). Se a tela abrir um formulário dentro dela, ponha também um botão "Cancelar".
 - **Toda função tem caminho fácil.** Tela ou ação nova entra em `src/menu.ts` (título, ícone, palavras que a pessoa falaria e quem pode ver); o teste `src/menu.test.ts` falha se uma tela principal do `App.tsx` ficar fora do Menu. Aviso que tem onde resolver leva `para` (o endereço da tela). As abas ficam no endereço (`/lotes/12?aba=saude`, `/financeiro?aba=fixos`, `/simular?aba=comparar`) para um botão abrir direto nelas.
 - O teste de ponta a ponta (passo 20) confere as duas regras em todas as telas da lista `telas`: acrescente lá as telas novas.
+- **Apagar sempre pela Lixeira.** Numa tela, nunca chame `db.<tabela>.delete()`: use uma função `excluir...`/`desfazer...` de
+  `src/db.ts` (ou `excluirRegistro(tabela, id)`), que passa por `naLixeira`, e mostre o Desfazer com `useApagar()`
+  (`src/components/Apagar.tsx`). Tudo o que for apagado dentro da mesma `naLixeira` vira um pacote só. Quando é o próprio app
+  trocando um registro por outro (não a pessoa apagando), use `trocaDoApp`: não vai para a lixeira. Um teste em
+  `src/lixeira.test.ts` recusa `delete()` direto nas telas. Tabela nova: confira em `src/lixeira.ts` o título (`tituloDe`) e se
+  alguma referência pode ficar vazia ao restaurar (`PODE_FICAR_SEM`).

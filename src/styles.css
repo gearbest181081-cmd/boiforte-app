@@ -228,6 +228,9 @@ table.tab td.n, table.tab th.n { text-align: right; }
   background: #222; color: #fff; padding: 14px 16px; border-radius: 12px; font-size: 17px; box-shadow: 0 4px 16px rgba(0,0,0,.3);
 }
 .toast.erro { background: var(--alerta); color: #fff; }
+.toast.com-acao { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; }
+.toast.com-acao > span { flex: 1; }
+.toast-acao { flex: none; background: #fff; color: #1b1b1b; border: 0; border-radius: 10px; min-height: 48px; padding: 0 18px; font-size: 17px; font-weight: 700; cursor: pointer; }
 
 .vazio { text-align: center; padding: 30px 10px; }
 .vazio .grande { font-size: 54px; }
@@ -301,3 +304,9 @@ button.link { background: none; border: 0; padding: 4px 0; color: var(--verde); 
 .abas-rolagem .opcao { flex: none; padding: 6px 14px; min-height: 48px; }
 .marcar { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 17px; cursor: pointer; }
 .marcar input[type=checkbox] { width: 24px; height: 24px; min-height: 24px; padding: 0; flex: none; }
+
+/* Lixeira */
+.item-lixeira-topo { display: flex; gap: 12px; align-items: flex-start; }
+.item-lixeira-ic { font-size: 30px; line-height: 1.1; flex: none; }
+.item-lixeira-topo > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.item-lixeira-topo b { font-size: 17px; overflow-wrap: anywhere; }

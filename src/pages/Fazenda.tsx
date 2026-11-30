@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, useSearchParams } from 'react-router-dom';
-import { db, excluirPiquetes, excluirPropriedade, type Modulo, type Piquete, type Propriedade } from '../db';
+import { db, excluirModulo, excluirPropriedade, type Modulo, type Piquete, type Propriedade } from '../db';
+import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { atualizarModulo, dicaAreaPiquete, FOLGA_AREA_HA, lotacaoModulo, novoModulo, novoPiquete, ocupantesAtuais, usoDaArea } from '../pasto';
 import { fmtNum } from '../calc';
 import { CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
@@ -81,14 +82,13 @@ function FormPropriedade({ p, aoSalvar, aoCancelar }: { p?: Propriedade; aoSalva
 }
 
 function CartaoPropriedade({ p, editar }: { p: Propriedade; editar?: () => void }) {
-  const aviso = useAviso();
+  const apagarComDesfazer = useApagar();
   const modulos = useLiveQuery(() => db.modulos.where('propriedadeId').equals(p.id!).toArray(), [p.id]);
   const nLotes = useLiveQuery(() => db.lotes.where('propriedadeId').equals(p.id!).count(), [p.id]);
   const [novoMod, setNovoMod] = useState(false);
   const apagar = async () => {
-    if (!window.confirm(`Apagar a fazenda "${p.nome}" com todos os lotes, pesagens, módulos e piquetes? Não dá para desfazer.`)) return;
-    await excluirPropriedade(p.id!);
-    aviso('Fazenda apagada.');
+    if (!window.confirm(`Apagar a fazenda "${p.nome}" com todos os lotes, pesagens, módulos e piquetes? ${VAI_PARA_LIXEIRA}`)) return;
+    await apagarComDesfazer(() => excluirPropriedade(p.id!), `Fazenda "${p.nome}" apagada.`);
   };
   return (
     <div className="cartao">
@@ -109,6 +109,7 @@ function CartaoPropriedade({ p, editar }: { p: Propriedade; editar?: () => void 
 
 function BlocoModulo({ m }: { m: Modulo }) {
   const aviso = useAviso();
+  const apagarComDesfazer = useApagar();
   const piquetes = useLiveQuery(() => db.piquetes.where('moduloId').equals(m.id!).toArray(), [m.id]);
   const ocupantes = useLiveQuery(() => ocupantesAtuais(), [piquetes]);
   const [nome, setNome] = useState('');
@@ -130,9 +131,8 @@ function BlocoModulo({ m }: { m: Modulo }) {
     } catch (e) { aviso((e as Error).message, true); }
   };
   const apagarMod = async () => {
-    if (!window.confirm(`Apagar o módulo "${m.nome}" e seus piquetes (com o histórico de entradas, saídas e satélite)?`)) return;
-    await excluirPiquetes((piquetes ?? []).map((p) => p.id!));
-    await db.modulos.delete(m.id!);
+    if (!window.confirm(`Apagar o módulo "${m.nome}" e seus piquetes (com o histórico de entradas, saídas e satélite)? ${VAI_PARA_LIXEIRA}`)) return;
+    await apagarComDesfazer(() => excluirModulo(m.id!), `Módulo "${m.nome}" apagado.`);
   };
   const lot = lotacaoModulo(piquetes ?? [], ocupantes ?? [], m.areaHa);
   return (

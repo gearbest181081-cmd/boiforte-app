@@ -2,7 +2,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Animal, type CategoriaCria } from '../db';
+import { db, excluirRegistro, type Animal, type CategoriaCria } from '../db';
+import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import {
   ativoCria, cabecas, cabecasGrupo, calcularIpm, CATEGORIAS_CRIA, custoBezerro, decisoesCria, estacaoAtualOuProxima, historicoMatriz, idadeDias, idadeTexto,
   METODOS_MONTA, projecaoDesmama, rotuloAnimal, saidaPrevista, sugestoesDescarte, TIPOS_GRUPO, uaGrupo, ultimosPesos,
@@ -142,6 +143,7 @@ export function LinhaAnimal({ a, hoje, peso, extra }: { a: Animal; hoje: string;
 
 function Reproducao({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
   const aviso = useAviso();
+  const apagar = useApagar();
   const papel = usePapel();
   const [nova, setNova] = useState(false);
   const est = estacaoAtualOuProxima(d.estacoes, hoje);
@@ -172,7 +174,7 @@ function Reproducao({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
       {[...d.estacoes].sort((a, b) => (a.inicio < b.inicio ? 1 : -1)).map((e) => (
         <div key={e.id} className="cartao linha-lote">
           <span><b>{e.nome}</b><div className="mudo">{fmtData(e.inicio)} a {fmtData(e.fim)} · {METODOS_MONTA[e.metodo]}</div></span>
-          {pode && <button className="remover" aria-label="Apagar estação" onClick={async () => { if (window.confirm(`Apagar a ${e.nome}?`)) await db.estacoes.delete(e.id!); }}>×</button>}
+          {pode && <button className="remover" aria-label="Apagar estação" onClick={async () => { if (window.confirm(`Apagar a ${e.nome}? ${VAI_PARA_LIXEIRA}`)) await apagar(() => excluirRegistro('estacoes', e.id!), 'Estação apagada.'); }}>×</button>}
         </div>
       ))}
       {pode && (nova ? <FormEstacao fechar={() => setNova(false)} aviso={aviso} /> : <button className="btn sec largo" onClick={() => setNova(true)}>+ Estação de monta</button>)}

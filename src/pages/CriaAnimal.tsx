@@ -1,7 +1,8 @@
 // Cria: ficha do animal (identificação, mãe e pai, filhos, curva até a desmama, histórico de crias, saúde e saída).
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { db, type Animal } from '../db';
+import { db, excluirRegistro, type Animal } from '../db';
+import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import {
   alertaPermanencia, calcularIpm, CATEGORIAS_CRIA, historicoMatriz, idadeDias, idadeTexto, pontosAnimal, projecaoDesmama, rotuloAnimal, saidaPrevista, TIPOS_REPRODUCAO,
 } from '../cria';
@@ -19,6 +20,7 @@ export function AnimalCria() {
   const aid = Number(id);
   const nav = useNavigate();
   const aviso = useAviso();
+  const apagar = useApagar();
   const papel = usePapel();
   const d = useCria();
   const [foto, setFoto] = useState<string | null>(null);
@@ -110,7 +112,7 @@ export function AnimalCria() {
               <tbody>
                 {pesos.map((p) => (
                   <tr key={p.id}><td>{fmtData(p.data)}{p.obs ? <div className="mudo" style={{ fontSize: 13 }}>{p.obs}</div> : null}</td><td className="n">{fmtKg(p.peso)}</td>
-                    <td>{pode && <button className="remover" aria-label="Apagar pesagem" onClick={async () => { if (window.confirm('Apagar esta pesagem?')) await db.pesosCria.delete(p.id!); }}>×</button>}</td></tr>
+                    <td>{pode && <button className="remover" aria-label="Apagar pesagem" onClick={async () => { if (window.confirm(`Apagar esta pesagem? ${VAI_PARA_LIXEIRA}`)) await apagar(() => excluirRegistro('pesosCria', p.id!), 'Pesagem apagada.'); }}>×</button>}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -161,7 +163,7 @@ export function AnimalCria() {
               <div key={e.id} className="cartao linha-lote" style={{ padding: '8px 12px' }}>
                 <span>{fmtData(e.data)} · {TIPOS_REPRODUCAO[e.tipo]}{e.resultado ? `: ${e.resultado}` : ''}{e.touroId === a.id ? ` (vaca ${porId.get(e.matrizId)?.brinco ?? '?'})` : ''}
                   {e.semen ? <div className="mudo" style={{ fontSize: 13 }}>Sêmen {e.semen}</div> : null}</span>
-                {pode && <button className="remover" aria-label="Apagar evento" onClick={async () => { if (window.confirm('Apagar este evento?')) await db.reproducao.delete(e.id!); }}>×</button>}
+                {pode && <button className="remover" aria-label="Apagar evento" onClick={async () => { if (window.confirm(`Apagar este evento? ${VAI_PARA_LIXEIRA}`)) await apagar(() => excluirRegistro('reproducao', e.id!), 'Evento apagado.'); }}>×</button>}
               </div>
             ))}
           </>

@@ -5,16 +5,17 @@ import { analisarLotes, useTudo } from '../hooks';
 import { calcularVenda, NOMES_CATEGORIA } from '../financeiro';
 import { fmtData, fmtNum, fmtPct, hojeISO } from '../calc';
 import { CampoData, CampoNumero, CampoTexto, num, Opcoes, useAviso } from '../components/ui';
+import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 
 /** Aba Dinheiro do lote. abrir: já mostra o formulário (quando a pessoa veio de "Vender" ou "Lançar compra" no Menu). */
 export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' | 'saida' }) {
+  const apagarComDesfazer = useApagar();
   const t = useTudo();
   const [form, setForm] = useState<'compra' | 'saida' | null>(abrir === 'saida' && lote.encerrado ? null : abrir ?? null);
   const analise = useMemo(() => (t ? analisarLotes(t).find((a) => a.info.lote.id === lote.id) : undefined), [t, lote.id]);
   const vendas = useLiveQuery(() => db.vendas.where('loteId').equals(lote.id!).toArray(), [lote.id]);
   const compra = useLiveQuery(() => db.lancamentos.where('[origem+refId]').equals(['compra_lote', lote.id!]).first(), [lote.id]);
-  const aviso = useAviso();
   if (!analise || !t) return null;
   const d = analise.dre;
   const linhas = Object.entries(d.custos).sort((a, b) => b[1] - a[1]);
@@ -62,7 +63,7 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
                   <tr key={v.id}>
                     <td>{fmtData(v.data)}<div className="mudo" style={{ fontSize: 13 }}>{v.tipo === 'morte' ? 'Morte' : `Venda${v.comprador ? ' · ' + v.comprador : ''}`}</div></td>
                     <td className="n">{v.cabecas}</td><td className="n">{v.pesoMedio ? fmtNum(v.pesoMedio, 0) : '—'}</td><td className="n">{rs(v.valorLiquido, 0)}</td>
-                    <td><button className="remover" aria-label="Desfazer saída" onClick={async () => { if (window.confirm('Desfazer esta saída? As cabeças voltam para o lote.')) { await desfazerSaida(v.id!); aviso('Saída desfeita.'); } }}>×</button></td>
+                    <td><button className="remover" aria-label="Desfazer saída" onClick={async () => { if (window.confirm(`Desfazer esta saída? As cabeças voltam para o lote. ${VAI_PARA_LIXEIRA}`)) await apagarComDesfazer(() => desfazerSaida(v.id!), 'Saída desfeita. As cabeças voltaram para o lote.'); }}>×</button></td>
                   </tr>
                 ))}
               </tbody>

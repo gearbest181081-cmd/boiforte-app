@@ -1,5 +1,5 @@
 // Cria: gravações no banco do celular (grupos, animais, reprodução, pesagens e desmama).
-import { db, type Animal, type Desmama, type EventoReprodutivo, type Grupo } from './db';
+import { db, naLixeira, trocaDoApp, type Animal, type Desmama, type EventoReprodutivo, type Grupo } from './db';
 import { ErroValidacao } from './validar';
 import { diasEntre, hojeISO } from './calc';
 import { ativoCria, cabecasGrupo, proximaVersao, resumoPacote, uaGrupo, type ItemDesmama, type LotacaoCria } from './cria';
@@ -26,7 +26,7 @@ export async function salvarGrupo(d: Omit<Grupo, 'id' | 'criadoEm'>, id?: number
 export async function excluirGrupo(id: number) {
   const n = await db.animais.where('grupoId').equals(id).filter((a) => ativoCria(a)).count();
   if (n) throw new ErroValidacao(`O grupo ainda tem ${n} animal(is). Mude-os de grupo antes de apagar.`);
-  await db.grupos.delete(id);
+  return naLixeira(() => db.grupos.delete(id));
 }
 
 /** Brinco (ou chip) já usado por outro animal ativo? */
@@ -202,7 +202,8 @@ export async function desfazerDesmama(id: number) {
     const outros = (await db.vendas.where('loteId').equals(l).count()) + (await db.fornecimentos.where('loteId').equals(l).count());
     if (pes > 1 || outros) throw new ErroValidacao('O lote da desmama já tem pesagem, trato ou venda. Não dá mais para desfazer.');
   }
-  await db.transaction('rw', [db.animais, db.lotes, db.pesagens, db.desmamas, db.pesosCria], async () => {
+  // Desfazer a desmama é o app voltando atrás no que ele mesmo criou (o lote da desmama): não vai para a lixeira.
+  await trocaDoApp([db.animais, db.lotes, db.pesagens, db.desmamas, db.pesosCria], async () => {
     for (const it of d.itens) {
       await db.animais.update(it.animalId, { loteId: null, grupoId: it.grupoId ?? d.grupoId ?? null, categoria: 'bezerro' });
       await db.pesosCria.where('animalId').equals(it.animalId).filter((x) => x.data === d.data && x.obs === 'Desmama').delete();

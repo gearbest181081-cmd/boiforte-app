@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type FinalidadeGta, type Gta } from '../db';
+import { db, excluirRegistro, type FinalidadeGta, type Gta } from '../db';
+import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { fmtData, hojeISO } from '../calc';
 import { cabecasGta, conferirRastreabilidade, fichaLote, FINALIDADES_GTA, notaRastreabilidade, type AnimalId, type ItemRastro } from '../rastreabilidade';
 import { compartilharArquivo, gerarPdf, linkWhatsApp } from '../exportar';
@@ -152,6 +153,7 @@ function FormGta({ gta, propInicial, props, lotes, podeMudar, aoSair, aviso }: {
   gta: Gta | null; propInicial?: number; props: { id?: number; nome: string; uf?: string }[]; lotes: { id?: number; nome: string; propriedadeId: number; encerrado?: boolean }[];
   podeMudar: boolean; aoSair: () => void; aviso: (m: string, erro?: boolean) => void;
 }) {
+  const apagarComDesfazer = useApagar();
   const [propId, setPropId] = useState(String(gta?.propriedadeId ?? propInicial ?? ''));
   const ufFazenda = props.find((p) => String(p.id) === propId)?.uf ?? '';
   const [f, setF] = useState(() => ({
@@ -181,10 +183,8 @@ function FormGta({ gta, propInicial, props, lotes, podeMudar, aoSair, aviso }: {
     aoSair();
   };
   const apagar = async () => {
-    if (!gta || !window.confirm('Apagar esta GTA do app? (o documento original continua valendo)')) return;
-    await db.gtas.delete(gta.id!);
-    aviso('GTA apagada.');
-    aoSair();
+    if (!gta || !window.confirm(`Apagar esta GTA do app? (o documento original continua valendo) ${VAI_PARA_LIXEIRA}`)) return;
+    if (await apagarComDesfazer(() => excluirRegistro('gtas', gta.id!), 'GTA apagada.')) aoSair();
   };
 
   return (

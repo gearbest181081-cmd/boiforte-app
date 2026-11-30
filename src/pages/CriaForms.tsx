@@ -10,6 +10,7 @@ import {
 import { coberturaEmMassa, desmamar, excluirGrupo, pesarCria, registrarParto, salvarAnimalCria, salvarEvento, salvarGrupo } from '../criaDb';
 import { fmtKg, fmtNum, hojeISO } from '../calc';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, Entrada, Indicador, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { BotaoFoto } from '../components/Foto';
 import { BotaoBalanca } from '../components/Balanca';
 import { comprimirFoto } from '../anotacoes';
@@ -48,6 +49,7 @@ export function GrupoCria() {
   const gid = novo ? 0 : Number(id);
   const nav = useNavigate();
   const aviso = useAviso();
+  const apagarComDesfazer = useApagar();
   const papel = usePapel();
   const d = useCria();
   const props = useLiveQuery(() => db.propriedades.toArray());
@@ -118,8 +120,8 @@ export function GrupoCria() {
         <SanidadeDe alvo={{ grupoId: g.id! }} qtd={cabecasGrupo(g.id!, d.animais)} />
         {pode && !animais.length && (
           <button className="btn perigo pequeno" style={{ marginTop: 14 }} onClick={async () => {
-            if (!window.confirm(`Apagar o grupo ${g.nome}?`)) return;
-            try { await excluirGrupo(g.id!); nav('/cria', { replace: true }); } catch (e) { aviso(erro(e), true); }
+            if (!window.confirm(`Apagar o grupo ${g.nome}? ${VAI_PARA_LIXEIRA}`)) return;
+            if (await apagarComDesfazer(() => excluirGrupo(g.id!), `Grupo ${g.nome} apagado.`)) nav('/cria', { replace: true });
           }}>Apagar grupo</button>
         )}
       </main>
