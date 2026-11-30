@@ -140,3 +140,16 @@ Pronto: o próximo envio para `main` publica o app já com a nuvem.
 1. Abra o app, *Menu › Nuvem e equipe*, entre com seu e-mail e o código.
 2. *Criar fazenda na nuvem*: os dados do celular sobem e você vira o dono.
 3. *Convidar* gera um código de 10 letras. No outro celular, entre e use o código.
+
+### Mapa de satélite nítido do piquete (Esri)
+
+A tela do piquete mostra o contorno sobre a foto de satélite da Esri (World Imagery). Sem chave, o app usa o endereço
+público da Esri, que serve para testes. Antes de abrir o app ao público, crie uma conta gratuita no
+**ArcGIS Location Platform** (https://location.arcgis.com), gere uma **chave de API** só com o serviço de basemaps,
+restrita ao endereço do app (referrer), e coloque no `.env.production`:
+
+```
+VITE_ARCGIS_KEY=a-chave-publica-da-esri
+```
+
+A chave é pública (vai no app); a proteção é a restrição de endereço no painel da Esri.

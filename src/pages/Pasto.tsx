@@ -14,6 +14,7 @@ import { AreaDoModulo, PassouDaArea } from '../components/AreaModulo';
 import { aceitarPonto, areaHa, lerContorno, limparContorno, type Ponto } from '../pastoGeo';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, Indicador, num, Topo, useAviso, useOnline } from '../components/ui';
 import { CapturaMidias, VerMidias } from '../components/Midias';
+import { ATRIBUICAO, enquadrar } from '../mapaSatelite';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { atualizarNdvi, fotoSatelite, nuvemConfigurada } from '../nuvem/cliente';
 import { sincronizarAgora, useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
@@ -348,53 +349,76 @@ function PainelNdvi({ p, serie }: { p: Piquete; serie: Ndvi[] }) {
   );
 }
 
-/** Foto do satélite: como o olho vê, ou o mapa do verde (onde o capim está fraco dentro do piquete). */
+/**
+ * Satélite do piquete, em três jeitos:
+ * - Mapa: foto nítida de satélite (Esri) com o contorno do piquete em cima. Não gasta a cota do Copernicus.
+ * - Mapa do verde: a mesma foto nítida com o verde do Sentinel-2 da data escolhida por cima (onde o capim está fraco).
+ * - Foto do dia: a foto do Sentinel-2 daquele dia (10 m por quadradinho), para comparar.
+ * As datas pulam as passagens com nuvem.
+ */
 function FotoSatelite({ p, serie }: { p: Piquete; serie: Ndvi[] }) {
   const est = useEstadoNuvem();
   const online = useOnline();
-  const datas = leiturasLimpas(serie).filter((x) => (x.nuvemPct ?? 0) <= 15).map((x) => x.data).reverse();
+  const datas = leiturasLimpas(serie).filter((x) => (x.nuvemPct ?? 0) <= 5).map((x) => x.data).reverse();
   const [aberta, setAberta] = useState(false);
-  const [tipo, setTipo] = useState<'verde' | 'cor'>('verde');
+  const [tipo, setTipo] = useState<'mapa' | 'verde' | 'cor'>('mapa');
   const [i, setI] = useState(0);
   const [url, setUrl] = useState<string>();
   const [estado, setEstado] = useState<'carregando' | 'erro' | 'ok'>('carregando');
   const [erro, setErro] = useState('');
   const data = datas[Math.min(i, datas.length - 1)];
   const fazenda = est?.fazenda?.id;
+  const enq = useMemo(() => (p.contorno ? enquadrar(p.contorno) : null), [p.contorno]);
+  const sentinel = tipo === 'mapa' ? null : tipo;
   useEffect(() => {
-    if (!aberta || !fazenda || !p.gid || !data) return;
+    if (!aberta || !sentinel || !fazenda || !p.gid || !data) return;
     let fim = false, u: string | undefined;
-    setEstado('carregando');
-    fotoSatelite(fazenda, p.gid, data, tipo)
+    setEstado('carregando'); setUrl(undefined);
+    fotoSatelite(fazenda, p.gid, data, sentinel)
       .then((b) => { if (fim) return; u = URL.createObjectURL(b); setUrl(u); setEstado('ok'); })
       .catch((e) => { if (!fim) { setErro((e as Error).message); setEstado('erro'); } });
     return () => { fim = true; if (u) URL.revokeObjectURL(u); };
-  }, [aberta, fazenda, p.gid, data, tipo]);
-  if (!datas.length || !fazenda || !p.gid || !nuvemConfigurada()) return null;
-  if (!aberta) return <button type="button" className="btn sec largo" data-testid="verFotoSatelite" disabled={!online} onClick={() => setAberta(true)}>📷 Ver a foto do satélite</button>;
+  }, [aberta, sentinel, fazenda, p.gid, data]);
+  if (!enq) return null;
+  const podeSentinel = !!datas.length && !!fazenda && !!p.gid && nuvemConfigurada();
+  if (!aberta) return <button type="button" className="btn sec largo" data-testid="verFotoSatelite" disabled={!online} onClick={() => setAberta(true)}>🗺️ Ver o piquete no mapa de satélite</button>;
+  // retângulo do piquete em lon/lat (a foto do Sentinel cobre exatamente isso)
+  const lats = p.contorno!.map((q) => q.lat), lons = p.contorno!.map((q) => q.lon);
+  const r = enq.retangulo(Math.min(...lats), Math.min(...lons), Math.max(...lats), Math.max(...lons));
+  const { caixa } = enq;
   return (
     <div className="cartao" data-testid="fotoSatelite" style={{ marginTop: 8 }}>
       <div className="botoes" role="radiogroup" aria-label="Tipo de foto">
-        <button type="button" role="radio" aria-checked={tipo === 'verde'} className={`btn ${tipo === 'verde' ? '' : 'sec'}`} onClick={() => setTipo('verde')}>🌱 Mapa do verde</button>
-        <button type="button" role="radio" aria-checked={tipo === 'cor'} className={`btn ${tipo === 'cor' ? '' : 'sec'}`} onClick={() => setTipo('cor')}>🛰️ Foto real</button>
+        <button type="button" role="radio" aria-checked={tipo === 'mapa'} className={`btn ${tipo === 'mapa' ? '' : 'sec'}`} onClick={() => setTipo('mapa')}>🗺️ Mapa</button>
+        {podeSentinel && <button type="button" role="radio" aria-checked={tipo === 'verde'} className={`btn ${tipo === 'verde' ? '' : 'sec'}`} onClick={() => setTipo('verde')}>🌱 Verde</button>}
+        {podeSentinel && <button type="button" role="radio" aria-checked={tipo === 'cor'} className={`btn ${tipo === 'cor' ? '' : 'sec'}`} onClick={() => setTipo('cor')}>🛰️ Foto do dia</button>}
       </div>
-      <div style={{ textAlign: 'center', margin: '10px 0', minHeight: 120, background: 'var(--fundo)', borderRadius: 8, padding: 6 }}>
-        {estado === 'ok' && url && <img src={url} alt={`${tipo === 'verde' ? 'Mapa do verde' : 'Foto do satélite'} do ${p.nome} em ${fmtData(data)}`} style={{ width: '100%', maxWidth: 400, imageRendering: 'auto' }} />}
-        {estado === 'carregando' && <p className="mudo" style={{ paddingTop: 40 }}>Buscando a foto do satélite…</p>}
-        {estado === 'erro' && <p className="mudo" style={{ paddingTop: 30 }}>{erro}</p>}
+      <div style={{ margin: '10px 0', borderRadius: 8, overflow: 'hidden', background: '#222' }}>
+        <svg viewBox={`${caixa.x} ${caixa.y} ${caixa.w} ${caixa.h}`} style={{ width: '100%', display: 'block' }} role="img"
+          aria-label={`${p.nome} no mapa de satélite`}>
+          {tipo !== 'cor' && enq.ladrilhos.map((t) => <image key={t.url} href={t.url} x={t.x * 256} y={t.y * 256} width={256} height={256} />)}
+          {sentinel && estado === 'ok' && url && <image href={url} x={r.x} y={r.y} width={r.w} height={r.h} preserveAspectRatio="none" opacity={tipo === 'verde' ? 0.6 : 1} />}
+          <path d={enq.contorno} fill="none" stroke="#fff" strokeWidth={caixa.w / 120} strokeLinejoin="round" />
+          <path d={enq.contorno} fill="none" stroke="#ffd400" strokeWidth={caixa.w / 240} strokeLinejoin="round" />
+        </svg>
       </div>
-      {tipo === 'verde' ? (
+      {sentinel && estado === 'carregando' && <p className="mudo" style={{ margin: 0 }}>Buscando a foto do satélite…</p>}
+      {sentinel && estado === 'erro' && <p className="mudo" style={{ margin: 0 }}>{erro}</p>}
+      {tipo === 'mapa' && <p className="mudo" style={{ margin: 0 }}>Foto de satélite nítida da região, com o contorno do piquete em amarelo. Não é do dia de hoje: serve para se localizar.</p>}
+      {tipo === 'verde' && (
         <p className="mudo" style={{ margin: 0 }}>
-          <b style={{ color: '#c53030' }}>■</b> fraco (capim rapado ou terra) · <b style={{ color: '#d69e2e' }}>■</b> médio · <b style={{ color: 'var(--verde)' }}>■</b> bom (capim verde e fechado) · <b style={{ color: '#999' }}>■</b> nuvem
+          Verde do capim em {fmtData(data)} por cima do mapa: <b style={{ color: '#c53030' }}>■</b> fraco · <b style={{ color: '#d69e2e' }}>■</b> médio · <b style={{ color: 'var(--verde)' }}>■</b> bom · <b style={{ color: '#999' }}>■</b> nuvem
         </p>
-      ) : (
-        <p className="mudo" style={{ margin: 0 }}>Como o satélite vê o piquete de cima. Cada quadradinho tem 10 metros, então a foto fica borrada de perto.</p>
       )}
-      <div className="linha-lote" style={{ marginTop: 8 }}>
-        <button type="button" className="btn sec" disabled={i >= datas.length - 1} onClick={() => setI(i + 1)}>‹ Antes</button>
-        <b>{fmtData(data)}</b>
-        <button type="button" className="btn sec" disabled={i === 0} onClick={() => setI(i - 1)}>Depois ›</button>
-      </div>
+      {tipo === 'cor' && <p className="mudo" style={{ margin: 0 }}>Foto do satélite Sentinel-2 em {fmtData(data)}. Cada quadradinho tem 10 metros, então serve para comparar datas, não para ver detalhes.</p>}
+      <p className="mudo" style={{ fontSize: '0.75em', margin: '4px 0 0' }}>{ATRIBUICAO}{sentinel ? ' · Copernicus Sentinel-2' : ''}</p>
+      {sentinel && (
+        <div className="linha-lote" style={{ marginTop: 8 }}>
+          <button type="button" className="btn sec" disabled={i >= datas.length - 1} onClick={() => setI(i + 1)}>‹ Antes</button>
+          <b>{fmtData(data)}</b>
+          <button type="button" className="btn sec" disabled={i === 0} onClick={() => setI(i - 1)}>Depois ›</button>
+        </div>
+      )}
     </div>
   );
 }
