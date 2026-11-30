@@ -11,7 +11,8 @@ import {
 } from '../pasto';
 import { ErroValidacao } from '../validar';
 import { AreaDoModulo, PassouDaArea } from '../components/AreaModulo';
-import { aceitarPonto, areaHa, lerContorno, limparContorno, type Ponto } from '../pastoGeo';
+import { aceitarPonto, areaHa, limparContorno, type Ponto } from '../pastoGeo';
+import { lerMapa, mesmoNome, type AreaMapa } from '../importarMapa';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, Indicador, num, Topo, useAviso, useOnline } from '../components/ui';
 import { CapturaMidias, VerMidias } from '../components/Midias';
 import { ATRIBUICAO, enquadrar } from '../mapaSatelite';
@@ -79,7 +80,7 @@ export function Pasto() {
       <Topo titulo="Pasto" />
       <main>
         {resumo?.length === 0 && (
-          <div className="dica">Cadastre os módulos e os piquetes em <Link to="/fazenda">Fazenda</Link>. Depois, mude o gado de piquete por aqui.</div>
+          <div className="dica">Cadastre os módulos e os piquetes em <Link to="/fazenda">Fazenda</Link> (ou importe o mapa do Google Earth inteiro por lá). Depois, mude o gado de piquete por aqui.</div>
         )}
         {resumo && resumo.length > 0 && (
           <div className="botoes">
@@ -471,13 +472,16 @@ function Contorno({ p }: { p: Piquete }) {
     setTrilha(null);
     await salvar(t);
   };
+  const [escolher, setEscolher] = useState<AreaMapa[] | null>(null);
   const importar = async (f: File | undefined) => {
-    if (!f) return;
-    if (f.size > 5 * 1024 * 1024) return aviso('Arquivo grande demais.', true);
-    const c = lerContorno(await f.text());
     if (arquivo.current) arquivo.current.value = '';
-    if (!c) return aviso('Não achei um polígono neste arquivo. Use KML (Google Earth) ou GeoJSON.', true);
-    await salvar(c);
+    if (!f) return;
+    let areas: AreaMapa[];
+    try { areas = lerMapa(new Uint8Array(await f.arrayBuffer())); } catch (e) { return aviso((e as Error).message, true); }
+    // Arquivo com o mapa inteiro: usa a área com o mesmo nome do piquete ou pergunta qual é.
+    const igual = areas.filter((a) => mesmoNome(a.nome, p.nome));
+    if (areas.length === 1 || igual.length === 1) return salvar((igual[0] ?? areas[0]).contorno);
+    setEscolher(areas);
   };
 
   return (
@@ -492,13 +496,23 @@ function Contorno({ p }: { p: Piquete }) {
             <button className="btn sec" onClick={() => { if (vigia.current != null) navigator.geolocation.clearWatch(vigia.current); vigia.current = null; setTrilha(null); }}>Cancelar</button>
           </div>
         </>
+      ) : escolher ? (
+        <>
+          <div className="dica">Este arquivo tem {escolher.length} áreas. Qual delas é o piquete {p.nome}?</div>
+          {escolher.map((a) => (
+            <button key={a.chave} type="button" className="btn sec largo" data-testid="escolherArea" onClick={() => { setEscolher(null); salvar(a.contorno); }}>
+              {a.nome} · {fmtNum(a.areaHa, 2)} ha
+            </button>
+          ))}
+          <button type="button" className="btn sec" onClick={() => setEscolher(null)}>Voltar</button>
+        </>
       ) : (
         <div className="botoes">
           <button className="btn sec" onClick={comecar}>📍 Andar em volta (GPS)</button>
-          <button className="btn sec" onClick={() => arquivo.current?.click()}>📄 Importar KML</button>
+          <button className="btn sec" onClick={() => arquivo.current?.click()}>📄 Importar KML ou KMZ</button>
         </div>
       )}
-      <input ref={arquivo} type="file" accept=".kml,.geojson,.json,application/vnd.google-earth.kml+xml,application/geo+json,application/json" hidden onChange={(e) => importar(e.target.files?.[0])} />
+      <input ref={arquivo} type="file" accept=".kml,.kmz,.geojson,.json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/geo+json,application/json" hidden onChange={(e) => importar(e.target.files?.[0])} />
     </div>
   );
 }

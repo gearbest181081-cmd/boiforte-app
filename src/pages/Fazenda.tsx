@@ -7,6 +7,7 @@ import { atualizarModulo, dicaAreaPiquete, FOLGA_AREA_HA, lotacaoModulo, novoMod
 import { fmtNum } from '../calc';
 import { CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { AreaDoModulo, PassouDaArea } from '../components/AreaModulo';
+import { ImportarMapa } from '../components/ImportarMapa';
 
 // Mudar os dados da fazenda: só dono e gerente (sem nuvem, quem usa o celular)
 import { usePapel } from '../nuvem/useNuvem';
@@ -86,6 +87,7 @@ function CartaoPropriedade({ p, editar }: { p: Propriedade; editar?: () => void 
   const modulos = useLiveQuery(() => db.modulos.where('propriedadeId').equals(p.id!).toArray(), [p.id]);
   const nLotes = useLiveQuery(() => db.lotes.where('propriedadeId').equals(p.id!).count(), [p.id]);
   const [novoMod, setNovoMod] = useState(false);
+  const [mapa, setMapa] = useState(false);
   const apagar = async () => {
     if (!window.confirm(`Apagar a fazenda "${p.nome}" com todos os lotes, pesagens, módulos e piquetes? ${VAI_PARA_LIXEIRA}`)) return;
     await apagarComDesfazer(() => excluirPropriedade(p.id!), `Fazenda "${p.nome}" apagada.`);
@@ -99,9 +101,15 @@ function CartaoPropriedade({ p, editar }: { p: Propriedade; editar?: () => void 
       </Link>
       {modulos?.map((m) => <BlocoModulo key={m.id} m={m} />)}
       <hr />
-      {novoMod
-        ? <FormModulo propriedadeId={p.id!} fechar={() => setNovoMod(false)} />
-        : <button className="btn sec pequeno" onClick={() => setNovoMod(true)}>+ Módulo</button>}
+      {mapa ? <ImportarMapa propriedadeId={p.id!} fechar={() => setMapa(false)} />
+        : novoMod
+          ? <FormModulo propriedadeId={p.id!} fechar={() => setNovoMod(false)} />
+          : (
+            <div className="botoes">
+              <button className="btn sec pequeno" onClick={() => setNovoMod(true)}>+ Módulo</button>
+              {editar && <button className="btn sec pequeno" data-testid="abrirImportarMapa" onClick={() => setMapa(true)}>🗺️ Importar mapa do Google Earth</button>}
+            </div>
+          )}
       <div className="botoes"><button className="btn perigo pequeno" onClick={apagar}>Apagar fazenda</button></div>
     </div>
   );
