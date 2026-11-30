@@ -26,7 +26,7 @@ function evaluatePixel(s) {
 export interface Ponto { lat: number; lon: number }
 export interface Leitura { data: string; ndvi: number; min?: number; max?: number; nuvemPct: number }
 
-const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
+export const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 export function somaDias(data: string, dias: number): string {
   return new Date(Date.parse(data + 'T00:00:00Z') + dias * 86400000).toISOString().slice(0, 10);
