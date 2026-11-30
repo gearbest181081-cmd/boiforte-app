@@ -24,6 +24,8 @@ export function Lixeira() {
   const [busca, setBusca] = useState('');
   const [quantos, setQuantos] = useState(POR_VEZ);
   const [ajustes, setAjustes] = useState<string[]>([]);
+  // Por que não voltou: embaixo do item, e fica até tentar de novo (o aviso de baixo sumiria em 5 segundos).
+  const [naoVoltou, setNaoVoltou] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
 
   const achados = useMemo(() => {
@@ -34,6 +36,7 @@ export function Lixeira() {
   const voltar = async (p: PacoteLixeira) => {
     if (ocupado) return;
     setOcupado(true);
+    setNaoVoltou(({ [p.pacote]: _, ...resto }) => resto);
     try {
       if (p.copia) {
         if (!window.confirm('Isto troca o que está no celular agora por esta cópia. O que está agora não se perde: fica guardado numa cópia aqui na Lixeira. Continuar?')) return;
@@ -48,7 +51,8 @@ export function Lixeira() {
       setAjustes(r.avisos);
       aviso(r.pacotes > 1 ? `Pronto, voltou: ${p.titulo} e mais ${r.pacotes - 1}.` : `Pronto, voltou: ${p.titulo}.`);
     } catch (e) {
-      aviso((e as Error).message, true);
+      const msg = (e as Error).message;
+      setNaoVoltou((x) => ({ ...x, [p.pacote]: msg }));
     } finally {
       setOcupado(false);
     }
@@ -94,6 +98,11 @@ export function Lixeira() {
                 <button className="btn sec pequeno largo" style={{ marginTop: 10 }} disabled={ocupado} onClick={() => voltar(p)}>
                   {p.copia ? 'Voltar esta cópia' : '↩ Restaurar'}
                 </button>
+              )}
+              {naoVoltou[p.pacote] && (
+                <div className="alerta ruim" role="alert" data-testid="nao-voltou" style={{ margin: '10px 0 0' }}>
+                  <span className="ic" aria-hidden="true">⚠️</span><div>{naoVoltou[p.pacote]}</div>
+                </div>
               )}
             </div>
           );

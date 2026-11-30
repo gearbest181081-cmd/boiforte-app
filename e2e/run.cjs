@@ -717,10 +717,40 @@ function confere(cond, msg) {
       await foto('27-lixeira');
       await item.getByRole('button', { name: /Restaurar/ }).click();
       await page.getByText(`Pronto, voltou: Lote ${LOTE}.`).waitFor();
+      // o aviso aparece logo que volta; a lista se atualiza um instante depois
+      await page.getByTestId('item-lixeira').filter({ hasText: `Lote ${LOTE}` }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
       confere(!(await page.getByTestId('item-lixeira').filter({ hasText: `Lote ${LOTE}` }).count()), 'restaurado sai da Lixeira');
       await abrirLote();
       await page.getByRole('radio', { name: /Pesagens/ }).click();
       confere((await page.locator('table.tab tbody tr').count()) === pesagensAntes, 'pela Lixeira o lote voltou inteiro');
+
+      // Piquete apagado cuja área foi usada por outro: não volta e o motivo fica embaixo do item.
+      await page.goto(URL + '#/fazenda');
+      const retiro = page.getByTestId('blocoModulo').filter({ hasText: 'Retiro 1' });
+      const vazio = retiro.locator('a.linha-lote', { hasText: 'vazio' }).first();
+      const piqApagado = (await vazio.locator('span').first().innerText()).split(' · ')[0].trim();
+      await vazio.click();
+      await page.getByRole('button', { name: 'Editar piquete' }).click();
+      await page.getByRole('button', { name: 'Apagar piquete' }).click();
+      await toast.getByText('Foi para a Lixeira').waitFor();
+      await toast.locator('span').click({ timeout: 1000 }).catch(() => {}); // fecha o aviso (some sozinho em 10 s)
+      await page.goto(URL + '#/fazenda');
+      const sobra = /sobram ([\d.,]+) ha/.exec(await retiro.getByTestId('areaModulo').innerText())?.[1] ?? '';
+      await retiro.getByRole('button', { name: '+ Piquete' }).click();
+      await retiro.getByLabel('Nome do piquete', { exact: true }).fill('Piquete novo');
+      await retiro.locator('input[name=piqueteArea]').fill(sobra);
+      await retiro.getByRole('button', { name: 'Salvar piquete' }).click();
+      await retiro.getByRole('link', { name: /Piquete novo/ }).waitFor();
+      await page.getByRole('link', { name: 'Menu', exact: true }).click();
+      await page.getByTestId('menu-lixeira').click();
+      const itemPiq = page.getByTestId('item-lixeira').filter({ hasText: piqApagado });
+      await itemPiq.getByRole('button', { name: /Restaurar/ }).click();
+      await itemPiq.getByTestId('nao-voltou').waitFor();
+      const motivoPiq = await itemPiq.getByTestId('nao-voltou').innerText();
+      confere(motivoPiq.includes(`Não dá para voltar "${piqApagado}": ele tem ${sobra} ha, mas o módulo Retiro 1 tem 50 ha e os outros piquetes já usam 50 ha.`),
+        'piquete que não cabe mais na área do módulo não volta, e o motivo fica embaixo do item');
+      confere((await itemPiq.count()) === 1, 'o piquete continua na Lixeira');
+      await foto('28-lixeira-area-do-modulo');
       await page.getByRole('link', { name: 'Início' }).click();
     }
 

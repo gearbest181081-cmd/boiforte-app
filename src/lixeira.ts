@@ -15,7 +15,7 @@ import { alvoDe, ORDEM_SINC, REFERENCIAS, trocarReferencias, VAQUEIRO_GRAVA, typ
 import { NOMES_TABELA } from './nuvem/nomes';
 import { fazendaLigada } from './nuvem/sinc';
 import { NOMES_CATEGORIA } from './financeiro';
-import { quemEstaNoPiquete } from './pasto';
+import { FOLGA_AREA_HA, quemEstaNoPiquete, usoDaArea } from './pasto';
 import { fmtData, fmtKg, fmtNum, hojeISO } from './calc';
 import { ErroValidacao } from './validar';
 
@@ -79,22 +79,30 @@ async function mapaDeNomes(todos: Apagado[]): Promise<Map<string, string>> {
   return m;
 }
 
+const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** "Lote Nelore 1", mas só "Lote 5" quando a pessoa já deu o nome de "Lote 5" (e não "Lote Lote 5"). */
+export function comTipo(tipo: string, nome: unknown): string {
+  const n = typeof nome === 'string' ? nome.trim() : '';
+  const t = semAcento(tipo), s = semAcento(n);
+  return !n ? tipo : s === t || s.startsWith(`${t} `) ? n : `${tipo} ${n}`;
+}
+
 function tituloDe(a: Apagado, nomes: Map<string, string>): string {
   const d = a.dados as Dados;
   const nome = (t: string, g: unknown) => (typeof g === 'string' ? nomes.get(chave(t, g)) : undefined);
   const lote = nome('lotes', d.loteId);
-  const doLote = lote ? ` do lote ${lote}` : '';
+  const doLote = lote ? ` do ${comTipo('lote', lote)}` : '';
   const em = d.data ? ` em ${fmtData(d.data)}` : '';
   switch (a.tabela) {
-    case 'propriedades': return `Fazenda ${d.nome}`;
-    case 'modulos': return `Módulo ${d.nome}`;
-    case 'piquetes': return `Piquete ${d.nome}`;
-    case 'lotes': return `Lote ${d.nome}`;
-    case 'grupos': return `Grupo ${d.nome}`;
+    case 'propriedades': return comTipo('Fazenda', d.nome);
+    case 'modulos': return comTipo('Módulo', d.nome);
+    case 'piquetes': return comTipo('Piquete', d.nome);
+    case 'lotes': return comTipo('Lote', d.nome);
+    case 'grupos': return comTipo('Grupo', d.nome);
     case 'animais': return `Animal brinco ${d.brinco}${doLote}`;
     case 'pesagens': return `Pesagem${doLote}${em} (${fmtKg(d.pesoMedio)})`;
-    case 'ingredientes': return `Ingrediente ${d.nome}`;
-    case 'formulas': return `Fórmula ${d.nome}`;
+    case 'ingredientes': return comTipo('Ingrediente', d.nome);
+    case 'formulas': return comTipo('Fórmula', d.nome);
     case 'batidas': { const f = nome('formulas', d.formulaId); return `Batida de ${fmtNum(d.kg, 0)} kg${f ? ` da ${f}` : ''}${em}`; }
     case 'fornecimentos': return `Trato${doLote}${em}`;
     case 'movimentos': {
@@ -105,14 +113,14 @@ function tituloDe(a: Apagado, nomes: Map<string, string>): string {
     case 'sanidade': return `${d.produto}${doLote}${em}${d.feito ? '' : ' (agendado)'}`;
     case 'vendas': return `${d.tipo === 'morte' ? 'Morte' : 'Venda'} de ${d.cabecas} cabeça${d.cabecas === 1 ? '' : 's'}${doLote}${em}`;
     case 'lancamentos': return `${d.descricao || NOMES_CATEGORIA[d.categoria] || 'Lançamento'} (${moeda(d.valor)})${em}`;
-    case 'custosFixos': return `Custo fixo ${d.nome}`;
-    case 'funcionarios': return `Funcionário ${d.nome}`;
-    case 'lembretes': return `Lembrete ${d.titulo}`;
+    case 'custosFixos': return comTipo('Custo fixo', d.nome);
+    case 'funcionarios': return comTipo('Funcionário', d.nome);
+    case 'lembretes': return comTipo('Lembrete', d.titulo);
     case 'anotacoes': return `Anotação: ${curto(d.texto)}`;
     case 'ocupacoes': {
       const quem = nome(d.tipo === 'grupo' ? 'grupos' : 'lotes', d.ocupanteId);
       const p = nome('piquetes', d.piqueteId);
-      return `Entrada${quem ? ` do ${d.tipo === 'grupo' ? 'grupo' : 'lote'} ${quem}` : ''}${p ? ` no piquete ${p}` : ''} em ${fmtData(d.entrada)}`;
+      return `Entrada${quem ? ` do ${comTipo(d.tipo === 'grupo' ? 'grupo' : 'lote', quem)}` : ''}${p ? ` no ${comTipo('piquete', p)}` : ''} em ${fmtData(d.entrada)}`;
     }
     default: return `${NOMES_TABELA[a.tabela] ?? a.tabela}${d.nome ? ` ${d.nome}` : ''}`;
   }
@@ -391,7 +399,7 @@ class Restauracao {
         const outro = await quemEstaNoPiquete(reg.piqueteId);
         if (outro) {
           const p = await db.piquetes.get(reg.piqueteId);
-          this.avisos.push(`${titulo} voltou sem piquete: o piquete ${p?.nome ?? ''} agora tem ${outro.tipo === 'lote' ? 'o lote' : 'o grupo'} ${outro.nome}.`);
+          this.avisos.push(`${titulo} voltou sem piquete: o ${comTipo('piquete', p?.nome)} agora tem o ${comTipo(outro.tipo === 'lote' ? 'lote' : 'grupo', outro.nome)}.`);
           reg.piqueteId = null;
         }
         return true;
@@ -402,7 +410,7 @@ class Restauracao {
         const lote = await db.lotes.get(reg.loteId);
         if (!lote) return true;
         if (lote.qtdCabecas < reg.cabecas) {
-          throw new ErroValidacao(`Não dá para voltar "${titulo}": o lote ${lote.nome} tem ${lote.qtdCabecas} cabeça${lote.qtdCabecas === 1 ? '' : 's'} agora.`);
+          throw new ErroValidacao(`Não dá para voltar "${titulo}": o ${comTipo('lote', lote.nome)} tem ${lote.qtdCabecas} cabeça${lote.qtdCabecas === 1 ? '' : 's'} agora.`);
         }
         const resto = lote.qtdCabecas - reg.cabecas;
         await db.lotes.update(lote.id!, resto === 0 ? { qtdCabecas: 0, encerrado: true, dataSaida: reg.data } : { qtdCabecas: resto });
@@ -423,6 +431,20 @@ class Restauracao {
         return true;
       }
       case 'ocupacoes': return this.ajustarOcupacao(reg, titulo);
+      case 'piquetes': {
+        // A soma das áreas dos piquetes não passa da área do módulo: a mesma regra do cadastro (src/pasto.ts) e do
+        // servidor (20261124204700_area_modulo.sql). O módulo pode ter diminuído ou ganhado piquete depois que este
+        // foi apagado. Os piquetes que voltam antes nesta mesma restauração já estão na conta.
+        const area = Number(reg.areaHa) || 0;
+        const modulo = area > 0 && reg.moduloId != null ? await db.modulos.get(reg.moduloId) : undefined;
+        if (!modulo) return true;
+        const u = usoDaArea(modulo, await db.piquetes.where('moduloId').equals(reg.moduloId).toArray());
+        if (u.areaModulo == null || u.usada + area <= u.areaModulo + FOLGA_AREA_HA) return true;
+        const ha = (v: number) => `${fmtNum(v, 2)} ha`;
+        const tem = u.usada > FOLGA_AREA_HA ? `${ha(u.areaModulo)} e os outros piquetes já usam ${ha(u.usada)}` : `só ${ha(u.areaModulo)}`;
+        throw new ErroValidacao(`Não dá para voltar "${titulo}": ele tem ${ha(area)}, mas o ${comTipo('módulo', modulo.nome)} tem ${tem}. `
+          + 'Aumente a área do módulo ou diminua outro piquete e restaure de novo.');
+      }
     }
     return true;
   }
@@ -457,7 +479,7 @@ class Restauracao {
       if (quem.piqueteId == null && !(await quemEstaNoPiquete(reg.piqueteId))) {
         await db.table(tab).update(quem.id, { piqueteId: reg.piqueteId });
         const p = await db.piquetes.get(reg.piqueteId);
-        this.avisos.push(`${tab === 'lotes' ? 'O lote' : 'O grupo'} ${quem.nome} voltou para o piquete ${p?.nome ?? ''}.`);
+        this.avisos.push(`O ${comTipo(tab === 'lotes' ? 'lote' : 'grupo', quem.nome)} voltou para o ${comTipo('piquete', p?.nome)}.`);
       } else {
         // os animais estão em outro lugar agora: a entrada que voltou fica fechada
         const hoje = hojeISO();
