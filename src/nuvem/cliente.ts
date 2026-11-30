@@ -206,11 +206,25 @@ export async function lerFoto<T>(fazenda: string, tipo: 'rotulo' | 'balanca' | '
 // ---------- NDVI do satélite ----------
 
 /** Pede para buscar agora o NDVI dos piquetes da fazenda (dono/gerente; o servidor limita a 2 por hora). */
+/**
+ * Erro de uma função do servidor em palavras, com um código curto no fim para achar a causa:
+ * (sem conexão) = o pedido nem chegou (função não publicada, bloqueio de origem/CORS ou sem internet);
+ * (erro N) = a função respondeu com o código N sem explicar.
+ */
+async function erroDaFuncao(error: unknown, padrao: string): Promise<Error> {
+  const ctx = (error as { context?: Response }).context;
+  const corpo = await ctx?.clone?.().json?.().catch(() => null);
+  if (corpo?.erro) return new Error(String(corpo.erro));
+  const status = ctx && typeof ctx.status === 'number' ? ctx.status : null;
+  if (status) console.warn('função do servidor', status, await ctx!.text?.().catch(() => ''));
+  else console.warn('função do servidor', (error as Error)?.message);
+  return new Error(`${padrao} (${status ? `erro ${status}` : 'sem conexão'})`);
+}
+
 export async function atualizarNdvi(fazenda: string): Promise<{ piquetes: number; leituras: number; falhas?: number; motivo?: string }> {
   const { data, error } = await (await sb()).functions.invoke('ndvi', { body: { fazenda } });
   if (error) {
-    const corpo = await (error as { context?: Response }).context?.json?.().catch(() => null);
-    throw new Error(corpo?.erro ?? 'Não deu para falar com o satélite agora. Tente mais tarde.');
+    throw await erroDaFuncao(error, 'Não deu para falar com o satélite agora. Tente mais tarde.');
   }
   return data as { piquetes: number; leituras: number; falhas?: number; motivo?: string };
 }
@@ -226,8 +240,7 @@ export async function fotoSatelite(fazenda: string, piquete: string, data: strin
   if (guardada) return guardada.blob();
   const { data: img, error } = await (await sb()).functions.invoke('ndvi', { body: { fazenda, foto: tipo, piquete, data } });
   if (error) {
-    const corpo = await (error as { context?: Response }).context?.json?.().catch(() => null);
-    throw new Error(corpo?.erro ?? 'Não deu para buscar a foto do satélite agora. Tente mais tarde.');
+    throw await erroDaFuncao(error, 'Não deu para buscar a foto do satélite agora. Tente mais tarde.');
   }
   if (!(img instanceof Blob) || !img.size) throw new Error('O satélite não mandou a foto.');
   const png = img.type === 'image/png' ? img : new Blob([await img.arrayBuffer()], { type: 'image/png' });
