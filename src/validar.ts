@@ -52,6 +52,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
     semDesmate: BOOL, car: TXT(60), carSituacao: ENUM(SITUACOES_CAR_V, false), cib: TXT(20), itrAno: NUM(1990, 2100, false, true),
     ccir: TXT(20), ccirAno: NUM(1990, 2100, false, true), codEstab: TXT(30), ie: TXT(30),
   },
+  // areaHa do módulo: a soma das áreas dos piquetes não pode passar dela (gatilho em 20261124204700_area_modulo.sql).
   modulos: {
     id: ID(false), propriedadeId: ID(), nome: TXT(80, true), areaHa: NUM(0.01, 1_000_000), sistema: ENUM(['rotacionado', 'continuo'], false),
     diasOcupacao: NUM(1, 365, false, true), diasDescanso: NUM(0, 365, false, true), capacidadeUA: NUM(0, 50), criadoEm: CRIADO,
