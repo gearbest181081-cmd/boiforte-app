@@ -67,6 +67,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'relatorio pesagem pdf excel whatsapp mandar enviar compartilhar imprimir curva' },
   { id: 'fase', icone: '🔁', titulo: 'Passar lote para outra fase', descricao: 'Ex.: da RIP para a TIP, guardando o histórico', para: '/lotes?escolher=fase', acesso: 'gerencia',
     palavras: 'fase rip tip passar mudar recria engorda confinamento terminacao' },
+  { id: 'cria', icone: '🐄', titulo: 'Cria', curto: 'Cria', descricao: 'Vacas, touros, prenhez, partos, desmama e bezerros', para: '/cria', secao: 'rebanho',
+    palavras: 'cria vaca matriz touro prenhez prenha parto pariu nascimento bezerro bezerra desmama inseminacao iatf monta estacao ipm toque' },
   { id: 'pasto', icone: '🌱', titulo: 'Pasto e piquetes', curto: 'Pasto', descricao: 'Lotação, descanso dos piquetes e satélite (NDVI)', para: '/pasto', secao: 'rebanho',
     palavras: 'pasto piquete capim lotacao ua hectare ndvi satelite descanso verde modulo' },
   { id: 'sanidade', icone: '🩺', titulo: 'Sanidade', curto: 'Sanidade', descricao: 'Vacinas marcadas, carência para abate e prazos do ano', para: '/sanidade', secao: 'rebanho',

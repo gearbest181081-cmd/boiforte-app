@@ -98,6 +98,9 @@ function CartaoPropriedade({ p, editar }: { p: Propriedade; editar?: () => void 
     <div className="cartao">
       <div className="linha-lote"><h3>{p.nome} <span className="mudo" style={{ fontWeight: 400 }}>· {nLotes ?? 0} lotes</span></h3>{editar && <button type="button" className="btn sec pequeno" onClick={editar} data-testid="editarFazenda">✏️ Editar</button>}</div>
       <p className="mudo">{[p.municipio, p.uf].filter(Boolean).join(' / ')}{p.areaHa ? ` · ${p.areaHa} ha` : ''}</p>
+      <Link to={`/fazenda/${p.id}/documentos`} className="btn sec largo" style={{ marginBottom: 8 }}>
+        {p.lat != null || (p.contorno?.length ?? 0) >= 3 ? '📍 ' : ''}Documentos e localização (CAR, ITR, GPS)
+      </Link>
       {modulos?.map((m) => <BlocoModulo key={m.id} m={m} />)}
       <hr />
       <div className="com-mic">
