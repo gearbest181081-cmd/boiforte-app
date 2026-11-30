@@ -6,7 +6,7 @@
 // Segredos (só no servidor): CDSE_CLIENT_ID e CDSE_CLIENT_SECRET (conta gratuita do Copernicus Data Space), CRON_SECRET.
 // Cota gratuita do Copernicus: 10.000 pedidos e 10.000 unidades de processamento por mês; cada piquete gasta 1 pedido por rodada.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { anel, CDSE_ESTATISTICA, CDSE_IMAGEM, CDSE_TOKEN, lerResposta, pedidoEstatistica, pedidoImagem, pixelsDoPoligono, somaDias, type TipoFoto } from '../_shared/ndvi.ts';
+import { anel, CDSE_ESTATISTICA, CDSE_IMAGEM, CDSE_TOKEN, lerResposta, pedidoEstatistica, pedidoImagem, pixelsDoPoligono, RE_DATA, somaDias, type TipoFoto } from '../_shared/ndvi.ts';
 
 const ORIGEM = Deno.env.get('APP_ORIGIN') ?? '';
 const MAX = Math.min(Number(Deno.env.get('NDVI_MAX_PIQUETES') ?? 250) || 250, 2000);
@@ -35,7 +35,6 @@ async function tokenCdse(): Promise<string> {
   return (await r.json()).access_token;
 }
 
-const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Foto do satélite de um piquete (cores reais ou mapa do verde), pedida por quem é da fazenda.
