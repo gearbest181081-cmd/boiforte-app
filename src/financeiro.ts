@@ -197,6 +197,54 @@ export function dreLote(p: {
   };
 }
 
+// ---------- Preço mínimo de venda ----------
+
+export interface PrecoMinimo {
+  /** O que ainda falta voltar: custo total + custo de oportunidade − vendas já feitas. */
+  aCobrir: number;
+  cabecas: number;
+  pesoAtual: number | null;
+  arrobasCab: number | null;
+  /** Preço de venda (bruto, antes da comissão) que só empata. null: sem cabeças. */
+  porCabeca: number | null;
+  porArroba: number | null;
+  /** O mesmo, sem contar o custo de oportunidade: abaixo disso o lote perde dinheiro de verdade. */
+  porCabecaSemOportunidade: number | null;
+  porArrobaSemOportunidade: number | null;
+  /** As vendas já feitas pagaram tudo: o que entrar agora é lucro. */
+  jaSePagou: boolean;
+}
+
+/**
+ * Preço mínimo para vender o que sobrou do lote HOJE sem prejuízo.
+ * Tudo o que o lote gastou (compra, trato, sanidade, mão de obra, custos rateados, folha e o custo
+ * de oportunidade), menos o que já entrou de vendas, dividido pelas cabeças que ainda estão no lote.
+ * A comissão de venda sai do preço bruto, então o mínimo já vem "por dentro": bruto × (1 − comissão) = custo.
+ * Frete da venda não entra (só se sabe na hora).
+ */
+export function precoMinimoVenda(d: DreLote, rendimento: number, comissaoPct: number): PrecoMinimo {
+  const cabecas = Math.max(0, d.cabecasAtuais);
+  const fator = 1 - Math.min(Math.max(comissaoPct, 0), 0.5);
+  const arrobasCab = d.pesoAtual && d.pesoAtual > 0 ? arrobas(d.pesoAtual, rendimento) : null;
+  const aCobrir = d.custoTotal + d.oportunidade - d.receitas;
+  const aCobrirSemOp = d.custoTotal - d.receitas;
+  const cab = (v: number) => (cabecas > 0 ? Math.max(0, v) / fator / cabecas : null);
+  const arr = (v: number | null) => (v != null && arrobasCab ? v / arrobasCab : null);
+  const porCabeca = cab(aCobrir), porCabecaSemOportunidade = cab(aCobrirSemOp);
+  return {
+    aCobrir, cabecas, pesoAtual: d.pesoAtual, arrobasCab,
+    porCabeca, porArroba: arr(porCabeca),
+    porCabecaSemOportunidade, porArrobaSemOportunidade: arr(porCabecaSemOportunidade),
+    jaSePagou: d.custoTotal > 0 && aCobrir <= 0,
+  };
+}
+
+/** Preço mínimo por @ para um animal do lote: o custo por cabeça é o mesmo, as arrobas são as dele. */
+export function precoMinimoArrobaAnimal(m: PrecoMinimo, pesoAnimal: number | null, rendimento: number): number | null {
+  if (m.porCabeca == null || !pesoAnimal || pesoAnimal <= 0) return null;
+  return m.porCabeca / arrobas(pesoAnimal, rendimento);
+}
+
 // ---------- DRE da fazenda (por período / ciclo) e fluxo de caixa ----------
 
 export interface DrePeriodo { receitas: Record<string, number>; despesas: Record<string, number>; totalReceitas: number; totalDespesas: number; resultado: number }

@@ -392,12 +392,23 @@ function confere(cond, msg) {
     await page.getByText('Falta lançar a compra do lote').waitFor({ state: 'detached' });
     // 40 × 3.000 × 1,02 + 1.000 = 123.400
     confere(/Compra de animais[\s\S]*?R\$\s123\.400,00/.test(await page.locator('main').innerText()), 'compra do lote = R$ 123.400,00 (comissão e frete)');
+    // preço mínimo: 123.400 + trato + oportunidade, com a comissão de 2% por dentro, dividido por 40 cab
+    const minCab = Number((await page.getByTestId('precoMinimoCabeca').innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
+    confere(minCab > 123400 / 0.98 / 40 && minCab < 123400 / 0.98 / 40 + 200, `preço mínimo por cabeça cobre a compra (${minCab})`);
+    confere((await page.getByTestId('precoMinimoArroba').innerText()).includes('R$'), 'preço mínimo por @ aparece');
+    await page.getByTestId('precoMinimo').screenshot({ path: path.join(FOTOS, '14a-preco-minimo.png') });
     await page.getByRole('button', { name: 'Venda ou morte' }).click();
     await page.locator('input[name=saidaCab]').fill('10');
     await page.locator('input[name=saidaPeso]').fill('366');
     await page.locator('input[name=saidaPreco]').fill('320');
     // 10 × 366 × 50% ÷ 15 × 320 = 39.040 − 2% = 38.259,20
     confere(/Líquido: R\$\s38\.259,20/.test(await page.locator('main').innerText()), 'prévia da venda líquida = R$ 38.259,20');
+    confere(await page.getByTestId('vendaAcimaMinimo').isVisible(), 'venda a R$ 320/@ fica acima do preço mínimo');
+    await page.locator('input[name=saidaPreco]').fill('150');
+    await page.getByTestId('vendaAbaixoMinimo').waitFor();
+    await page.getByTestId('vendaAbaixoMinimo').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(FOTOS, '14b-venda-abaixo-do-minimo.png') });
+    await page.locator('input[name=saidaPreco]').fill('320');
     await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await page.getByRole('heading', { name: 'Saídas' }).waitFor();
     const fin = await page.locator('main').innerText();
@@ -405,6 +416,11 @@ function confere(cond, msg) {
     confere(/Vendas \(líquido\)[\s\S]*?R\$\s38\.259,20/.test(fin), 'venda entra no DRE do lote');
     confere((await page.getByTestId('resultadoLote').innerText()).includes('R$'), 'resultado do lote calculado');
     await foto('14-lote-dinheiro');
+    await page.getByRole('radio', { name: 'Resumo' }).click();
+    confere((await page.getByTestId('resumoPrecoMinimo').innerText()).includes('/@'), 'Resumo do lote mostra o preço mínimo por @');
+    await page.getByTestId('resumoPrecoMinimo').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(FOTOS, '14c-resumo-preco-minimo.png') });
+    await page.getByRole('radio', { name: 'Dinheiro' }).click();
 
     console.log('13. Saúde do lote: carência');
     await page.getByRole('radio', { name: 'Saúde' }).click();

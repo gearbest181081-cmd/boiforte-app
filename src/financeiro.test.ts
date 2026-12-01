@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cabecaDias, cabecasNoDia, calcularVenda, custoCompra, custoMensalFuncionario, drePeriodo, dreLote, fluxoCaixa, folhaAtiva, folhaComoFixos, NOMES_CATEGORIA, ratear, variacao, type LoteFin, type VendaFin } from './financeiro';
+import { cabecaDias, cabecasNoDia, calcularVenda, custoCompra, custoMensalFuncionario, drePeriodo, dreLote, fluxoCaixa, folhaAtiva, folhaComoFixos, NOMES_CATEGORIA, precoMinimoArrobaAnimal, precoMinimoVenda, ratear, variacao, type LoteFin, type VendaFin } from './financeiro';
 
 describe('compra e venda (planilha)', () => {
   it('custo de compra do Macho 1º lote: 30 × 3.260 × 1,02 + 850 = R$ 100.606', () => {
@@ -72,6 +72,55 @@ describe('DRE do lote', () => {
     expect(d.valorRebanho).toBe(0);
     expect(d.receitas).toBe(115000);
     expect(d.arrobasProduzidas).toBeCloseTo(30 * 50 * 0.5 / 15, 6);
+  });
+});
+
+describe('preço mínimo de venda', () => {
+  const pontos = [{ data: '2026-09-28', peso: 200 }, { data: '2026-11-27', peso: 245 }];
+  const base = {
+    lote: { id: 1, nome: 'M', dataEntrada: '2026-09-28', qtdCabecas: 30 }, pontos, gmdMeta: 0.75, saidas: [] as VendaFin[],
+    lancamentos: [{ data: '2026-09-28', tipo: 'despesa' as const, categoria: 'compra_animais' as const, valor: 100606, loteId: 1 }],
+    fornecimentos: [{ loteId: 1, data: '2026-10-10', custo: 3000 }], rateio: 2000, precoArroba: 320, rendimento: 0.5, taxaOportunidadeMes: 0.01, ate: '2026-11-27',
+  };
+  it('divide tudo o que o lote gastou pelas cabeças e pelas @, com a comissão por dentro', () => {
+    const d = dreLote(base);
+    const m = precoMinimoVenda(d, 0.5, 0.02);
+    const gasto = 100606 + 3000 + 2000 + d.oportunidade;
+    expect(m.aCobrir).toBeCloseTo(gasto, 6);
+    expect(m.porCabeca).toBeCloseTo(gasto / 0.98 / 30, 6);
+    expect(m.arrobasCab).toBeCloseTo(245 * 0.5 / 15, 6);
+    expect(m.porArroba).toBeCloseTo(gasto / 0.98 / 30 / (245 * 0.5 / 15), 6);
+    expect(m.porCabecaSemOportunidade).toBeCloseTo((100606 + 5000) / 0.98 / 30, 6);
+    // vender por esse preço (calcularVenda) devolve exatamente o gasto
+    const v = calcularVenda({ cabecas: 30, pesoMedio: 245, rendimento: 0.5, modo: 'arroba', preco: m.porArroba!, comissaoPct: 0.02, frete: 0 });
+    expect(v.liquido).toBeCloseTo(gasto, 4);
+    expect(m.jaSePagou).toBe(false);
+  });
+  it('o que já foi vendido abate do que falta e o mínimo cai para quem ficou', () => {
+    const vendido = dreLote({ ...base, lote: { ...base.lote, qtdCabecas: 20 }, saidas: [{ loteId: 1, data: '2026-11-20', tipo: 'venda', cabecas: 10, pesoMedio: 240, valorLiquido: 40000 }] });
+    const m = precoMinimoVenda(vendido, 0.5, 0);
+    expect(m.cabecas).toBe(20);
+    expect(m.porCabeca).toBeCloseTo((vendido.custoTotal + vendido.oportunidade - 40000) / 20, 6);
+  });
+  it('se as vendas já pagaram tudo, o mínimo é zero', () => {
+    const d = dreLote({ ...base, lote: { ...base.lote, qtdCabecas: 5 }, saidas: [{ loteId: 1, data: '2026-11-20', tipo: 'venda', cabecas: 25, pesoMedio: 240, valorLiquido: 200000 }] });
+    const m = precoMinimoVenda(d, 0.5, 0.02);
+    expect(m.jaSePagou).toBe(true);
+    expect(m.porCabeca).toBe(0);
+  });
+  it('sem pesagem não tem preço por @, só por cabeça; sem cabeças não tem preço', () => {
+    const semPeso = precoMinimoVenda(dreLote({ ...base, pontos: [] }), 0.5, 0.02);
+    expect(semPeso.porArroba).toBeNull();
+    expect(semPeso.porCabeca).toBeGreaterThan(0);
+    const vazio = precoMinimoVenda(dreLote({ ...base, lote: { ...base.lote, qtdCabecas: 0 } }), 0.5, 0.02);
+    expect(vazio.porCabeca).toBeNull();
+  });
+  it('animal mais pesado precisa de @ mais barata para empatar', () => {
+    const m = precoMinimoVenda(dreLote(base), 0.5, 0.02);
+    const leve = precoMinimoArrobaAnimal(m, 230, 0.5)!, pesado = precoMinimoArrobaAnimal(m, 260, 0.5)!;
+    expect(pesado).toBeLessThan(leve);
+    expect(pesado * (260 * 0.5 / 15)).toBeCloseTo(m.porCabeca!, 6);
+    expect(precoMinimoArrobaAnimal(m, null, 0.5)).toBeNull();
   });
 });
 
