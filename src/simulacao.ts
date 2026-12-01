@@ -20,9 +20,46 @@ export interface ResultadoSimulador {
   custoOportunidade: number; custoTotal: number; arrobasCompra: number; arrobasVenda: number; arrobasProduzidas: number;
   custoArrobaProduzida: number | null; valorVenda: number; lucro: number; margemCusto: number; margemReceita: number; margemMes: number;
   agioPorArroba: number | null; agioPct: number | null; breakEvenVenda: number | null; breakEvenCompra: number;
+  /** R$/cab pagos acima do valor das @ do animal ao preço da @ de venda (negativo = comprou abaixo). */
+  agioTotal: number;
+  /** @ de carcaça que o animal precisa ganhar só para devolver o ágio (0 se não teve ágio). */
+  arrobasPagarAgio: number;
+  /** Mesmo número em kg de peso vivo. */
+  kgPagarAgio: number;
+  /** GMD que só paga o ágio dentro dos dias da simulação (sem contar os outros custos). */
+  gmdPagarAgio: number;
+  /** Dias para pagar o ágio com o GMD esperado (null se o GMD é zero). */
+  diasPagarAgio: number | null;
+  /** GMD mínimo para empatar: paga o ágio e todos os custos (null se nenhum GMD paga). */
+  gmdEmpate: number | null;
+  /** @ que o animal precisa ganhar no período para empatar (ágio + custos). */
+  arrobasEmpate: number | null;
 }
 
+type Base = Omit<ResultadoSimulador, 'agioTotal' | 'arrobasPagarAgio' | 'kgPagarAgio' | 'gmdPagarAgio' | 'diasPagarAgio' | 'gmdEmpate' | 'arrobasEmpate'>;
+
+/**
+ * Ágio na compra e o ganho mínimo para pagá-lo.
+ * ágio (R$/cab) = preço pago − @ do animal na compra × preço da @ de venda
+ * @ para pagar o ágio = ágio ÷ preço da @; kg de peso vivo = @ × 15 ÷ rendimento; GMD = kg ÷ dias.
+ * GMD de empate: o lucro é uma reta no GMD (peso, consumo e venda sobem juntos), então
+ * GMD = −lucro(0) ÷ (lucro(1) − lucro(0)). Se a reta não sobe, cada kg ganho custa mais do que vale.
+ */
 export function simularCompra(e: EntradaSimulador): ResultadoSimulador {
+  const r = calcularCompra(e);
+  const agioTotal = e.precoCompra - r.arrobasCompra * e.precoArroba;
+  const arrobasPagarAgio = e.precoArroba > 0 ? Math.max(0, agioTotal) / e.precoArroba : 0;
+  const kgPagarAgio = e.rendimento > 0 ? (arrobasPagarAgio * 15) / e.rendimento : 0;
+  const gmdPagarAgio = e.dias > 0 ? kgPagarAgio / e.dias : 0;
+  const diasPagarAgio = e.gmd > 0 ? Math.ceil(kgPagarAgio / e.gmd) : null;
+  const l0 = calcularCompra({ ...e, gmd: 0 }).lucro;
+  const inclinacao = calcularCompra({ ...e, gmd: 1 }).lucro - l0;
+  const gmdEmpate = inclinacao > 0 && e.dias > 0 ? Math.max(0, -l0 / inclinacao) : null;
+  const arrobasEmpate = gmdEmpate == null ? null : arrobas(gmdEmpate * e.dias, e.rendimento);
+  return { ...r, agioTotal, arrobasPagarAgio, kgPagarAgio, gmdPagarAgio, diasPagarAgio, gmdEmpate, arrobasEmpate };
+}
+
+function calcularCompra(e: EntradaSimulador): Base {
   const pesoFinal = e.pesoEntrada + e.gmd * e.dias;
   const ganho = pesoFinal - e.pesoEntrada;
   const consumoDia = ((e.pesoEntrada + pesoFinal) / 2) * e.consumoPctPV;

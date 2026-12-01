@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAbaNoEndereco } from '../navegacao';
 import { analisarLotes, useTudo, type AnaliseLote } from '../hooks';
-import { seMudarGmd, seSegurar, simularCompra } from '../simulacao';
+import { seMudarGmd, seSegurar, simularCompra, type ResultadoSimulador } from '../simulacao';
 import { fmtData, fmtNum, hojeISO, somaDias } from '../calc';
 import { pesoAlvoDoLote } from '../fases';
 import { CampoEscolha, CampoNumero, num, Opcoes, Topo } from '../components/ui';
@@ -174,6 +174,7 @@ function SimCompra({ precoArroba, rendimento, oportunidade }: { precoArroba: num
               {cab > 1 ? `${rs(r.lucro * cab)} nas ${cab} cabeças. ` : ''}Margem de {fmtNum(r.margemCusto * 100, 1)}% sobre o custo ({fmtNum(r.margemMes * 100, 2)}% ao mês).
             </div>
           </div>
+          <PagarAgio r={r} gmd={e.gmd} dias={e.dias} />
           <div className="cartao rolagem">
             <table className="tab">
               <tbody>
@@ -194,5 +195,56 @@ function SimCompra({ precoArroba, rendimento, oportunidade }: { precoArroba: num
         </>
       )}
     </>
+  );
+}
+
+const kgDia = (v: number) => `${fmtNum(v, 3)} kg/dia`;
+
+/** Quantas @ o animal precisa ganhar só para pagar o ágio, e o GMD mínimo para ele se pagar. */
+function PagarAgio({ r, gmd, dias }: { r: ResultadoSimulador; gmd: number; dias: number }) {
+  const temAgio = r.agioTotal > 0.005;
+  const empata = r.gmdEmpate != null && gmd >= r.gmdEmpate;
+  return (
+    <div className="cartao" data-testid="pagarAgio">
+      <h3>Quanto o boi precisa ganhar</h3>
+      {temAgio ? (
+        <div className={`alerta ${gmd >= r.gmdPagarAgio ? 'atencao' : 'ruim'}`} data-testid="agioArrobas">
+          <span className="ic">🐂</span>
+          <div>
+            <b>{fmtNum(r.arrobasPagarAgio, 2)} @ só para pagar o ágio</b>
+            Você paga {rs(r.agioTotal)} a mais por cabeça do que valem as @ dele hoje. São {fmtNum(r.kgPagarAgio, 0)} kg de peso vivo para ganhar.
+          </div>
+        </div>
+      ) : (
+        <div className="alerta bom" data-testid="agioArrobas">
+          <span className="ic">👍</span>
+          <div><b>Sem ágio nesta compra</b>A @ do animal sai mais barata que a @ de venda. Não tem ágio para pagar.</div>
+        </div>
+      )}
+      <table className="tab">
+        <tbody>
+          {temAgio && (
+            <>
+              <tr><td>GMD só para pagar o ágio em {dias} dias</td><td className="n"><b>{kgDia(r.gmdPagarAgio)}</b></td></tr>
+              {r.diasPagarAgio != null && <tr><td>Com o GMD esperado ({fmtNum(gmd, 3)}), dias para pagar o ágio</td><td className="n">{r.diasPagarAgio} dias</td></tr>}
+            </>
+          )}
+          <tr>
+            <td><b>GMD mínimo para se pagar</b> (ágio + todos os custos)</td>
+            <td className="n" data-testid="gmdEmpate"><b>{r.gmdEmpate == null ? '—' : kgDia(r.gmdEmpate)}</b></td>
+          </tr>
+          {r.arrobasEmpate != null && <tr><td>@ para ganhar em {dias} dias para se pagar</td><td className="n">{fmtNum(r.arrobasEmpate, 2)} @</td></tr>}
+        </tbody>
+      </table>
+      {r.gmdEmpate == null ? (
+        <p className="mudo">Nenhum GMD paga: cada kg que o boi ganha custa mais do que vale. Baixe o custo do suplemento ou o consumo.</p>
+      ) : (
+        <p className="mudo" style={{ color: empata ? 'var(--ok)' : 'var(--alerta)' }}>
+          {empata
+            ? `Seu GMD esperado de ${kgDia(gmd)} passa do mínimo com folga de ${kgDia(gmd - r.gmdEmpate)}.`
+            : `Seu GMD esperado de ${kgDia(gmd)} não paga. Faltam ${kgDia(r.gmdEmpate - gmd)}, ou pague menos na compra.`}
+        </p>
+      )}
+    </div>
   );
 }

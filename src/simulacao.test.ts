@@ -19,6 +19,31 @@ describe('simulador de compra (aba SIMULADOR MACHO 1º LOTE)', () => {
   it('ágio da compra', () => {
     expect(r.agioPorArroba).toBeCloseTo(3260 / (200 * 0.5 / 15) - 320, 6);
   });
+  it('@ e GMD só para pagar o ágio', () => {
+    // 200 kg a 50% = 6,67 @ × R$ 320 = R$ 2.133,33; pagou R$ 3.260 → ágio de R$ 1.126,67
+    expect(r.agioTotal).toBeCloseTo(1126.67, 2);
+    expect(r.arrobasPagarAgio).toBeCloseTo(1126.6667 / 320, 4); // 3,52 @
+    expect(r.kgPagarAgio).toBeCloseTo(105.625, 3); // 3,52 @ × 15 ÷ 50%
+    expect(r.gmdPagarAgio).toBeCloseTo(105.625 / 108, 6); // 0,978 kg/dia
+    expect(r.diasPagarAgio).toBe(141); // com 0,750 kg/dia
+  });
+  it('GMD mínimo para empatar zera o lucro', () => {
+    expect(r.gmdEmpate).not.toBeNull();
+    const z = simularCompra({ pesoEntrada: 200, precoCompra: 3260, dias: 108, precoArroba: 320, custoKgSuplemento: 1.7, consumoPctPV: 0.003, gmd: r.gmdEmpate!, rendimento: 0.5, maoObraMes: 20, outrosCab: 20, oportunidadeMes: 0.01 });
+    expect(z.lucro).toBeCloseTo(0, 6);
+    expect(r.gmdEmpate!).toBeGreaterThan(r.gmdPagarAgio); // empatar também paga os custos
+    expect(r.arrobasEmpate).toBeCloseTo(r.gmdEmpate! * 108 * 0.5 / 15, 6);
+  });
+  it('sem ágio: comprou abaixo da @ de venda', () => {
+    const b = simularCompra({ pesoEntrada: 300, precoCompra: 3000, dias: 100, precoArroba: 320, custoKgSuplemento: 1.7, consumoPctPV: 0.003, gmd: 0.7, rendimento: 0.5, maoObraMes: 20, outrosCab: 20, oportunidadeMes: 0.01 });
+    expect(b.agioTotal).toBeLessThan(0);
+    expect(b.arrobasPagarAgio).toBe(0);
+    expect(b.gmdPagarAgio).toBe(0);
+  });
+  it('nenhum GMD paga quando o kg ganho custa mais do que vale', () => {
+    const c = simularCompra({ pesoEntrada: 200, precoCompra: 3260, dias: 108, precoArroba: 320, custoKgSuplemento: 50, consumoPctPV: 0.02, gmd: 0.75, rendimento: 0.5, maoObraMes: 20, outrosCab: 20, oportunidadeMes: 0.01 });
+    expect(c.gmdEmpate).toBeNull();
+  });
 });
 
 describe('E se', () => {

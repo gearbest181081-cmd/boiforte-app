@@ -476,6 +476,10 @@ function confere(cond, msg) {
     confere(/Ganha R\$\s422,00/.test(await page.getByTestId('resultadoSegurar').innerText()), 'segurar 30 dias com @ travada a R$ 340 = + R$ 422,00/cab');
     await page.getByRole('radio', { name: 'Comprar gado' }).click();
     confere(/Prejuízo de R\$\s608,53/.test(await page.getByTestId('resultadoCompra').innerText()), 'simulador de compra igual à planilha (− R$ 608,53/cab)');
+    // 200 kg a 50% = 6,67 @ × R$ 320 = R$ 2.133,33; pagou R$ 3.260 → ágio R$ 1.126,67 = 3,52 @ = 106 kg em 108 dias = 0,978 kg/dia
+    const agio = await page.getByTestId('pagarAgio').innerText();
+    confere(agio.includes('3,52 @ só para pagar o ágio') && agio.includes('0,978 kg/dia'), 'simulador de compra: 3,52 @ e GMD 0,978 só para pagar o ágio');
+    confere(/não paga/.test(agio), 'simulador de compra: GMD 0,750 não paga a compra');
     await foto('17-simular');
     await page.getByRole('radio', { name: /Comparar produtos/ }).click();
     await page.getByRole('radio', { name: /Dois rótulos/ }).click();
