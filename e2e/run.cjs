@@ -347,13 +347,13 @@ function confere(cond, msg) {
     confere((await page.locator('main').innerText()).includes('RIP teste'), 'dieta aparece no lote');
 
     await page.goto(URL + '#/estoque');
-    await page.getByRole('button', { name: 'Entrada (compra)' }).click();
+    await page.getByRole('button', { name: 'Compra de insumo' }).click();
     await page.locator('select[name=insumo]').selectOption({ label: 'Milho grão moído' });
     await page.locator('input[name=compraKg]').fill('1000');
     await page.locator('input[name=compraValor]').fill('1200');
     await page.getByRole('button', { name: 'Lançar compra' }).click();
     await page.getByRole('heading', { name: 'Milho grão moído' }).waitFor();
-    await page.getByRole('button', { name: 'Bater ração' }).click();
+    await page.getByRole('button', { name: 'Bater com o que tenho' }).click();
     await page.locator('select[name=mistura]').selectOption({ label: 'RIP teste' });
     await page.locator('input[name=batidaKg]').fill('500');
     await page.getByRole('button', { name: 'Lançar batida' }).click();
@@ -367,6 +367,11 @@ function confere(cond, msg) {
     await page.getByRole('heading', { name: 'Lote 5' }).waitFor();
     const kgTrato = await page.getByLabel('kg para Lote 5', { exact: true }).inputValue();
     confere(kgTrato === '102,5', `trato ajustado pelo peso: 366 kg × 0,7% × 40 cab = 102,5 kg (deu ${kgTrato})`);
+    confere((await page.getByTestId('totalTrato').innerText()).includes('102,5 kg'), 'total de ração do lote em destaque (102,5 kg)');
+    await page.getByText('Como o app chegou nesse número').click();
+    const conta = await page.getByTestId('cartaoTrato').first().innerText();
+    confere(conta.includes('Peso de cada animal: 366 kg') && conta.includes('0,7% do peso') && conta.includes('× 40 cabeças = 102,5 kg'), 'trato mostra a conta: peso × % consumo × cabeças');
+    await foto('11a-trato-conta');
     await page.getByRole('checkbox', { name: 'Trato Lote 5' }).click();
     await page.getByText('Fornecido: 102,5 kg').waitFor();
     confere(true, 'checkbox do vaqueiro marca o trato');
@@ -375,6 +380,25 @@ function confere(cond, msg) {
     await page.getByRole('heading', { name: 'RIP teste' }).waitFor();
     confere(/RIP teste[\s\S]*?398 kg/.test(await page.locator('main').innerText()), 'mistura baixou depois do trato (398 kg)');
     await foto('12-estoque');
+    await page.getByRole('button', { name: 'Entrada pela fórmula' }).click();
+    await page.locator('select[name=entradaFormula]').selectOption({ label: 'RIP teste' });
+    await page.locator('input[name=entradaKg]').fill('1000');
+    await page.getByLabel('Preço de Milho grão moído', { exact: true }).fill('1,30');
+    await page.getByLabel('Preço de Farelo de soja', { exact: true }).fill('2,50');
+    await page.getByLabel('Preço de Núcleo TIP (preencha pelo rótulo)', { exact: true }).fill('4');
+    // 575 × 1,30 + 275 × 2,50 + 150 × 4 = 2.035,00 → R$ 2,035/kg
+    confere((await page.getByTestId('formEntradaFormula').innerText()).includes('2,035'), 'entrada pela fórmula mostra o custo da ração (R$ 2,035/kg)');
+    await foto('12a-entrada-formula');
+    await page.getByRole('button', { name: 'Confirmar entrada' }).click();
+    await page.getByTestId('formEntradaFormula').waitFor({ state: 'detached' });
+    await page.waitForFunction(() => /RIP teste[\s\S]*?1\.398 kg/.test(document.querySelector('main').innerText), null, { timeout: 5000 }).catch(() => {});
+    const est2 = await page.locator('main').innerText();
+    confere(/RIP teste[\s\S]*?1\.398 kg/.test(est2), 'ração feita pela fórmula entrou no estoque (398 + 1.000 kg)');
+    confere(/Milho grão moído[\s\S]*?713 kg/.test(est2), 'insumo comprado na entrada entra e sai: milho continua com 713 kg');
+    await foto('12b-estoque-depois');
+    await page.goto(URL + '#/nutricao?aba=ingredientes');
+    await page.getByRole('radio', { name: /Ingredientes/ }).click();
+    confere(/Milho grão moído[\s\S]*?1,3/.test(await page.locator('main').innerText()), 'preço do milho atualizado para o que foi pago (R$ 1,30)');
     await page.goto(URL + '#/lotes');
     await page.getByRole('link', { name: /Lote 5/ }).click();
     await page.getByText('Gasto com trato').waitFor();

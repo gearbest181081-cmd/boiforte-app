@@ -52,3 +52,20 @@ export function situacao(movs: MovimentoBase[], hoje: string, diasAlerta = 7, co
   if (dias <= diasAlerta) return { saldoKg: s, consumoDia, diasRestantes: dias, acabaEm, nivel: 'atencao', texto: `Acaba em ${Math.floor(dias)} dias. Hora de repor.` };
   return { saldoKg: s, consumoDia, diasRestantes: dias, acabaEm, nivel: 'bom', texto: `Dá para ${Math.floor(dias)} dias.` };
 }
+
+/**
+ * R$/kg médio do que está no estoque, refeito do zero pelas entradas e saídas (na ordem em que aconteceram).
+ * Cada entrada com valor entra no preço médio; saída e ajuste só mexem no saldo. null = nenhuma entrada com valor.
+ */
+export function custoMedioEstoque(movs: (MovimentoBase & { criadoEm?: number })[]): number | null {
+  const ord = [...movs].sort((a, b) => a.data.localeCompare(b.data) || (a.criadoEm ?? 0) - (b.criadoEm ?? 0));
+  let s = 0;
+  let custo: number | null = null;
+  for (const m of ord) {
+    if (m.tipo === 'entrada' && m.valor != null && m.kg > 0) {
+      custo = custo == null ? m.valor / m.kg : precoMedioAposCompra(s, custo, m.kg, m.valor / m.kg);
+    }
+    s += m.tipo === 'saida' ? -m.kg : m.kg;
+  }
+  return custo;
+}

@@ -38,8 +38,8 @@ export function useLotesInfo(incluirEncerrados = false): LoteInfo[] | undefined 
 }
 
 // ---------- Escala de fornecimento ----------
-import { pesoEstimado } from './calc';
-import { calcularFormula, kgCabDia, type ResultadoFormula } from './nutricao';
+import { calcularFormula, type ResultadoFormula } from './nutricao';
+import { contaTrato, type ContaTrato } from './trato';
 import { situacao, type SituacaoEstoque } from './estoque';
 import type { Formula, Fornecimento, Ingrediente } from './db';
 
@@ -49,6 +49,8 @@ export interface LinhaEscala {
   resultado: ResultadoFormula | null;
   pesoRef: number | null;
   consumoPctPV: number;
+  /** a conta inteira (peso, consumo, matéria seca, cabeças), para a tela explicar de onde veio o número */
+  conta: ContaTrato;
   kgCab: number;
   kgTotal: number;
   custoPrevisto: number;
@@ -64,13 +66,14 @@ export function montarEscala(lotes: Lote[], pesagens: Pesagem[], formulas: Formu
     .map((lote) => {
       const formula = lote.formulaId ? fmap.get(lote.formulaId) ?? null : null;
       const resultado = formula ? calcularFormula(formula.itens, ingredientes) : null;
-      const pesoRef = pesoEstimado(pontosDoLote(pesagens.filter((p) => p.loteId === lote.id)), data, lote.gmdMeta);
-      const consumoPctPV = lote.consumoPctPV || formula?.consumoPctPV || 0;
-      const kgCab = pesoRef ? kgCabDia(pesoRef, consumoPctPV) : 0;
-      const kgTotal = kgCab * lote.qtdCabecas;
+      const conta = contaTrato({
+        pontos: pontosDoLote(pesagens.filter((p) => p.loteId === lote.id)), data, gmdMeta: lote.gmdMeta, cabecas: lote.qtdCabecas,
+        consumoLote: lote.consumoPctPV, consumoFormula: formula?.consumoPctPV, tipo: formula?.tipo, resultado,
+      });
+      const { kgCab, kgTotal, consumoPctPV } = conta;
       const custoKg = formula?.modo === 'batida' ? formula.custoEstoque ?? resultado?.custoKg ?? 0 : resultado?.custoKg ?? 0;
       return {
-        lote, formula, resultado, pesoRef, consumoPctPV, kgCab, kgTotal, custoPrevisto: kgTotal * custoKg,
+        lote, formula, resultado, pesoRef: conta.peso?.peso ?? null, consumoPctPV, conta, kgCab, kgTotal, custoPrevisto: kgTotal * custoKg,
         fornecimento: fornecimentos.find((f) => f.loteId === lote.id && f.data === data) ?? null,
       };
     });

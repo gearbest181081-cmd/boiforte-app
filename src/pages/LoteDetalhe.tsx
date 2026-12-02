@@ -3,8 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS } from '../db';
 import { montarInfo } from '../hooks';
-import { arrobas, diasEntre, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, pesoEstimado, resumo } from '../calc';
-import { calcularFormula, custoArrobaNutricao, kgCabDia } from '../nutricao';
+import { arrobas, diasEntre, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, resumo } from '../calc';
+import { calcularFormula, custoArrobaNutricao } from '../nutricao';
+import { contaTrato } from '../trato';
 import { rs } from './Nutricao';
 import { GraficoCrescimento } from '../components/Grafico';
 import { Indicador, Opcoes, Topo, useAviso } from '../components/ui';
@@ -246,9 +247,9 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
   const cabDias = fornecimentos.reduce((s: number, f: any) => s + f.cabecas, 0);
   const diariaReal = cabDias ? custoTotal / cabDias : null;
   const r = formula ? calcularFormula(formula.itens, ingredientes) : null;
-  const peso = pesoEstimado(pontos, hojeISO(), lote.gmdMeta);
-  const consumo = lote.consumoPctPV || formula?.consumoPctPV || 0;
-  const kgCab = peso ? kgCabDia(peso, consumo) : 0;
+  const conta = contaTrato({ pontos, data: hojeISO(), gmdMeta: lote.gmdMeta, cabecas: lote.qtdCabecas, consumoLote: lote.consumoPctPV, consumoFormula: formula?.consumoPctPV, tipo: formula?.tipo, resultado: r });
+  const consumo = conta.consumoPctPV;
+  const kgCab = conta.kgCab;
   const custoKg = formula?.modo === 'batida' ? formula.custoEstoque ?? r?.custoKg ?? 0 : r?.custoKg ?? 0;
   const diariaPrev = kgCab * custoKg;
   const diaria = diariaReal ?? (formula ? diariaPrev : null);
@@ -260,7 +261,7 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
     <>
       <h2>Nutrição</h2>
       <div className="cartao">
-        <p>{formula ? <><b>{formula.nome}</b> · {fmtNum(consumo * 100, 2)}% PV · {fmtNum(kgCab, 2)} kg/cab/dia hoje</> : 'Dieta removida'}</p>
+        <p>{formula ? <><b>{formula.nome}</b> · {fmtNum(consumo * 100, 2)}% PV · {fmtNum(kgCab, 2)} kg/cab/dia hoje{conta.kgTotal > 0 ? <> · <b>{fmtNum(conta.kgTotal, 0)} kg</b> para o lote</> : null}</> : 'Dieta removida'}</p>
         {veDinheiro ? <div className="grade">
           <div><div className="mudo">Diária por cabeça</div><b>{rs(diaria)}</b><div className="mudo" style={{ fontSize: 13 }}>{diariaReal != null ? `média de ${fornecimentos.length} trato(s)` : 'prevista'}</div></div>
           <div><div className="mudo">Custo da @ (nutrição)</div><b style={{ color: custoArroba != null && custoArroba > config.precoArroba ? 'var(--alerta)' : undefined }}>{rs(custoArroba)}</b><div className="mudo" style={{ fontSize: 13 }}>@ a {rs(config.precoArroba, 0)}</div></div>
