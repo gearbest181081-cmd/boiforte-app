@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, garantirIngredientesPadrao } from '../db';
-import { avaliarFormula, calcularFormula, TIPOS } from '../nutricao';
+import { avaliarFormula, calcularFormula, FASES_FORMULA, perfilDe, TIPOS } from '../nutricao';
 import { fmtNum } from '../calc';
 import { AvisoNutricao, Opcoes, Topo } from '../components/ui';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
@@ -36,16 +36,17 @@ export function Nutricao() {
           <>
             {podeMudar && <Link to="/nutricao/formula/nova" className="btn largo" style={{ marginBottom: 14 }}>+ Nova fórmula</Link>}
             {veDinheiro && <Link to="/simular?aba=comparar" className="btn sec largo" style={{ marginBottom: 14 }} data-testid="nutComparar">🔍 Comparar produtos: qual vale mais a pena</Link>}
-            {formulas?.length === 0 && <div className="dica">Monte aqui suas dietas e suplementos: RIP, TIP, creep, proteinado, proteico energético, confinamento. O app calcula PB, NDT, Ca, P e o custo por kg e avisa o que estiver fora da faixa.</div>}
+            {formulas?.length === 0 && <div className="dica">Monte aqui suas dietas e suplementos para cada fase do gado (Cria, RIP, TIP): creep, proteinado, proteico energético, RIP, TIP, confinamento. O app calcula PB, NDT, Ca, P e o custo por kg e avisa o que estiver fora da faixa.</div>}
             {formulas?.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((f) => {
               const r = calcularFormula(f.itens, ingredientes ?? []);
-              const al = avaliarFormula(f.tipo, r, f.consumoPctPV);
+              const al = avaliarFormula(f.tipo, r, f.consumoPctPV, f.fase);
               const pior = al.find((a) => a.nivel === 'ruim') ? 'ruim' : al.find((a) => a.nivel === 'atencao') ? 'atencao' : 'bom';
-              const base = TIPOS[f.tipo].base === 'ms' ? r.ms : r.mn;
+              const base = perfilDe(f.tipo, f.fase).base === 'ms' ? r.ms : r.mn;
               return (
                 <Link key={f.id} to={`/nutricao/formula/${f.id}`} className="cartao">
                   <div className="linha-lote"><h3>{f.nome}</h3>{veDinheiro && <b>{rs(r.custoKg)}/kg</b>}</div>
                   <div style={{ marginBottom: 6 }}>
+                    {f.fase && <span className="etiqueta" data-testid="etiquetaFase">{FASES_FORMULA[f.fase].curto}</span>}
                     <span className="etiqueta">{TIPOS[f.tipo].nome.split(' (')[0]}</span>
                     <span className={`etiqueta ${pior === 'bom' ? '' : pior}`}>{pior === 'bom' ? 'Dentro da faixa' : pior === 'ruim' ? 'Fora da faixa' : 'Atenção'}</span>
                     {usoPorFormula?.[f.id!] ? <span className="etiqueta">{usoPorFormula[f.id!]} lote(s)</span> : null}

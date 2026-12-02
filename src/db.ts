@@ -1,7 +1,7 @@
 // Banco de dados local (IndexedDB via Dexie). Tudo fica guardado no próprio celular.
 import Dexie, { type Transaction, type DBCore, type DBCoreMutateRequest, type DBCoreMutateResponse, type DBCoreTransaction, type Middleware, type Table } from 'dexie';
 import { media, ordenar, type PontoPeso } from './calc';
-import { calcularFormula, INGREDIENTES_PADRAO, type IngredienteNut, type ItemFormula, type TipoFormula } from './nutricao';
+import { calcularFormula, INGREDIENTES_PADRAO, type FaseFormula, type IngredienteNut, type ItemFormula, type TipoFormula } from './nutricao';
 import { custoMedioEstoque, precoMedioAposCompra, saldo, type TipoMov } from './estoque';
 import { ErroValidacao, MAX_BACKUP_BYTES, MAX_LINHAS_TABELA, validarRegistro } from './validar';
 import { calcularVenda, custoCompra, type Categoria } from './financeiro';
@@ -189,6 +189,7 @@ export interface Formula {
   gid?: string;
   nome: string;
   tipo: TipoFormula;
+  fase?: FaseFormula; // fase do gado: cria, rip (recria) ou tip (terminação). Fórmula antiga pode não ter.
   unidade: 'pct' | 'kg';
   modo: 'direto' | 'batida'; // direto: desconta os ingredientes no trato; batida: mistura feita antes e estocada
   consumoPctPV: number;
