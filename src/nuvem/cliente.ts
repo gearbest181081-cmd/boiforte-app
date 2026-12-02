@@ -203,6 +203,18 @@ export async function lerFoto<T>(fazenda: string, tipo: 'rotulo' | 'balanca' | '
   return data as T;
 }
 
+// ---------- BoiForte Consultor ----------
+
+/**
+ * Manda a pergunta (já em texto) para o Consultor. O servidor confere o plano Pro e os limites.
+ * `dados`: resumo da fazenda montado no celular (src/consultor.ts); `conversa`: últimas trocas, para entender "e o outro lote?".
+ */
+export async function perguntarConsultor(fazenda: string, pergunta: string, dados: string, conversa: { pergunta: string; resposta: string }[]): Promise<{ resposta: string; restam: number | null }> {
+  const { data, error } = await (await sb()).functions.invoke('consultor', { body: { fazenda, pergunta, dados, conversa } });
+  if (error) throw await erroDaFuncao(error, 'O Consultor não respondeu agora. Tente de novo.');
+  return data as { resposta: string; restam: number | null };
+}
+
 // ---------- NDVI do satélite ----------
 
 /** Pede para buscar agora o NDVI dos piquetes da fazenda (dono/gerente; o servidor limita a 2 por hora). */
