@@ -805,7 +805,7 @@ function confere(cond, msg) {
       const telas = ['/lotes', '/lotes/novo', `/lotes/${loteId}`, `/lotes/${loteId}/editar`, `/lotes/${loteId}/relatorio`, '/pesar', `/pesar/${loteId}`, '/fazenda', '/mais', '/nutricao',
         `/nutricao/formula/${formulaId}`, '/nutricao/formula/nova', '/nutricao/ingrediente/novo', '/estoque', '/trato', '/financeiro', '/sanidade', '/simular', '/relatorios', '/nuvem', '/funcionarios', '/funcionarios/novo', '/anotacoes', '/anotacoes/nova', '/pasto', '/pasto/mover',
         '/cria', '/cria/grupo/novo', '/cria/animal/novo', '/cria/evento/cobertura', '/cria/evento/diagnostico', '/cria/evento/parto', '/cria/pesar', '/cria/desmama', '/cria/simular',
-        `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira'];
+        `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira', '/trazer'];
       const semVoltar = [], semMic = [];
       // telas abertas pelo Menu já na parte certa (escolher o lote, formulário aberto, aba no endereço)
       telas.push('/lotes?escolher=saude', '/lotes?escolher=venda', `/lotes/${loteId}?aba=dinheiro&acao=venda`, `/lotes/${loteId}?aba=saude`, '/financeiro?aba=lancamentos&acao=novo', '/simular?aba=comparar');
@@ -1036,6 +1036,56 @@ function confere(cond, msg) {
       const [pdf] = await Promise.all([p3.waitForEvent('download'), p3.getByRole('button', { name: 'PDF da ficha' }).click()]);
       confere(/^rastreabilidade-.*\.pdf$/.test(pdf.suggestedFilename()), 'ficha do lote em PDF');
       await ctx3.close();
+    }
+
+    console.log('22. Trazer dados: planilha CSV e Excel conferidas antes de gravar, e desfazer');
+    {
+      const ctx4 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR', acceptDownloads: true });
+      await ctx4.route(/supabase\.co/, (r) => r.abort());
+      const p4 = await ctx4.newPage();
+      p4.on('pageerror', (e) => erros.push(e.message));
+      p4.on('dialog', (d) => d.accept());
+      await p4.goto(URL);
+      if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'trazer@exemplo.com')); await p4.reload(); }
+      await p4.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p4.getByText('Fêmea — 4º lote').waitFor();
+      await p4.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p4.goto(URL + '#/trazer');
+      await p4.getByTestId('escolherPlanilha').waitFor();
+      await p4.screenshot({ path: path.join(FOTOS, '26-trazer-inicio.png'), fullPage: true });
+      // Planilha larga de pesagem salva como CSV pelo Excel: título em cima, um peso por dia, linha repetida e total.
+      const csv = 'Controle de pesagem - Fazenda Boa Vista\r\n\r\nNº Brinco;Lote;Sexo;Peso 10/09/2026;Peso 10/11/2026\r\n9101;Garrotes da planilha;M;250;290\r\n9102;Garrotes da planilha;M;240;281,5\r\n9103;Garrotes da planilha;M;262;\r\n9101;Garrotes da planilha;M;251;\r\nTOTAL;;;1003;571,5\r\n';
+      await p4.getByTestId('arquivoPlanilha').setInputFiles({ name: 'pesagem.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'latin1') });
+      await p4.getByTestId('trazerPrevia').waitFor();
+      confere(await p4.locator('select[name=tipoDado]').inputValue() === 'animais', 'planilha de brincos reconhecida como "Animais e pesos por brinco"');
+      const resumo = await p4.getByTestId('trazerResumo').innerText();
+      confere(resumo.includes('1 lote novo, 3 animais e 2 pesagens'), 'conferência: 1 lote novo, 3 animais e 2 pesagens (' + resumo + ')');
+      const fora = await p4.getByTestId('linhaFora').allInnerTexts();
+      confere(fora.length === 2 && fora.some((t) => t.includes('Brinco repetido')) && fora.some((t) => t.includes('Linha de total')), 'linha repetida e de total ficam de fora, com o motivo');
+      await p4.screenshot({ path: path.join(FOTOS, '27-trazer-conferir.png'), fullPage: true });
+      await p4.getByTestId('trazerConfirmar').click();
+      await p4.getByTestId('trazidoPronto').waitFor();
+      await p4.screenshot({ path: path.join(FOTOS, '28-trazer-pronto.png'), fullPage: true });
+      const lido = await p4.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction(['lotes', 'pesagens']); const a = t.objectStore('lotes').getAll(); const b = t.objectStore('pesagens').getAll(); t.oncomplete = () => { const l = a.result.find((x) => x.nome === 'Garrotes da planilha'); ok({ l, ps: l ? b.result.filter((p) => p.loteId === l.id) : [] }); }; }; }));
+      confere(lido.l && lido.l.qtdCabecas === 3 && lido.l.controle === 'individual' && lido.ps.length === 2, 'lote criado com 3 cabeças e 2 pesagens por brinco');
+      await p4.getByTestId('desfazerTrazer').click();
+      await p4.getByText(/Importação desfeita\. Foi para a Lixeira/).waitFor();
+      const sobrou = await p4.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.some((x) => x.nome === 'Garrotes da planilha')); }; }));
+      confere(!sobrou, 'Desfazer tira tudo o que entrou (vai para a Lixeira)');
+      // Planilha modelo do Excel: baixa, traz de volta e escolhe a aba de dinheiro.
+      await p4.getByTestId('escolherPlanilha').waitFor();
+      const [modelo] = await Promise.all([p4.waitForEvent('download'), p4.getByRole('button', { name: /planilha modelo/ }).click()]);
+      await p4.getByTestId('arquivoPlanilha').setInputFiles(await modelo.path());
+      await p4.getByTestId('trazerPrevia').waitFor();
+      confere(await p4.locator('select[name=tipoDado]').inputValue() === 'lotes', 'Excel: abre na aba de lotes e reconhece');
+      await p4.getByLabel('Aba da planilha', { exact: true }).selectOption({ label: 'Dinheiro' });
+      await p4.waitForFunction(() => document.querySelector('select[name=tipoDado]')?.value === 'financeiro');
+      confere((await p4.getByTestId('trazerResumo').innerText()).includes('3 lançamentos de dinheiro'), 'aba de dinheiro: 3 lançamentos');
+      await p4.screenshot({ path: path.join(FOTOS, '29-trazer-excel-dinheiro.png'), fullPage: true });
+      await p4.getByTestId('trazerConfirmar').click();
+      await p4.getByTestId('trazidoPronto').waitFor();
+      await ctx4.close();
     }
 
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));

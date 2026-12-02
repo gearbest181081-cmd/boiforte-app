@@ -233,6 +233,14 @@ describe('prévia e gravação', () => {
     expect(await db.animais.where('loteId').equals(a).count()).toBe(1);
   });
 
+  it('linha recusada não cria lote novo', async () => {
+    await db.lotes.add({ propriedadeId: propId, nome: 'Outro', fase: 'recria', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 }).then((id) => db.animais.add({ loteId: id, brinco: '1', ativo: true, criadoEm: 0 }));
+    const r = await preparar([['Brinco', 'Lote', 'Peso'], ['1', 'Novo', 300]], { dataPadrao: '2026-11-01' });
+    expect(r.previa.linhas[0].motivo).toBe('Esse brinco já está no lote Outro');
+    expect(r.previa.plano.lotes).toEqual([]);
+    expect(fraseResumo(r.previa.resumo)).toBe('nada');
+  });
+
   it('sem coluna de lote e sem escolher o lote: pede o lote', async () => {
     const r = await preparar([['Brinco', 'Peso'], ['1', 300]]);
     expect(r.previa.linhas[0].motivo).toMatch(/escolha o lote/);

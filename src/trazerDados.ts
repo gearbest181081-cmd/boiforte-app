@@ -435,6 +435,8 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
   const txt = (cels: Cel[], k: string) => textoCel(v(cels, k)).trim();
   const lotesAtivos = new Map(ex.lotes.filter((l) => !l.encerrado).map((l) => [chave(l.nome), l]));
   const lotesNovos = new Map<string, LoteNovo>();
+  /** Lotes novos que alguma linha aceita usa (linha recusada não cria lote). */
+  const lotesUsados = new Set<string>();
 
   /** Lote pelo nome da planilha (ou o escolhido na tela): um que já existe ou um novo. */
   const refLote = (nome: string, extra: { data?: string; controle: 'lote' | 'individual' }): Ref | string => {
@@ -526,12 +528,13 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       }
       if (motivo) { linhas.push({ n, ok: false, texto, motivo }); continue; }
       const r = ref as Ref;
-      if ('novo' in r) { const ln = lotesNovos.get(r.novo)!; ln.cabecas = Math.max(ln.cabecas, cab ?? 0); }
+      if ('novo' in r) { const ln = lotesNovos.get(r.novo)!; ln.cabecas = Math.max(ln.cabecas, cab ?? 0); lotesUsados.add(r.novo); }
       plano.pesagensMedia.push({ lote: r, data: data!, pesoMedio: peso!, qtd: cab ?? 0, obs: txt(cels, 'obs') ? cortar(txt(cels, 'obs'), 300) : undefined });
       linhas.push({ n, ok: true, texto });
     }
     // Lote novo sem cabeças na planilha: o número de cabeças fica para conferir depois.
     for (const ln of lotesNovos.values()) {
+      if (!lotesUsados.has(ln.chave)) continue;
       if (!ln.cabecas) avisos.push(`O lote novo "${ln.nome}" vai entrar sem o número de cabeças. Confira na tela do lote depois.`);
       const prim = plano.pesagensMedia.filter((p) => 'novo' in p.lote && p.lote.novo === ln.chave).sort((a, b) => a.data.localeCompare(b.data))[0];
       if (prim) { ln.dataEntrada = prim.data; if (!ln.cabecas) ln.cabecas = prim.qtd; }
@@ -606,7 +609,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
         if (!pg) { pg = { lote: r, data: p.data, itens: [] }; pesag.set(k, pg); }
         pg.itens.push({ brinco, peso: p.peso });
       }
-      if ('novo' in r) lotesNovos.get(r.novo)!.cabecas++;
+      if ('novo' in r) { lotesNovos.get(r.novo)!.cabecas++; lotesUsados.add(r.novo); }
       linhas.push({ n, ok: true, texto });
     }
     plano.pesagensBrinco = [...pesag.values()].sort((a, b) => a.data.localeCompare(b.data));
@@ -727,6 +730,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
     }
   }
 
+  for (const k of [...lotesNovos.keys()]) if (!lotesUsados.has(k)) lotesNovos.delete(k);
   plano.lotes.push(...lotesNovos.values());
   return { linhas, resumo: resumoDe(plano), plano, avisos, faltam };
 }

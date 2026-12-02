@@ -71,6 +71,16 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
 - **Indicadores**: UA/ha do piquete e do módulo, pressão de pastejo e oferta de forragem na entrada (massa estimada pela altura), dias ocupado e de descanso, ocupação ideal para fechar o descanso, próximo piquete sugerido e aviso de lotação alta (também usado pela Cria).
 - **Satélite (NDVI do Sentinel-2)** por piquete, com aviso quando o verde cai em relação ao próprio piquete ou aos vizinhos depois do descanso. O contorno do piquete é gravado andando em volta com o GPS ou importando um KML.
 
+## Trazer dados (planilha, CSV ou foto da ficha)
+
+- **Menu → Trazer dados** (dono e gerente; também aparece no Início enquanto não há lotes): traz o controle que o produtor já tem.
+- **Planilha do Excel (.xlsx) ou CSV** lida no próprio celular, sem internet (`src/lerPlanilha.ts`): acha a linha dos nomes das colunas mesmo com título em cima, aceita vírgula decimal, R$, datas do Excel e "10/01" sem ano, CSV com ; ou , e acentos do Excel no Windows. Arquivo .xls antigo ou .ods: o app explica como salvar em .xlsx.
+- **Foto da ficha de papel**: a função `ler-foto` (tipo `ficha`) transcreve a tabela; data ou lote escritos no alto viram coluna. Dá para ler várias folhas seguidas. Conta como uma leitura por foto do plano Pro.
+- O app **adivinha o que é** (lista de lotes, animais e pesos por brinco, inclusive uma coluna de peso por dia, pesagens dos lotes, vacas/touros/bezerros da Cria, despesas e receitas) e **o que é cada coluna**; a pessoa confere e troca.
+- **Conferência linha a linha** antes de gravar: o que entra e o que fica de fora com o motivo (brinco repetido, lote que já existe, peso fora do normal, data no futuro, pesagem já lançada, linha de total). Nada se repete se trouxer a mesma planilha de novo.
+- Grava tudo de uma vez e o **Desfazer** manda tudo para a Lixeira. **Planilha modelo** para quem começa do zero.
+- Contas em `src/trazerDados.ts` (testes em `trazerDados.test.ts`), tela em `src/pages/TrazerDados.tsx`. Sem migração: o que entra passa pelas mesmas regras do servidor na sincronização.
+
 ## Menu e atalhos (achar cada função)
 
 - **Menu** (último botão de baixo, antes chamado "Mais"): todas as funções separadas por assunto, com busca escrevendo ou falando ("vacina", "vender boi", "salário", "diesel"). Cada papel só vê o que pode usar.
