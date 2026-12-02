@@ -91,8 +91,8 @@ export const ESQUEMA: Record<TipoFoto, Record<string, unknown>> = {
 };
 
 /** A ficha escrita à mão precisa de mais texto na resposta e de uma leitura mais cuidadosa. */
-export const MAX_TOKENS: Record<TipoFoto, number> = { rotulo: 4000, balanca: 4000, balanca_lote: 4000, brinco: 4000, ficha: 16000 };
-export const ESFORCO: Record<TipoFoto, 'low' | 'medium'> = { rotulo: 'low', balanca: 'low', balanca_lote: 'low', brinco: 'low', ficha: 'medium' };
+export const MAX_TOKENS: Record<TipoFoto, number> = { rotulo: 4000, balanca: 4000, balanca_lote: 4000, brinco: 4000, ficha: 16000, nota: 4000 };
+export const ESFORCO: Record<TipoFoto, 'low' | 'medium'> = { rotulo: 'low', balanca: 'low', balanca_lote: 'low', brinco: 'low', ficha: 'medium', nota: 'low' };
 
 export const PROMPT: Record<TipoFoto, string> = {
   rotulo: [
