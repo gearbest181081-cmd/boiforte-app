@@ -1,11 +1,11 @@
-// Função "ler-foto": lê o rótulo de um núcleo/suplemento ou o visor de uma balança a partir de uma foto.
+// Função "ler-foto": lê o rótulo de um núcleo/suplemento, o visor de uma balança, o brinco ou a ficha de papel a partir de uma foto.
 // Segurança: exige login, ser da fazenda e plano Pro; cota mensal da fazenda, diária por pessoa e teto geral no banco (pode_usar_foto),
 // e a chave da IA fica só aqui no servidor. O CORS (APP_ORIGIN) só impede outros sites de usar a função pelo navegador
 // de alguém; não é a proteção principal, porque fora do navegador qualquer um escolhe o cabeçalho Origin.
 // A resposta da IA é limpa por limparLeitura antes de voltar; o app ainda mostra tudo para conferir.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.4.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { ESQUEMA, PROMPT, limparLeitura, validarPedido } from '../_shared/foto.ts';
+import { ESFORCO, ESQUEMA, MAX_TOKENS, PROMPT, limparLeitura, validarPedido } from '../_shared/foto.ts';
 
 const ORIGEM = Deno.env.get('APP_ORIGIN') ?? '';
 // Só manda Access-Control-Allow-Origin para o endereço do app (nunca o valor "null", que casaria com iframes isolados).
@@ -44,10 +44,10 @@ Deno.serve(async (req) => {
   try {
     const r = await ia.beta.messages.create({
       model: 'claude-opus-5-5',
-      max_tokens: 4000,
+      max_tokens: MAX_TOKENS[pedido.tipo],
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: ESQUEMA[pedido.tipo] } },
+      output_config: { effort: ESFORCO[pedido.tipo], format: { type: 'json_schema', schema: ESQUEMA[pedido.tipo] } },
       messages: [{
         role: 'user',
         content: [

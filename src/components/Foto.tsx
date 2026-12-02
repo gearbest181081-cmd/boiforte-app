@@ -19,8 +19,10 @@ export async function prepararFoto(arquivo: File, lado = 1600): Promise<string> 
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
 }
 
-export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre }: {
+export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre, lado = 1600, classe = 'btn sec largo', semAvisoIA }: {
   tipo: TipoFoto; rotulo: string; aoLer: (r: T) => void; aoErro: (m: string) => void; sempre?: boolean;
+  /** Tamanho máximo da foto (px). A ficha escrita à mão precisa de mais detalhe. */
+  lado?: number; classe?: string; semAvisoIA?: boolean;
 }) {
   const nav = useNavigate();
   const [explicar, setExplicar] = useState(false);
@@ -29,12 +31,12 @@ export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre }: {
   const ref = useRef<HTMLInputElement>(null);
   const [lendo, setLendo] = useState(false);
   const ligada = nuvemConfigurada() && !!est?.fazenda;
-  const oQue = tipo === 'rotulo' ? 'os valores do rótulo' : tipo === 'brinco' ? 'o número do brinco' : 'o peso que aparece na balança';
+  const oQue = tipo === 'rotulo' ? 'os valores do rótulo' : tipo === 'brinco' ? 'o número do brinco' : tipo === 'ficha' ? 'os dados ou use uma planilha' : 'o peso que aparece na balança';
   if (!ligada) {
     if (!sempre || est === undefined) return null;
     return (
       <>
-        <button className="btn sec largo" onClick={() => setExplicar(true)}>{rotulo}</button>
+        <button className={classe} onClick={() => setExplicar(true)}>{rotulo}</button>
         {explicar && (
           <div className="alerta atencao" data-testid="fotoPrecisaNuvem"><span className="ic">☁️</span><div>
             <b>A leitura por foto usa a internet</b>
@@ -48,17 +50,17 @@ export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre }: {
   const escolheu = async (a?: File) => {
     if (!a) return;
     setLendo(true);
-    try { aoLer(await lerFoto<T>(est!.fazenda!.id, tipo, await prepararFoto(a), 'image/jpeg')); }
+    try { aoLer(await lerFoto<T>(est!.fazenda!.id, tipo, await prepararFoto(a, lado), 'image/jpeg')); }
     catch (e) { aoErro((e as Error).message); }
     finally { setLendo(false); if (ref.current) ref.current.value = ''; }
   };
   return (
     <>
-      <input ref={ref} type="file" accept="image/*" capture="environment" hidden onChange={(e) => escolheu(e.target.files?.[0])} />
-      <button className="btn sec largo" disabled={lendo || !online} onClick={() => ref.current?.click()}>
+      <input ref={ref} type="file" accept="image/*" capture={tipo === 'ficha' ? undefined : 'environment'} hidden onChange={(e) => escolheu(e.target.files?.[0])} />
+      <button className={classe} disabled={lendo || !online} onClick={() => ref.current?.click()}>
         {lendo ? 'Lendo a foto…' : online ? rotulo : `${rotulo} (precisa de internet)`}
       </button>
-      <AvisoIA />
+      {!semAvisoIA && <AvisoIA />}
     </>
   );
 }

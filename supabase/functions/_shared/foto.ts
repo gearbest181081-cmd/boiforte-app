@@ -4,8 +4,12 @@
 
 // balanca_lote: o visor com o lote (ou um grupo) inteiro em cima; o app divide pelas cabeças.
 // brinco: foto do brinco na orelha do animal (Cria): devolve o número impresso.
-export type TipoFoto = 'rotulo' | 'balanca' | 'balanca_lote' | 'brinco';
-export const TIPOS_FOTO: readonly TipoFoto[] = ['rotulo', 'balanca', 'balanca_lote', 'brinco'];
+// ficha: ficha ou caderno de papel (pesagem, animais, lotes, despesas): devolve a tabela transcrita para o "Trazer dados".
+export type TipoFoto = 'rotulo' | 'balanca' | 'balanca_lote' | 'brinco' | 'ficha';
+export const TIPOS_FOTO: readonly TipoFoto[] = ['rotulo', 'balanca', 'balanca_lote', 'brinco', 'ficha'];
+/** Limites da ficha transcrita (o que passar disso é cortado). */
+export const FICHA_MAX_LINHAS = 300;
+export const FICHA_MAX_COLUNAS = 15;
 export const CATEGORIAS = ['ingrediente', 'nucleo', 'sal_mineral', 'sal_adensado', 'proteinado', 'proteico_energetico', 'racao'] as const;
 export type Categoria = (typeof CATEGORIAS)[number];
 /** Equivalente proteico da ureia: 1% de ureia dá ~2,81% de PB. */
@@ -53,7 +57,21 @@ export const ESQUEMA: Record<TipoFoto, Record<string, unknown>> = {
     type: 'object', additionalProperties: false, required: ['legivel', 'peso_total', 'quantidade', 'peso_medio'],
     properties: { legivel: { type: 'boolean' }, peso_total: num, quantidade: { type: ['integer', 'null'] }, peso_medio: num },
   },
+  ficha: {
+    type: 'object', additionalProperties: false, required: ['legivel', 'colunas', 'linhas', 'data_geral', 'lote_geral', 'observacao'],
+    properties: {
+      legivel: { type: 'boolean' },
+      colunas: { type: 'array', items: { type: 'string' } },
+      linhas: { type: 'array', items: { type: 'array', items: { type: ['string', 'null'] } } },
+      data_geral: { type: ['string', 'null'] }, lote_geral: { type: ['string', 'null'] },
+      observacao: { type: ['string', 'null'] },
+    },
+  },
 };
+
+/** A ficha escrita à mão precisa de mais texto na resposta e de uma leitura mais cuidadosa. */
+export const MAX_TOKENS: Record<TipoFoto, number> = { rotulo: 4000, balanca: 4000, balanca_lote: 4000, brinco: 4000, ficha: 16000 };
+export const ESFORCO: Record<TipoFoto, 'low' | 'medium'> = { rotulo: 'low', balanca: 'low', balanca_lote: 'low', brinco: 'low', ficha: 'medium' };
 
 export const PROMPT: Record<TipoFoto, string> = {
   rotulo: [
@@ -91,6 +109,21 @@ export const PROMPT: Record<TipoFoto, string> = {
     'peso_medio: o peso médio por animal, só se o visor mostrar (ex.: "Média", "MED"); senão null.',
     'Não calcule nem estime nada que não esteja na tela. legivel = false se não der para ler com segurança.',
   ].join('\n'),
+  ficha: [
+    'A imagem é uma ficha, caderno ou planilha impressa de controle de gado de uma fazenda no Brasil, escrita à mão ou impressa:',
+    'pesagem, lista de animais por brinco, lista de lotes, nascimentos da cria ou despesas e receitas.',
+    'Transcreva a tabela exatamente como está escrita, linha por linha. Não calcule, não some, não corrija e não complete nada.',
+    'colunas: o nome de cada coluna como está no cabeçalho da ficha. Coluna sem nome: dê um nome curto pelo que ela contém',
+    '(Brinco, Peso, Data, Lote, Sexo, Raça, Categoria, Nascimento, Mãe, Descrição, Valor, Entrada, Saída).',
+    'linhas: uma lista por linha da tabela, com um valor por coluna, na mesma ordem das colunas.',
+    'Números como estão escritos (ex.: "312,5"); datas como estão (ex.: "10/03/26").',
+    'Célula com aspas, "idem" ou traço de repetir: escreva o valor da linha de cima.',
+    'Use null para célula vazia ou que não dá para ler com segurança. Não invente.',
+    'Ignore linhas riscadas, de total, de soma e de média.',
+    'data_geral: a data escrita no alto da ficha que vale para todas as linhas, como está; senão null.',
+    'lote_geral: o lote, pasto ou grupo escrito no alto da ficha que vale para todas as linhas; senão null.',
+    'legivel = false se a imagem não for uma ficha ou tabela, ou se não der para ler. observacao: algo importante em uma frase curta (ou null).',
+  ].join('\n'),
 };
 
 const faixa = (v: unknown, min: number, max: number): number | null =>
@@ -114,11 +147,22 @@ export interface LeituraRotulo {
 }
 export interface LeituraBalanca { legivel: boolean; peso: number | null; brinco: string | null }
 export interface LeituraBrinco { legivel: boolean; brinco: string | null }
+export interface LeituraFicha { legivel: boolean; colunas: string[]; linhas: (string | null)[][]; dataGeral: string | null; loteGeral: string | null; observacao: string | null }
 export interface LeituraBalancaLote { legivel: boolean; pesoTotal: number | null; quantidade: number | null; pesoMedio: number | null }
 
 /** Limpa o que o modelo respondeu: só números plausíveis passam. */
-export function limparLeitura(tipo: TipoFoto, bruto: unknown): LeituraRotulo | LeituraBalanca | LeituraBalancaLote | LeituraBrinco {
+export function limparLeitura(tipo: TipoFoto, bruto: unknown): LeituraRotulo | LeituraBalanca | LeituraBalancaLote | LeituraBrinco | LeituraFicha {
   const r = (bruto && typeof bruto === 'object' ? bruto : {}) as Record<string, unknown>;
+  if (tipo === 'ficha') {
+    const colunas = (Array.isArray(r.colunas) ? r.colunas : []).slice(0, FICHA_MAX_COLUNAS).map((c, i) => texto(c, 60) ?? `Coluna ${i + 1}`);
+    const linhas = (Array.isArray(r.linhas) ? r.linhas : []).slice(0, FICHA_MAX_LINHAS)
+      .map((l) => (Array.isArray(l) ? l : []).slice(0, Math.max(colunas.length, 1)).map((c) => (typeof c === 'number' && Number.isFinite(c) ? String(c) : texto(c, 80))))
+      .filter((l) => l.some((c) => c != null));
+    return {
+      legivel: r.legivel === true && colunas.length > 0 && linhas.length > 0, colunas, linhas,
+      dataGeral: texto(r.data_geral, 40), loteGeral: texto(r.lote_geral, 80), observacao: texto(r.observacao, 200),
+    };
+  }
   if (tipo === 'brinco') {
     const b = texto(r.brinco, 30)?.replace(/\s+/g, '') ?? null;
     return { legivel: r.legivel === true && !!b, brinco: b || null };
