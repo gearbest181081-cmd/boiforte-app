@@ -877,7 +877,7 @@ function confere(cond, msg) {
       const telas = ['/lotes', '/lotes/novo', `/lotes/${loteId}`, `/lotes/${loteId}/editar`, `/lotes/${loteId}/relatorio`, '/pesar', `/pesar/${loteId}`, '/fazenda', '/mais', '/nutricao',
         `/nutricao/formula/${formulaId}`, '/nutricao/formula/nova', '/nutricao/ingrediente/novo', '/estoque', '/trato', '/financeiro', '/sanidade', '/simular', '/relatorios', '/nuvem', '/funcionarios', '/funcionarios/novo', '/anotacoes', '/anotacoes/nova', '/pasto', '/pasto/mover', '/pasto/mapa',
         '/cria', '/cria/grupo/novo', '/cria/animal/novo', '/cria/evento/cobertura', '/cria/evento/diagnostico', '/cria/evento/parto', '/cria/pesar', '/cria/desmama', '/cria/simular',
-        `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira', '/trazer'];
+        `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira', '/trazer', '/consultor'];
       const semVoltar = [], semMic = [];
       // telas abertas pelo Menu já na parte certa (escolher o lote, formulário aberto, aba no endereço)
       telas.push('/lotes?escolher=saude', '/lotes?escolher=venda', `/lotes/${loteId}?aba=dinheiro&acao=venda`, `/lotes/${loteId}?aba=saude`, '/financeiro?aba=lancamentos&acao=novo', '/simular?aba=comparar');
@@ -1222,6 +1222,71 @@ function confere(cond, msg) {
       await p4.getByTestId('arquivoNota').setInputFiles({ name: 'nota.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('/9j/4AAQSkZJRgABAQ', 'base64') });
       await p4.getByTestId('notaPrecisaIA').or(p4.getByTestId('erroNota')).first().waitFor();
       confere(true, 'foto da nota sem a nuvem: explica que a leitura usa a IA');
+    }
+
+    console.log('24. BoiForte Consultor: pergunta falada, resposta na tela e limites');
+    if (nuvemNoBuild) {
+      const ctx4 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      const pedidos = [];
+      let respostaFalsa = { status: 200, corpo: { resposta: 'Para o lote Fêmea — 4º lote, com 412 kg, dê 2,9 kg por cabeça por dia.\n1. Divida em dois tratos.\n2. Confira a sobra no cocho.', restam: 19 } };
+      const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+      await ctx4.route(/supabase\.co/, (r) => {
+        const u = r.request().url();
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+        if (u.includes('/functions/v1/consultor')) {
+          pedidos.push(JSON.parse(r.request().postData() || '{}'));
+          return r.fulfill({ status: respostaFalsa.status, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(respostaFalsa.corpo) });
+        }
+        if (u.includes('/rpc/plano_da_fazenda')) return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify([{ plano: 'pro', usuarios_extras: 0, limite: 2, pessoas: 1, convites_abertos: 0, eu_pausado: false, fotos_usadas: 0, fotos_limite: 150 }]) });
+        return r.abort();
+      });
+      await ctx4.addInitScript(() => {
+        class Falso {
+          start() { setTimeout(() => { const t = window.__fala || ''; this.onresult && this.onresult({ results: [[{ transcript: t }]] }); this.onend && this.onend(); }, 30); }
+          stop() { this.onend && this.onend(); }
+        }
+        window.SpeechRecognition = Falso; window.webkitSpeechRecognition = Falso;
+        localStorage.setItem('boiforte-mic-usos', '3');
+      });
+      const p4 = await ctx4.newPage();
+      p4.on('pageerror', (e) => erros.push(e.message));
+      p4.on('dialog', (d) => d.accept());
+      await p4.goto(URL);
+      await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'consultor@exemplo.com'));
+      await p4.reload();
+      await p4.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p4.getByText('Fêmea — 4º lote').waitFor();
+      // Celular ligado a uma fazenda Pro (de mentira).
+      await p4.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '44444444-4444-4444-8444-444444444444', nome: 'Fazenda Teste', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
+      await p4.goto(URL + '#/mais');
+      await p4.getByTestId('menu-consultor').click();
+      await p4.getByRole('heading', { name: 'BoiForte Consultor' }).waitFor();
+      confere(true, 'Consultor aparece no Menu e abre');
+      await p4.screenshot({ path: path.join(FOTOS, '26-consultor.png'), fullPage: true });
+      await p4.evaluate(() => { window.__fala = 'quanto de ração eu dou para o lote de fêmeas'; });
+      await p4.getByRole('button', { name: 'Falar a pergunta' }).click();
+      await p4.getByTestId('respostaConsultor').first().waitFor();
+      const txt = await p4.getByTestId('respostaConsultor').first().innerText();
+      confere(txt.includes('Quanto de ração eu dou para o lote de fêmeas') && txt.includes('2,9 kg por cabeça'), 'pergunta falada vai sozinha e a resposta aparece');
+      confere(pedidos[0]?.fazenda === '44444444-4444-4444-8444-444444444444' && /Lotes ativos/.test(pedidos[0]?.dados) && /Fêmea — 4º lote/.test(pedidos[0]?.dados), 'vai junto o resumo dos lotes da fazenda');
+      confere(await p4.getByText('Você ainda pode fazer 19 perguntas hoje.').isVisible(), 'mostra quantas perguntas ainda pode fazer hoje');
+      await p4.screenshot({ path: path.join(FOTOS, '27-consultor-resposta.png'), fullPage: true });
+      // segunda pergunta escrita, sem os dados da fazenda; leva a conversa anterior
+      await p4.getByRole('checkbox').uncheck();
+      await p4.locator('textarea[name=perguntaConsultor]').fill('E na seca?');
+      await p4.getByTestId('perguntar').click();
+      await p4.getByTestId('respostaConsultor').nth(1).waitFor();
+      confere(pedidos[1]?.dados === '' && pedidos[1]?.conversa?.length === 1, 'sem os dados da fazenda e com a conversa anterior');
+      respostaFalsa = { status: 429, corpo: { erro: 'Você já fez as 20 perguntas de hoje. Amanhã pode perguntar de novo.' } };
+      await p4.locator('textarea[name=perguntaConsultor]').fill('Mais uma pergunta');
+      await p4.getByTestId('perguntar').click();
+      await p4.getByTestId('erroConsultor').waitFor();
+      confere((await p4.getByTestId('erroConsultor').innerText()).includes('20 perguntas de hoje'), 'limite do servidor aparece em palavras');
+      await p4.reload();
+      await p4.getByTestId('respostaConsultor').nth(1).waitFor();
+      confere(true, 'a conversa continua lá depois de fechar e abrir');
+      await ctx4.close();
     }
 
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));

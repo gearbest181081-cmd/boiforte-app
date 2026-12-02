@@ -103,6 +103,24 @@ supabase secrets set ANTHROPIC_API_KEY=sua-chave-da-anthropic
 - A chave da Anthropic é criada em https://console.anthropic.com. Cada pessoa pode ler até 30 fotos por dia.
 - Sempre que a pasta `supabase/functions` mudar (ex.: a foto da balança com o lote todo), rode de novo `supabase functions deploy ler-foto` (e `supabase functions deploy ndvi --no-verify-jwt`). Não precisa de migração.
 
+### BoiForte Consultor (pergunta por voz)
+
+Usa a **mesma chave da Anthropic** da leitura por foto (não precisa de conta nova). Rode no *SQL Editor* a migração
+`20261201120000_consultor.sql` e publique a função:
+
+```
+supabase functions deploy consultor
+```
+
+Sem o CLI: no painel, *Edge Functions › Deploy a new function › Via Editor*, nome `consultor`, e cole o arquivo único
+`consultor-funcao.ts` (é `_shared/consultor.ts` + `consultor/index.ts` juntos, sem a linha do import). Os segredos
+`APP_ORIGIN` e `ANTHROPIC_API_KEY` já existem.
+
+- A fala vira texto no próprio celular e a resposta é lida pela voz do celular: isso é de graça. Só o texto vai para a IA.
+- Modelo pequeno (Claude Haiku 5.5, esforço baixo): menos de R$ 0,01 por pergunta.
+- Só no plano **Pro**. Limites no banco: 20 perguntas por pessoa por dia, 600 por fazenda por mês e 3.000 por dia no sistema todo
+  (para mudar, troque os números numa migração nova).
+
 ### NDVI do satélite (pasto)
 
 O NDVI de cada piquete vem do Sentinel-2 pelo **Copernicus Data Space Ecosystem** (da União Europeia, gratuito).

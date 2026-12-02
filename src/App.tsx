@@ -35,6 +35,7 @@ import { Porta } from './pages/Login';
 import { FazendaDocs } from './pages/FazendaDocs';
 import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
 import { TrazerDados } from './pages/TrazerDados';
+import { Consultor } from './pages/Consultor';
 
 export function App() {
   return (
@@ -63,6 +64,7 @@ export function App() {
               <Route path="/mais" element={<Mais />} />
               <Route path="/lixeira" element={<Lixeira />} />
               <Route path="/trazer" element={<TrazerDados />} />
+              <Route path="/consultor" element={<Consultor />} />
               <Route path="/nutricao" element={<Nutricao />} />
               <Route path="/nutricao/formula/:id" element={<FormulaForm />} />
               <Route path="/nutricao/ingrediente/:id" element={<IngredienteForm />} />

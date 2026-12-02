@@ -13,6 +13,9 @@
 - **Conta:** guardamos seu e-mail (para mandar o código de entrada) e o nome que você informar para a equipe.
 - **Leitura por foto:** a foto do rótulo ou da balança é enviada para leitura por inteligência artificial
   (Anthropic) e não é guardada pelo BoiForte. Só os números lidos voltam para o seu celular.
+- **BoiForte Consultor:** o que você fala vira texto no próprio celular. Só o texto da pergunta (e, se a opção
+  "usar os dados da minha fazenda" estiver marcada, um resumo dos lotes, pesos, trato e estoque) vai para a inteligência
+  artificial (Anthropic) responder. O BoiForte não guarda a pergunta nem a resposta no servidor; a conversa fica só no seu celular.
 - **Cotações:** são públicas e não envolvem seus dados.
 
 ## O que não fazemos
