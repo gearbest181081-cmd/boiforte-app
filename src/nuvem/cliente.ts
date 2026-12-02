@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Papel } from './esquema';
 import type { LinhaRemota, OpEnvio, Resultado, Transporte } from './sinc';
 import { ErroFoto, MIME_EXT, type ArmazemFotos, type TipoErroFoto } from '../anotacoes';
+import type { TipoFoto } from '../../supabase/functions/_shared/foto';
 
 const URL_NUVEM = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const CHAVE_PUBLICA = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
@@ -194,7 +195,7 @@ export const transporteNuvem: Transporte = {
 // ---------- foto ----------
 
 /** Manda a foto para o servidor ler (rótulo do núcleo ou visor da balança). */
-export async function lerFoto<T>(fazenda: string, tipo: 'rotulo' | 'balanca' | 'balanca_lote' | 'brinco', imagemBase64: string, mime: string): Promise<T> {
+export async function lerFoto<T>(fazenda: string, tipo: TipoFoto, imagemBase64: string, mime: string): Promise<T> {
   const { data, error } = await (await sb()).functions.invoke('ler-foto', { body: { fazenda, tipo, imagem: imagemBase64, mime } });
   if (error) {
     const corpo = await (error as { context?: Response }).context?.json?.().catch(() => null);

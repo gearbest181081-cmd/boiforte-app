@@ -61,3 +61,17 @@ describe('leitura por foto (regras do servidor)', () => {
     expect(segredoConfere('', '')).toBe(false);
   });
 });
+
+describe('leitura da nota fiscal pela IA (regras do servidor)', () => {
+  it('limpa a nota: corta texto, números absurdos e itens demais', () => {
+    const itens = Array.from({ length: 40 }, (_, i) => ({ descricao: `BOVINO ${i}`, unidade: 'CB', quantidade: 1, valor_unitario: 2500, valor_total: 2500 }));
+    const r = limparLeitura('nota', {
+      legivel: true, numero: '4521', serie: '1', data_emissao: '14/11/2026', data_saida: null, fornecedor: 'Fazenda <script>X</script>', documento_fornecedor: '12.345.678/0001-90',
+      municipio: 'Campo Grande', uf: 'ms', itens, frete: -10, valor_total_nota: 5e12, volumes: 60, peso_liquido: 14820, peso_bruto: null, informacoes: 'GTA 123456',
+    }) as { itens: unknown[]; fornecedor: string; frete: number | null; valorNota: number | null; uf: string; legivel: boolean };
+    expect(r.itens).toHaveLength(30);
+    expect(r).toMatchObject({ legivel: true, fornecedor: 'Fazenda scriptX/script', frete: null, valorNota: null, uf: 'MS', pesoLiquido: 14820 });
+    expect(limparLeitura('nota', { legivel: true, itens: 'x' })).toMatchObject({ legivel: false, itens: [] });
+    expect(validarPedido({ tipo: 'nota', imagem: img, mime: 'image/jpeg', fazenda: '10000000-0000-4000-8000-000000000001' }).tipo).toBe('nota');
+  });
+});

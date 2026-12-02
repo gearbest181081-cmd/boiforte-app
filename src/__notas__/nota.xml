@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe50261112345678000190550010000045211123456780" versao="4.00">
+<ide><cUF>50</cUF><natOp>VENDA DE PRODUCAO DO ESTABELECIMENTO</natOp><mod>55</mod><serie>1</serie><nNF>4521</nNF><dhEmi>2026-11-14T10:12:44-04:00</dhEmi><dhSaiEnt>2026-11-15T08:00:00-04:00</dhSaiEnt><tpNF>1</tpNF></ide>
+<emit><CNPJ>12345678000190</CNPJ><xNome>AGROPECUARIA BOA VISTA LTDA</xNome><enderEmit><xLgr>RODOVIA MS 040</xLgr><xMun>Campo Grande</xMun><UF>MS</UF></enderEmit><IE>283456789</IE></emit>
+<dest><CPF>12345678909</CPF><xNome>LUIZ PECUARISTA EXEMPLO</xNome><enderDest><xMun>Ribas do Rio Pardo</xMun><UF>MS</UF></enderDest></dest>
+<det nItem="1"><prod><cProd>001</cProd><xProd>BOVINO MACHO NELORE P/ RECRIA (GARROTE) DESMAMADO</xProd><NCM>01022990</NCM><CFOP>5101</CFOP><uCom>CB</uCom><qCom>60.0000</qCom><vUnCom>2700.0000000000</vUnCom><vProd>162000.00</vProd></prod></det>
+<total><ICMSTot><vProd>162000.00</vProd><vFrete>3500.00</vFrete><vNF>165500.00</vNF></ICMSTot></total>
+<transp><modFrete>0</modFrete><vol><qVol>60</qVol><esp>CABECAS</esp><pesoL>14820.000</pesoL><pesoB>14820.000</pesoB></vol></transp>
+<infAdic><infCpl>GTA N&#186; 123456 SERIE E EMITIDA PELA IAGRO EM 14/11/2026. PESO M&#201;DIO 247 KG POR CABE&#199;A.</infCpl></infAdic>
+</infNFe></NFe><protNFe><infProt><chNFe>50261112345678000190550010000045211123456780</chNFe></infProt></protNFe></nfeProc>

@@ -2,8 +2,11 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { criarLote, db, FASES, type Controle, type Fase, type Sexo } from '../db';
-import { hojeISO } from '../calc';
+import { criarLote, db, FASES, registrarCompraLote, type Controle, type Fase, type Sexo } from '../db';
+import { nomeSugerido, resumoParaObs, type DadosNota } from '../notaFiscal';
+import { ImportarNota, type ViaNota } from '../components/ImportarNota';
+import { rs } from './Nutricao';
+import { fmtData, fmtNum, hojeISO } from '../calc';
 import { TIPOS } from '../nutricao';
 import { GMD_SUGERIDO, PESO_ALVO_SUGERIDO, usaPesoAlvo } from '../fases';
 import { entrarNoPiquete, quemEstaNoPiquete } from '../pasto';
@@ -23,6 +26,38 @@ export function LoteForm() {
     qtd: '', data: hojeISO(), pesoEntrada: '', pesoAlvo: String(PESO_ALVO_SUGERIDO.recria), gmdMeta: String(GMD_SUGERIDO.recria).replace('.', ','), obs: '', formulaId: 0, consumo: '',
   });
   const set = (k: keyof typeof f) => (v: any) => setF((x) => ({ ...x, [k]: v }));
+  // compra que veio da nota fiscal (só no lote novo)
+  const [nota, setNota] = useState<{ d: DadosNota; via: ViaNota; repetida: string | null } | null>(null);
+  const [compra, setCompra] = useState({ preco: '', frete: '0', com: '0', nfGta: '0' });
+  const setC = (k: keyof typeof compra) => (v: string) => setCompra((x) => ({ ...x, [k]: v }));
+
+  const aplicarNota = async (d: DadosNota, via: ViaNota) => {
+    const br = (v: number | null) => (v == null ? '' : String(v).replace('.', ','));
+    setF((x) => {
+      const fase = d.recria && x.fase !== 'recria' && x.fase !== 'rip' ? 'recria' : x.fase;
+      const obsNota = resumoParaObs(d);
+      return {
+        ...x, fase,
+        gmdMeta: fase !== x.fase ? String(GMD_SUGERIDO[fase]).replace('.', ',') : x.gmdMeta,
+        pesoAlvo: fase !== x.fase ? (usaPesoAlvo(fase) ? String(PESO_ALVO_SUGERIDO[fase]) : '') : x.pesoAlvo,
+        nome: x.nome.trim() ? x.nome : nomeSugerido(d),
+        sexo: d.sexo ?? x.sexo,
+        controle: 'lote',
+        qtd: d.cabecas ? String(d.cabecas) : x.qtd,
+        data: d.data ?? x.data,
+        pesoEntrada: d.pesoMedio ? br(d.pesoMedio) : x.pesoEntrada,
+        // tira o resumo de uma nota lida antes e põe o da nota nova
+        obs: [x.obs.replace(/Compra pela NF [^\n]*/g, '').trim(), obsNota].filter(Boolean).join('\n'),
+      };
+    });
+    setCompra((c) => ({ ...c, preco: d.precoCab ? br(d.precoCab) : '', frete: d.frete ? br(d.frete) : '0' }));
+    // a mesma nota já virou lote? (procura a chave, ou o número + vendedor, nas observações dos lotes)
+    const lotes = await db.lotes.toArray();
+    const marca = d.chave ?? (d.numero && d.fornecedor ? `Compra pela NF ${d.numero}` : null);
+    const igual = marca ? lotes.find((l) => l.obs?.includes(marca) && (d.chave || (d.fornecedor && l.obs.includes(d.fornecedor)))) : undefined;
+    setNota({ d, via, repetida: igual ? igual.nome : null });
+    aviso('Nota lida. Confira os campos antes de salvar.');
+  };
 
   useEffect(() => {
     if (!editando) return;
@@ -94,7 +129,14 @@ export function LoteForm() {
           await entrarNoPiquete({ tipo: 'lote', ocupanteId: novo, piqueteId: f.piqueteId, data: f.data, cabecas: Math.round(qtd), pesoMedio: peso });
         } catch (e) { aviso(`Lote salvo, mas sem piquete: ${(e as Error).message}`, true); }
       }
-      aviso('Lote salvo no celular.');
+      // compra da nota: lança no dinheiro do lote (preço por cabeça + comissão + frete + NF/GTA)
+      const preco = num(compra.preco);
+      if (nota && f.controle === 'lote' && preco && preco > 0) {
+        try {
+          await registrarCompraLote(novo, { data: f.data, precoCab: preco, comissaoPct: (num(compra.com) ?? 0) / 100, frete: num(compra.frete) ?? 0, nfGta: num(compra.nfGta) ?? 0 });
+        } catch (e) { aviso(`Lote salvo, mas a compra não entrou: ${(e as Error).message}`, true); }
+      }
+      aviso(nota && preco ? 'Lote e compra salvos no celular.' : 'Lote salvo no celular.');
       nav(f.controle === 'individual' ? `/pesar/${novo}` : `/lotes/${novo}`, { replace: true });
     }
     } catch (e) { aviso((e as Error).message, true); }
@@ -104,6 +146,9 @@ export function LoteForm() {
     <>
       <Topo titulo={editando ? 'Editar lote' : 'Novo lote'} voltar />
       <main>
+        {!editando && <ImportarNota aoLer={aplicarNota} />}
+        {nota && <ResumoNota d={nota.d} repetida={nota.repetida} />}
+
         <CampoTexto rotulo="Nome do lote" valor={f.nome} aoMudar={set('nome')} nome="nome" dica='Ex.: "Macho 1º lote" ou "Novilhas TIP"' />
 
         {props && props.length > 1 && (
@@ -165,10 +210,56 @@ export function LoteForm() {
             dica={`Deixe em branco para usar o da fórmula (${String(+((formulas?.find((x) => x.id === f.formulaId)?.consumoPctPV ?? 0) * 100).toFixed(3)).replace('.', ',')}% PV). ${TIPOS[formulas?.find((x) => x.id === f.formulaId)?.tipo ?? 'outro'].descricao}`} />
         ) : null}
 
+        {nota && f.controle === 'lote' && (
+          <div className="cartao" data-testid="compraNota">
+            <h3>Compra (da nota)</h3>
+            <CampoNumero rotulo="Preço por cabeça" valor={compra.preco} aoMudar={setC('preco')} unidade="R$" nome="notaPreco" dica="Valor dos animais na nota dividido pelas cabeças." />
+            <CampoNumero rotulo="Frete do lote" valor={compra.frete} aoMudar={setC('frete')} unidade="R$" nome="notaFrete" />
+            <CampoNumero rotulo="Comissão" valor={compra.com} aoMudar={setC('com')} unidade="%" nome="notaComissao" dica="Se pagou comissão ao corretor, coloque aqui." />
+            <CampoNumero rotulo="NF + GTA" valor={compra.nfGta} aoMudar={setC('nfGta')} unidade="R$" nome="notaNfGta" dica="Custo da emissão da nota e da GTA, se teve." />
+            {(() => {
+              const q = num(f.qtd) ?? 0, p = num(compra.preco) ?? 0;
+              const t = q * p * (1 + (num(compra.com) ?? 0) / 100) + (num(compra.frete) ?? 0) + (num(compra.nfGta) ?? 0);
+              return p > 0 && q > 0 ? <p style={{ margin: 0 }}><b>Total da compra: {rs(t)}</b> <span className="mudo">({rs(t / q)} por cabeça)</span></p> : null;
+            })()}
+            <div className="dica" style={{ marginTop: 6 }}>Ao salvar, a compra entra no Dinheiro do lote.</div>
+          </div>
+        )}
+        {nota && f.controle === 'individual' && (
+          <div className="dica">Controle por cabeça: depois de pesar os animais, lance a compra na tela do lote, em Dinheiro.</div>
+        )}
+
         <CampoTexto rotulo="Observações" valor={f.obs} aoMudar={set('obs')} nome="loteObs" multilinha />
 
         <button className="btn largo" onClick={salvar}>Salvar lote</button>
       </main>
     </>
+  );
+}
+
+/** O que foi lido da nota, para a pessoa conferir. */
+function ResumoNota({ d, repetida }: { d: DadosNota; repetida: string | null }) {
+  const linhas: [string, string | null][] = [
+    ['Vendedor', d.fornecedor ? `${d.fornecedor}${d.docFornecedor ? ` (${d.docFornecedor})` : ''}` : null],
+    ['Origem', d.origem],
+    ['Nota', d.numero ? `nº ${d.numero}${d.emissao ? ` de ${fmtData(d.emissao)}` : ''}` : null],
+    ['Animais', d.descricao || null],
+    ['Cabeças', d.cabecas ? String(d.cabecas) : null],
+    ['Peso médio', d.pesoMedio ? `${fmtNum(d.pesoMedio, 1)} kg${d.pesoTotal ? ` (total ${fmtNum(d.pesoTotal, 0)} kg)` : ''}` : null],
+    ['Valor dos animais', d.valorAnimais ? rs(d.valorAnimais) : null],
+    ['Frete', d.frete ? rs(d.frete) : null],
+    ['GTA', d.gta.length ? d.gta.join(', ') : null],
+  ];
+  return (
+    <div className="cartao" data-testid="resumoNota">
+      <h3>Veio da nota</h3>
+      {repetida && <div className="alerta ruim" data-testid="notaRepetida"><span className="ic">⚠️</span><div><b>Esta nota já foi usada</b>Ela já está no lote "{repetida}". Confira para não lançar a compra duas vezes.</div></div>}
+      <table className="tab"><tbody>
+        {linhas.filter(([, v]) => v).map(([k, v]) => <tr key={k}><td className="mudo">{k}</td><td>{v}</td></tr>)}
+      </tbody></table>
+      {d.faltando.length > 0 && <div className="alerta atencao" style={{ marginTop: 8 }} data-testid="notaFaltando"><span className="ic">✍️</span><div><b>Não achei na nota</b>{d.faltando.join(', ')}. Preencha abaixo.</div></div>}
+      {d.avisos.map((a) => <div key={a} className="dica">{a}</div>)}
+      <div className="dica" style={{ marginTop: 6 }}>Confira tudo abaixo antes de salvar.</div>
+    </div>
   );
 }
