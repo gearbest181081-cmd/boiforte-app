@@ -215,7 +215,8 @@ export function planoRotacao(e: EntradaRotacao): PlanoRotacao | null {
     if (a.ndvi != null && b.ndvi != null && Math.abs(a.ndvi - b.ndvi) >= 0.05) return b.ndvi - a.ndvi;
     return (b.diasDescanso ?? 9999) - (a.diasDescanso ?? 9999) || (b.ndvi ?? 0) - (a.ndvi ?? 0);
   });
-  fila.forEach((s, i) => { s.ordem = i + 1; });
+  // Só ganha número quem pode receber gado; o que pede cuidado fica no fim, sem número.
+  fila.filter((s) => s.acao !== 'cuidado').forEach((s, i) => { s.ordem = i + 1; });
   const comGado = [...porPiquete.values()].filter((s) => grupo[s.acao] === 9)
     .sort((a, b) => (a.faltam ?? 999) - (b.faltam ?? 999));
 

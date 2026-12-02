@@ -82,6 +82,7 @@ describe('rotação pelo satélite', () => {
     expect(p.porPiquete.get(3)!.acao).toBe('cuidado'); // 0,30: muito fraco
     expect(p.porPiquete.get(3)!.texto).toMatch(/Não ponha gado/);
     expect(p.fila[0]).toMatchObject({ nome: 'Piquete 2', acao: 'entrar', ordem: 1 });
+    expect(p.porPiquete.get(1)!.ordem).toBeUndefined(); // quem pede cuidado não ganha número na fila
     expect(p.frase).toBe('O Piquete 2 está pronto para receber o gado.');
   });
 

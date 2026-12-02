@@ -614,6 +614,13 @@ function confere(cond, msg) {
     confere(/Próximo piquete: Piquete 3/.test(pastoTxt), 'sugere o piquete que descansou');
     confere(/Área: 50 ha · piquetes: 50 ha · todo dividido/.test(pastoTxt), 'Pasto mostra a área do módulo e quanto os piquetes usam');
     await foto('23-pasto');
+    confere(/Rotação: Tire o lote Fêmea — 4º lote do Piquete 2 em 1 dia/.test(pastoTxt), 'Pasto sugere a rotação (quem sai e quando)');
+    await page.getByTestId('moduloPasto').filter({ hasText: 'Retiro 1' }).getByTestId('mapaModulo').click();
+    await page.getByTestId('fraseRotacao').waitFor();
+    confere(/Nenhum piquete deste módulo tem contorno ainda/.test(await page.locator('main').innerText()), 'Pasto no mapa explica que falta o contorno dos piquetes');
+    confere((await page.getByTestId('sugestaoPiquete').count()) === 3, 'Pasto no mapa lista o que fazer em cada piquete');
+    await page.goto(URL + '#/pasto');
+    await page.getByTestId('moduloPasto').first().waitFor();
     await page.getByTestId('moverGado').click();
     await page.locator('select[name=moverQuem]').selectOption({ label: 'Lote Macho — 1º lote' });
     const destinos = await page.locator('select[name=moverPara] option').allInnerTexts();

@@ -35,6 +35,15 @@ export const ACAO: Record<Acao, { nome: string; cor: string; classe: string; ico
   cuidado: { nome: 'Precisa de cuidado', cor: '#8b5a2b', classe: 'atencao', icone: '⚠️' },
 };
 
+/** Segunda linha do piquete no mapa da rotação: a ordem para entrar ou o que fazer. */
+function rotuloRotacao(s: SugestaoPiquete): string {
+  if (s.acao === 'sair_agora') return 'Tirar já';
+  if (s.acao === 'sair_logo') return `Sair em ${s.faltam}d`;
+  if (s.acao === 'ficar') return s.faltam != null ? `Fica ${s.faltam}d` : 'Com gado';
+  if (s.acao === 'cuidado') return '⚠️ Cuidado';
+  return s.ordem ? `${s.ordem}º${s.acao === 'descansar' && s.faltam ? ` · ${s.faltam}d` : ''}` : '';
+}
+
 export function PastoMapa() {
   const [busca, setBusca] = useSearchParams();
   const resumo = useLiveQuery(() => resumoPasto(), []);
@@ -117,7 +126,7 @@ function MapaModulo({ r, cor, setCor, sel, setSel }: { r: ResumoModulo; cor: Cor
               const fs = Math.max(enq.caixa.w / 34, 9);
               const s = rot?.porPiquete.get(id);
               const nd = ndviDe(id);
-              const linha2 = cor === 'verde' ? (nd != null ? fmtNum(nd, 2) : 'sem leitura') : s?.ordem ? `${s.ordem}º` : s ? ACAO[s.acao].icone : '';
+              const linha2 = cor === 'verde' ? (nd != null ? fmtNum(nd, 2) : 'sem leitura') : s ? rotuloRotacao(s) : '';
               return (
                 <g key={'t' + id} pointerEvents="none" fontWeight={800} textAnchor="middle" fill="#fff" stroke="#000" strokeWidth={fs / 6} paintOrder="stroke" strokeLinejoin="round">
                   <text x={c.x} y={c.y - fs * 0.15} fontSize={fs}>{e.situacao === 'ocupado' ? '🐂 ' : ''}{e.piquete.nome}</text>

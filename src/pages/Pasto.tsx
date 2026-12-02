@@ -161,10 +161,13 @@ function CartaoModulo({ r }: { r: ResumoModulo }) {
       <Avisos lista={r.alertas} />
       {r.estados.map((e) => {
         const nd = r.ndvi.get(e.piquete.id!);
+        // A rotação olha também o satélite: descansado com o verde fraco pede cuidado; verde de volta antes do prazo, quase pronto.
+        const acao = r.rotacao?.porPiquete.get(e.piquete.id!)?.acao;
+        const sit = acao === 'cuidado' ? { nome: 'Precisa de cuidado', classe: 'atencao' } : acao === 'quase' ? { nome: 'Quase pronto', classe: 'bom' } : SITUACAO[e.situacao];
         return (
           <Link key={e.piquete.id} to={`/pasto/piquete/${e.piquete.id}`} className="linha-lote" style={{ padding: '10px 0', borderBottom: '1px solid var(--borda)', textDecoration: 'none', color: 'inherit' }}>
             <span>
-              <b>{e.piquete.nome}</b> <span className={`etiqueta ${SITUACAO[e.situacao].classe}`}>{SITUACAO[e.situacao].nome}</span>
+              <b>{e.piquete.nome}</b> <span className={`etiqueta ${sit.classe}`}>{sit.nome}</span>
               <br />
               <span className="mudo">
                 {e.situacao === 'ocupado' && `${e.ocupante?.nome ?? ''}${e.diasOcupado != null ? ` · ${e.diasOcupado} dias` : ''}${e.uaHa != null ? ` · ${fmtNum(e.uaHa, 1)} UA/ha` : ''}`}
