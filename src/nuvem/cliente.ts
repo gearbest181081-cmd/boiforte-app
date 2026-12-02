@@ -298,3 +298,36 @@ export async function apagarFotosDaFazenda(f: string) {
     if (!foram?.length) return; // sem permissão para o resto
   }
 }
+
+// ---------- WhatsApp do Dono ----------
+// Quem confere papel, número, código e limites é o servidor (20261201120000_whatsapp.sql e a função "whatsapp").
+
+export interface MeuWhatsApp {
+  telefone: string; diario: boolean; semanal: boolean; alertas: boolean; hora: number; dia_semana: number;
+  confirmado: boolean; ultimo_diario: string | null; ultimo_semanal: string | null; ultimo_erro: string | null; codigo_pendente?: boolean;
+}
+export interface EscolhaWhatsApp { telefone: string; diario: boolean; semanal: boolean; alertas: boolean; hora: number; diaSemana: number }
+
+export const meuWhatsApp = (f: string) => rpc<MeuWhatsApp | null>('meu_whatsapp', { f });
+export const salvarWhatsApp = (f: string, e: EscolhaWhatsApp) => rpc<MeuWhatsApp>('salvar_whatsapp', {
+  f, p_telefone: e.telefone, p_diario: e.diario, p_semanal: e.semanal, p_alertas: e.alertas, p_hora: e.hora, p_dia_semana: e.diaSemana,
+});
+export const pararWhatsApp = (f: string) => rpc<void>('parar_whatsapp', { f });
+export async function confirmarWhatsApp(f: string, codigo: string): Promise<MeuWhatsApp> {
+  const r = await rpc<{ ok: boolean; erro?: string } & MeuWhatsApp>('confirmar_whatsapp', { f, p_codigo: codigo });
+  if (!r.ok) throw new Error(r.erro ?? 'Código errado.');
+  return r;
+}
+
+/** Chama a função "whatsapp" do servidor: estado (está ligada?), codigo (manda o código) ou teste (manda o resumo agora). */
+async function funcaoWhatsApp<T>(corpo: Record<string, unknown>, padrao: string): Promise<T> {
+  const { data, error } = await (await sb()).functions.invoke('whatsapp', { body: corpo });
+  if (error) throw await erroDaFuncao(error, padrao);
+  return data as T;
+}
+/** O envio automático está ligado no servidor? false também quando a função ainda não foi publicada. */
+export async function whatsAppLigado(): Promise<boolean> {
+  try { return !!(await funcaoWhatsApp<{ ligado: boolean }>({ acao: 'estado' }, '')).ligado; } catch { return false; }
+}
+export const mandarCodigoWhatsApp = (fazenda: string) => funcaoWhatsApp<{ ok: boolean }>({ acao: 'codigo', fazenda }, 'Não deu para mandar o código agora.');
+export const testarWhatsApp = (fazenda: string) => funcaoWhatsApp<{ ok: boolean }>({ acao: 'teste', fazenda }, 'Não deu para mandar o resumo agora.');

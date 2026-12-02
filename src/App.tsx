@@ -33,6 +33,7 @@ import { SessaoProvider } from './nuvem/sessao';
 import { Porta } from './pages/Login';
 import { FazendaDocs } from './pages/FazendaDocs';
 import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
+import { WhatsApp } from './pages/WhatsApp';
 
 export function App() {
   return (
@@ -88,6 +89,7 @@ export function App() {
               <Route path="/pasto" element={<Pasto />} />
               <Route path="/pasto/piquete/:id" element={<PiqueteDetalhe />} />
               <Route path="/pasto/mover" element={<MoverGado />} />
+              <Route path="/whatsapp" element={<WhatsApp />} />
               <Route path="*" element={<Inicio />} />
             </Routes>
             <nav className="baixo" aria-label="Menu principal">

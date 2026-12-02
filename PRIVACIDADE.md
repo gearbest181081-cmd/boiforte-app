@@ -13,6 +13,9 @@
 - **Conta:** guardamos seu e-mail (para mandar o código de entrada) e o nome que você informar para a equipe.
 - **Leitura por foto:** a foto do rótulo ou da balança é enviada para leitura por inteligência artificial
   (Anthropic) e não é guardada pelo BoiForte. Só os números lidos voltam para o seu celular.
+- **WhatsApp do Dono:** se você pedir para receber o resumo sozinho, guardamos o seu número de WhatsApp e o que escolheu receber.
+  O resumo da fazenda e os avisos são enviados pela API oficial do WhatsApp (Meta), só para o número que você confirmou com o código.
+  Para parar, toque em *Parar de receber* em *Menu › WhatsApp do Dono*: o número é apagado. O botão *Mandar para o dono* não envia nada ao servidor.
 - **Cotações:** são públicas e não envolvem seus dados.
 
 ## O que não fazemos

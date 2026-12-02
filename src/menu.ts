@@ -55,6 +55,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'anotacao anotar tarefa ronda cerca bebedouro cocho problema corrigir conserto foto lembrar' },
   { id: 'anotar', icone: '✏️', titulo: 'Anotar um problema', curto: 'Anotar problema', descricao: 'Cerca caída, bebedouro, bicho doente: anote com foto', para: '/anotacoes/nova', acesso: 'lanca',
     palavras: 'anotar anotacao nova tarefa problema cerca bebedouro doente foto ronda' },
+  { id: 'whatsapp', icone: '💬', titulo: 'WhatsApp do Dono', curto: 'WhatsApp', descricao: 'Resumo do dia e avisos importantes no WhatsApp, sem abrir o app', para: '/whatsapp', secao: 'dia',
+    palavras: 'whatsapp zap zapzap resumo diario semanal semana aviso alerta mensagem dono receber mandar enviar celular' },
   { id: 'venda', icone: '💰', titulo: 'Vender ou lançar morte', curto: 'Venda ou morte', descricao: 'Escolha o lote e lance a saída dos animais', para: '/lotes?escolher=venda', secao: 'dia', acesso: 'gerencia',
     palavras: 'vender venda vendi morte morreu morreram baixa saida abate frigorifico boi gordo' },
 

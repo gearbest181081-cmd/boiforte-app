@@ -126,6 +126,56 @@ supabase secrets set CDSE_CLIENT_ID=o-client-id CDSE_CLIENT_SECRET=o-client-secr
 - Confira os termos de uso do Copernicus para uso comercial do app (os dados Sentinel são livres, inclusive para uso comercial).
 - O dono e o gerente também podem tocar em "Atualizar o satélite agora" na tela Pasto (até 2 vezes por hora).
 
+### WhatsApp do Dono (resumo e avisos no WhatsApp)
+
+Sem nada disto, o app já tem o botão **Mandar para o dono**: abre o WhatsApp com o resumo escrito e a pessoa toca em enviar.
+Para o resumo chegar **sozinho** (sem ninguém abrir o app), o servidor precisa da API oficial do WhatsApp (WhatsApp Cloud API, da Meta):
+
+1. Rode a migração `20261201120000_whatsapp.sql` no *SQL Editor*.
+2. Em https://developers.facebook.com crie um app do tipo **Empresa** e adicione o produto **WhatsApp**. É preciso uma conta do
+   Facebook e um **Meta Business** (gratuito) e um número de celular que **não** esteja no WhatsApp comum (pode ser um chip novo).
+   Para testar, a Meta dá um número de teste grátis que manda para até 5 números cadastrados.
+3. Em *WhatsApp › Gerenciador › Modelos de mensagem*, crie 3 modelos, idioma **Português (BR)**:
+   - `boiforte_resumo`, categoria **Utilidade**, corpo:
+     ```
+     🐂 *{{1}}*
+
+     *Rebanho:* {{2}}
+
+     *Trato e manejo:* {{3}}
+
+     *Avisos:* {{4}}
+
+     Para mudar ou parar estes resumos, abra o BoiForte em Menu > WhatsApp do Dono.
+     ```
+   - `boiforte_alerta`, categoria **Utilidade**, corpo:
+     ```
+     ⚠️ *Aviso do BoiForte* - {{1}}
+
+     {{2}}
+
+     Abra o app BoiForte para ver e resolver.
+     ```
+   - `boiforte_codigo`, categoria **Autenticação**, com o botão **Copiar código** (o texto é o padrão da Meta).
+   Espere a Meta aprovar (costuma levar minutos ou poucas horas).
+4. Crie um **usuário do sistema** com token permanente (*Configurações do negócio › Usuários do sistema*, permissão
+   `whatsapp_business_messaging`) e copie o **ID do número de telefone** (tela *Primeiros passos* do WhatsApp no app da Meta).
+5. Publique a função e guarde os segredos:
+   ```
+   supabase functions deploy whatsapp
+   supabase secrets set WHATSAPP_TOKEN=o-token WHATSAPP_PHONE_ID=o-id-do-numero
+   ```
+   Pelo editor do painel: *Edge Functions › Deploy a new function › Via Editor*, nome `whatsapp`, cole o arquivo único
+   (gerado com `node scripts/funcaoUnica.mjs whatsapp`). Deixe **Verify JWT** ligado.
+6. Agende de hora em hora: *Integrations › Cron › Create job*, tipo "Supabase Edge Function", função `whatsapp`, método POST,
+   `0 * * * *`, cabeçalho `x-cron-secret` igual ao `CRON_SECRET` (o mesmo do NDVI).
+
+Custo: a Meta cobra cada mensagem de modelo (Utilidade custa poucos centavos de real por mensagem no Brasil; veja a tabela
+atual em https://developers.facebook.com/docs/whatsapp/pricing). Um resumo por dia por pessoa dá ~30 mensagens por mês.
+Limites do app: até 5 números por fazenda, avisos na hora só das 7h às 20h, no máximo 3 por dia.
+Se o texto do modelo mudar, mude também `variaveisResumo`/`variaveisAlerta` em `src/resumoDia.ts` (mesmo número de variáveis)
+e rode `npm run gerar-funcoes`.
+
 ## 5. Ligar o app à nuvem (GitHub)
 
 O endereço e a chave pública ficam no arquivo `.env.production` do repositório (já preenchido com o projeto da BoiForte).
