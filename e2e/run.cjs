@@ -1081,12 +1081,17 @@ function confere(cond, msg) {
       confere(true, 'XML da mesma nota: avisa que ela já virou lote');
       await p4.screenshot({ fullPage: true, path: path.join(FOTOS, '32-nota-repetida.png') });
       // nota por kg (machos e fêmeas)
+      // sai e volta para a tela abrir limpa (ir para o mesmo endereço não recria a tela)
+      await p4.goto(URL + '#/lotes');
       await p4.goto(URL + '#/lotes/novo');
+      await p4.getByTestId('arquivoNota').waitFor({ state: 'attached' });
+      confere(!(await p4.getByTestId('resumoNota').count()), 'Novo Lote abre sem a nota anterior');
       await p4.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-entrada-kg.pdf'));
-      await p4.waitForFunction(() => document.querySelector('input[name=qtd]')?.value === '30' && document.querySelector('input[name=pesoEntrada]')?.value === '200', null, { timeout: 20000 }).catch(() => {});
+      let erroEspera = '';
+      await p4.waitForFunction(() => document.querySelector('input[name=qtd]')?.value === '30' && document.querySelector('input[name=pesoEntrada]')?.value === '200', null, { timeout: 20000 }).catch((e) => { erroEspera = e.message.split('\n')[0]; });
       const kg = [await p4.locator('input[name=qtd]').inputValue(), await p4.locator('input[name=pesoEntrada]').inputValue()];
       const erroKg = await p4.getByTestId('erroNota').count() ? await p4.getByTestId('erroNota').innerText() : '';
-      confere(kg[0] === '30' && kg[1] === '200', `nota em kg: 30 cabeças da descrição e 200 kg de média (${kg.join(' cab, ')} kg${erroKg ? ' · ' + erroKg : ''})`);
+      confere(kg[0] === '30' && kg[1] === '200', `nota em kg: 30 cabeças da descrição e 200 kg de média (${kg.join(' cab, ')} kg${erroKg ? ' · ' + erroKg : ''}${erroEspera ? ' · ' + erroEspera : ''})`);
       // foto/PDF escaneado sem a nuvem: explica que precisa da IA do plano Pro
       await p4.getByTestId('arquivoNota').setInputFiles({ name: 'nota.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('/9j/4AAQSkZJRgABAQ', 'base64') });
       await p4.getByTestId('notaPrecisaIA').or(p4.getByTestId('erroNota')).first().waitFor();
