@@ -38,8 +38,8 @@ export function useLotesInfo(incluirEncerrados = false): LoteInfo[] | undefined 
 }
 
 // ---------- Escala de fornecimento ----------
-import { pesoEstimado } from './calc';
-import { calcularFormula, kgCabDia, type ResultadoFormula } from './nutricao';
+import { calcularFormula, type ResultadoFormula } from './nutricao';
+import { contaTrato, type ContaTrato } from './trato';
 import { situacao, type SituacaoEstoque } from './estoque';
 import type { Formula, Fornecimento, Ingrediente } from './db';
 
@@ -49,6 +49,8 @@ export interface LinhaEscala {
   resultado: ResultadoFormula | null;
   pesoRef: number | null;
   consumoPctPV: number;
+  /** a conta inteira (peso, consumo, matéria seca, cabeças), para a tela explicar de onde veio o número */
+  conta: ContaTrato;
   kgCab: number;
   kgTotal: number;
   custoPrevisto: number;
@@ -64,13 +66,14 @@ export function montarEscala(lotes: Lote[], pesagens: Pesagem[], formulas: Formu
     .map((lote) => {
       const formula = lote.formulaId ? fmap.get(lote.formulaId) ?? null : null;
       const resultado = formula ? calcularFormula(formula.itens, ingredientes) : null;
-      const pesoRef = pesoEstimado(pontosDoLote(pesagens.filter((p) => p.loteId === lote.id)), data, lote.gmdMeta);
-      const consumoPctPV = lote.consumoPctPV || formula?.consumoPctPV || 0;
-      const kgCab = pesoRef ? kgCabDia(pesoRef, consumoPctPV) : 0;
-      const kgTotal = kgCab * lote.qtdCabecas;
+      const conta = contaTrato({
+        pontos: pontosDoLote(pesagens.filter((p) => p.loteId === lote.id)), data, gmdMeta: lote.gmdMeta, cabecas: lote.qtdCabecas,
+        consumoLote: lote.consumoPctPV, consumoFormula: formula?.consumoPctPV, tipo: formula?.tipo, resultado,
+      });
+      const { kgCab, kgTotal, consumoPctPV } = conta;
       const custoKg = formula?.modo === 'batida' ? formula.custoEstoque ?? resultado?.custoKg ?? 0 : resultado?.custoKg ?? 0;
       return {
-        lote, formula, resultado, pesoRef, consumoPctPV, kgCab, kgTotal, custoPrevisto: kgTotal * custoKg,
+        lote, formula, resultado, pesoRef: conta.peso?.peso ?? null, consumoPctPV, conta, kgCab, kgTotal, custoPrevisto: kgTotal * custoKg,
         fornecimento: fornecimentos.find((f) => f.loteId === lote.id && f.data === data) ?? null,
       };
     });
@@ -130,6 +133,8 @@ export interface Tudo {
   lotes: Lote[]; pesagens: Pesagem[]; formulas: Formula[]; ingredientes: Ingrediente[]; fornecimentos: Fornecimento[];
   lancamentos: Lancamento[]; custosFixos: CustoFixo[]; vendas: Venda[]; sanidade: EventoSanitario[]; lembretes: Lembrete[];
   movimentos: { data: string; valor?: number; tipo: string; origem: string }[]; animais: Animal[]; funcionarios: Funcionario[]; grupos: Grupo[];
+  /** só a mão de obra de bater a ração é usada aqui (sai do caixa no dia da batida) */
+  batidas?: { data: string; maoDeObra?: number }[];
   precoArroba: number; rendimento: number; oportunidadeMes: number; comissaoVenda: number;
 }
 
@@ -140,7 +145,16 @@ export async function carregarTudo(): Promise<Tudo> {
     db.funcionarios.toArray(), lerConfigMercado(), lerConfigFin(),
   ]);
   const grupos = await db.grupos.toArray();
-  return { lotes, pesagens, formulas, ingredientes, fornecimentos, lancamentos, custosFixos, vendas, sanidade, lembretes, movimentos, animais, funcionarios, grupos, ...m, ...f };
+  const batidas = await db.batidas.toArray();
+  return { lotes, pesagens, formulas, ingredientes, fornecimentos, lancamentos, custosFixos, vendas, sanidade, lembretes, movimentos, animais, funcionarios, grupos, batidas, ...m, ...f };
+}
+
+/** O que saiu do caixa com ração: compra de insumo e a mão de obra paga para bater. */
+export function saidasComRacao(t: Pick<Tudo, 'movimentos' | 'batidas'>): { data: string; valor: number }[] {
+  return [
+    ...t.movimentos.filter((m) => m.origem === 'compra' && m.valor).map((m) => ({ data: m.data, valor: m.valor! })),
+    ...(t.batidas ?? []).filter((b) => b.maoDeObra).map((b) => ({ data: b.data, valor: b.maoDeObra! })),
+  ];
 }
 
 export function useTudo(): Tudo | undefined {

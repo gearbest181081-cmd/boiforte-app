@@ -8,7 +8,7 @@
 //  * Cópia inteira: antes de "Apagar todos os dados", de restaurar uma cópia por cima ou de entrar numa fazenda
 //    da nuvem, tudo o que estava no celular vai para a lixeira (voltarCopiaInteira).
 import {
-  COPIA_INTEIRA, db, guardarCopiaInteira, importarBackup, semAnotar, TABELAS,
+  COPIA_INTEIRA, db, guardarCopiaInteira, importarBackup, recalcularCustoMistura, semAnotar, TABELAS,
   type Apagado, type CopiaInteira, type SobreCopia,
 } from './db';
 import { alvoDe, ORDEM_SINC, REFERENCIAS, trocarReferencias, VAQUEIRO_GRAVA, type LugarRef, type Papel } from './nuvem/esquema';
@@ -470,6 +470,9 @@ class Restauracao {
 
   /** Depois de tudo de volta: a entrada aberta que voltou leva o lote de volta ao piquete (se ele estiver livre). */
   async depois() {
+    // A batida que voltou põe a ração de volta no estoque: o R$/kg da ração é refeito com ela.
+    const formulas = new Set(this.voltaram.filter(({ a, reg }) => a.tabela === 'batidas' && reg.formulaId != null).map(({ reg }) => reg.formulaId as number));
+    for (const f of formulas) await recalcularCustoMistura(f);
     for (const { a, id, reg } of this.voltaram) {
       if (a.tabela !== 'ocupacoes' || reg.saida) continue;
       const tab = reg.tipo === 'grupo' ? 'grupos' : 'lotes';

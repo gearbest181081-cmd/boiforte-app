@@ -2,7 +2,7 @@
 import Dexie, { type Transaction, type DBCore, type DBCoreMutateRequest, type DBCoreMutateResponse, type DBCoreTransaction, type Middleware, type Table } from 'dexie';
 import { media, ordenar, type PontoPeso } from './calc';
 import { calcularFormula, INGREDIENTES_PADRAO, type IngredienteNut, type ItemFormula, type TipoFormula } from './nutricao';
-import { precoMedioAposCompra, saldo, type TipoMov } from './estoque';
+import { custoMedioEstoque, precoMedioAposCompra, saldo, type TipoMov } from './estoque';
 import { ErroValidacao, MAX_BACKUP_BYTES, MAX_LINHAS_TABELA, validarRegistro } from './validar';
 import { calcularVenda, custoCompra, type Categoria } from './financeiro';
 import { LEMBRETES_PADRAO, type TipoSanidade } from './sanidade';
@@ -212,7 +212,15 @@ export interface Movimento {
   obs?: string;
   criadoEm: number;
 }
-export interface Batida { id?: number; gid?: string; formulaId: number; data: string; kg: number; custoTotal: number; itens: { ingredienteId: number; kg: number; custo: number }[]; criadoEm: number }
+export interface Batida {
+  id?: number; gid?: string; formulaId: number; data: string; kg: number;
+  /** insumos + mão de obra */
+  custoTotal: number;
+  itens: { ingredienteId: number; kg: number; custo: number }[];
+  /** R$ pago para alguém bater a ração (vazio = a própria fazenda bateu) */
+  maoDeObra?: number;
+  criadoEm: number;
+}
 export interface Fornecimento {
   id?: number;
   gid?: string;
@@ -817,43 +825,110 @@ async function ingredientesDaFormula(f: Formula): Promise<Ingrediente[]> {
   return ings.filter((x): x is Ingrediente => !!x);
 }
 
-/** Bate X kg de uma mistura: tira os ingredientes do estoque e põe a mistura no estoque. */
-export async function registrarBatida(formulaId: number, data: string, kg: number) {
+/** Texto que marca as compras feitas pela "Entrada pela fórmula" (o desfazer acha e tira junto). */
+export const OBS_ENTRADA_FORMULA = 'Entrada pela fórmula';
+
+/**
+ * Bate a mistura dentro de uma transação já aberta: tira os ingredientes do estoque, põe a mistura no estoque
+ * e refaz o R$/kg da ração (preço médio). `precoPago` = insumos comprados agora (vale o preço pago, não o do cadastro).
+ */
+async function baterMistura(f: Formula, data: string, kg: number, criadoEm: number, precoPago = new Map<number, number>(), maoDeObra = 0) {
+  if (!Number.isFinite(maoDeObra) || maoDeObra < 0 || maoDeObra > 100_000_000) throw new ErroValidacao('Valor da mão de obra inválido.');
+  const mo = Math.round(maoDeObra * 100) / 100;
+  const ings = await ingredientesDaFormula(f);
+  const r = calcularFormula(f.itens, ings);
+  if (r.ingredientesFaltando.length) throw new ErroValidacao('A fórmula tem ingrediente que não existe mais.');
+  if (!r.inclusao.length) throw new ErroValidacao('A fórmula não tem ingredientes.');
+  const precos = new Map(ings.map((i) => [i.id!, i.preco]));
+  const itens = r.inclusao.map((i) => {
+    const kgI = (i.pct / 100) * kg;
+    const preco = precoPago.get(i.ingredienteId) ?? precos.get(i.ingredienteId) ?? 0;
+    return { ingredienteId: i.ingredienteId, kg: kgI, custo: kgI * preco };
+  });
+  const custoTotal = itens.reduce((s, i) => s + i.custo, 0) + mo;
+  const batidaId = await db.batidas.add({ formulaId: f.id!, data, kg, custoTotal, itens, ...(mo > 0 ? { maoDeObra: mo } : {}), criadoEm });
+  for (const i of itens) await db.movimentos.add({ ingredienteId: i.ingredienteId, data, tipo: 'saida', kg: i.kg, origem: 'batida', refId: batidaId, criadoEm });
+  const s = await saldoMistura(f.id!);
+  const novoCusto = precoMedioAposCompra(s, f.custoEstoque ?? r.custoKg, kg, custoTotal / kg);
+  await db.movimentos.add({ formulaId: f.id!, data, tipo: 'entrada', kg, valor: custoTotal, origem: 'batida', refId: batidaId, criadoEm });
+  await db.formulas.update(f.id!, { custoEstoque: Math.round(novoCusto * 10000) / 10000 });
+  return { batidaId, custoTotal, custoKg: custoTotal / kg, custoEstoque: novoCusto };
+}
+
+/** Bate X kg de uma mistura com o que já tem no depósito: tira os ingredientes do estoque e põe a mistura no estoque. */
+export async function registrarBatida(formulaId: number, data: string, kg: number, maoDeObra = 0) {
   if (!(kg > 0)) throw new ErroValidacao('Informe quantos kg foram batidos.');
+  return db.transaction('rw', [db.formulas, db.ingredientes, db.movimentos, db.batidas], async () => {
+    const f = await db.formulas.get(formulaId);
+    if (!f) throw new ErroValidacao('Fórmula não encontrada.');
+    return (await baterMistura(f, data, kg, Date.now(), undefined, maoDeObra)).batidaId;
+  });
+}
+
+/** Insumo da fórmula na "Entrada pela fórmula": comprado agora (com o preço pago) ou tirado do que já tinha no depósito. */
+export interface InsumoDaEntrada { ingredienteId: number; comprado: boolean; precoKg?: number | null }
+
+/**
+ * Entrada pela fórmula: a pessoa diz quantos kg de ração fez e quanto pagou em cada insumo.
+ * Numa vez só: entra a compra de cada insumo (e o preço dele vira o que foi pago), os insumos saem para a
+ * mistura e a ração pronta entra no estoque com o R$/kg refeito. O estoque que conta passa a ser o da ração.
+ * A fórmula que era "direto no cocho" vira "bato antes", senão o trato tiraria os insumos de novo.
+ */
+export async function entradaPelaFormula(formulaId: number, data: string, kg: number, insumos: InsumoDaEntrada[], maoDeObra = 0) {
+  if (!(kg > 0) || kg > 10_000_000) throw new ErroValidacao('Informe quantos kg de ração foram feitos.');
   return db.transaction('rw', [db.formulas, db.ingredientes, db.movimentos, db.batidas], async () => {
     const f = await db.formulas.get(formulaId);
     if (!f) throw new ErroValidacao('Fórmula não encontrada.');
     const ings = await ingredientesDaFormula(f);
     const r = calcularFormula(f.itens, ings);
     if (r.ingredientesFaltando.length) throw new ErroValidacao('A fórmula tem ingrediente que não existe mais.');
-    const precos = new Map(ings.map((i) => [i.id!, i.preco]));
-    const itens = r.inclusao.map((i) => {
+    const criadoEm = Date.now();
+    const precoPago = new Map<number, number>();
+    for (const i of r.inclusao) {
+      const pedido = insumos.find((x) => x.ingredienteId === i.ingredienteId);
+      if (!pedido?.comprado) continue;
+      const ing = ings.find((x) => x.id === i.ingredienteId)!;
+      const preco = pedido.precoKg;
+      if (preco == null || !Number.isFinite(preco) || preco < 0 || preco > 100_000) throw new ErroValidacao(`Informe o preço por kg de ${ing.nome}.`);
       const kgI = (i.pct / 100) * kg;
-      return { ingredienteId: i.ingredienteId, kg: kgI, custo: kgI * (precos.get(i.ingredienteId) ?? 0) };
-    });
-    const custoTotal = itens.reduce((s, i) => s + i.custo, 0);
-    const batidaId = await db.batidas.add({ formulaId, data, kg, custoTotal, itens, criadoEm: Date.now() });
-    for (const i of itens) await db.movimentos.add({ ingredienteId: i.ingredienteId, data, tipo: 'saida', kg: i.kg, origem: 'batida', refId: batidaId, criadoEm: Date.now() });
-    const s = await saldoMistura(formulaId);
-    const novoCusto = precoMedioAposCompra(s, f.custoEstoque ?? r.custoKg, kg, custoTotal / kg);
-    await db.movimentos.add({ formulaId, data, tipo: 'entrada', kg, valor: custoTotal, origem: 'batida', refId: batidaId, criadoEm: Date.now() });
-    await db.formulas.update(formulaId, { custoEstoque: Math.round(novoCusto * 10000) / 10000 });
-    return batidaId;
+      if (!(kgI > 0)) continue;
+      precoPago.set(i.ingredienteId, preco);
+      await db.movimentos.add({ ingredienteId: i.ingredienteId, data, tipo: 'entrada', kg: kgI, valor: Math.round(kgI * preco * 100) / 100, origem: 'compra', obs: `${OBS_ENTRADA_FORMULA} ${f.nome}`.slice(0, 300), criadoEm });
+      // O preço do insumo passa a ser o último que foi pago: é o que vale para montar e simular as próximas fórmulas.
+      await db.ingredientes.update(i.ingredienteId, { preco: Math.round(preco * 10000) / 10000 });
+    }
+    const virouBatida = f.modo !== 'batida';
+    if (virouBatida) await db.formulas.update(f.id!, { modo: 'batida' });
+    const res = await baterMistura({ ...f, modo: 'batida' }, data, kg, criadoEm, precoPago, maoDeObra);
+    return { ...res, virouBatida };
   });
 }
 
-/** Desfaz a batida (os ingredientes voltam para o estoque). A batida fica na lixeira. */
+/** Refaz o R$/kg da ração em estoque a partir das entradas e saídas (usado depois de desfazer ou voltar uma batida). */
+export async function recalcularCustoMistura(formulaId: number) {
+  const f = await db.formulas.get(formulaId);
+  if (!f) return;
+  const custo = custoMedioEstoque(await db.movimentos.where('formulaId').equals(formulaId).toArray());
+  if (custo == null) { if (f.custoEstoque != null) await db.formulas.update(formulaId, { custoEstoque: undefined }); return; }
+  const novo = Math.round(custo * 10000) / 10000;
+  if (novo !== f.custoEstoque) await db.formulas.update(formulaId, { custoEstoque: novo });
+}
+
+/** Desfaz a batida (ou a entrada pela fórmula, com as compras que vieram junto). O R$/kg da ração é refeito. */
 export async function desfazerBatida(batidaId: number) {
   return naLixeira(async () => {
+    const b = await db.batidas.get(batidaId);
     await db.movimentos.where('[origem+refId]').equals(['batida', batidaId]).delete();
+    if (b) {
+      const ids = new Set(b.itens.map((i) => i.ingredienteId));
+      await db.movimentos.where('ingredienteId').anyOf([...ids])
+        .filter((m) => m.origem === 'compra' && m.criadoEm === b.criadoEm && (m.obs ?? '').startsWith(OBS_ENTRADA_FORMULA))
+        .delete();
+    }
     await db.batidas.delete(batidaId);
+    if (b) await recalcularCustoMistura(b.formulaId);
   });
 }
-
-/**
- * Marca o trato do dia de um lote como fornecido: desconta do estoque
- * (mistura batida ou ingredientes, conforme a fórmula) e grava o custo no lote.
- */
 export async function registrarFornecimento(dados: { loteId: number; data: string; kgFornecido: number; kgPrevisto: number; cabecas: number; pesoRef: number }) {
   if (!(dados.kgFornecido >= 0)) throw new ErroValidacao('Quantidade fornecida inválida.');
   return db.transaction('rw', [db.lotes, db.formulas, db.ingredientes, db.movimentos, db.fornecimentos], async () => {

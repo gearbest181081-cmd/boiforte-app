@@ -310,3 +310,12 @@ button.link { background: none; border: 0; padding: 4px 0; color: var(--verde); 
 .item-lixeira-ic { font-size: 30px; line-height: 1.1; flex: none; }
 .item-lixeira-topo > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .item-lixeira-topo b { font-size: 17px; overflow-wrap: anywhere; }
+
+/* Trato do dia: o total do lote em destaque e a conta logo embaixo */
+.trato-total { background: var(--verde-claro); border-radius: 12px; padding: 10px 14px; margin: 8px 0 10px; }
+.trato-total b { display: block; font-size: 32px; line-height: 1.2; color: var(--verde); }
+.conta-trato { margin: 0 0 12px; font-size: 16px; }
+.conta-trato summary { cursor: pointer; color: var(--verde); font-weight: 700; padding: 6px 0; }
+.conta-trato ol { margin: 6px 0 0; padding-left: 22px; }
+.conta-trato li { margin-bottom: 8px; }
+.linha-insumo { border-top: 1px solid var(--borda); padding: 10px 0 4px; }
