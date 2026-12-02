@@ -31,6 +31,8 @@ export interface Tabela {
   graficos?: GraficoXlsx[];
   /** Largura de cada coluna no PDF, em proporção (ex.: [2, 1, 1]). Sem isso, a primeira é mais larga. */
   larguras?: number[];
+  /** Só no PDF: o texto das linhas quebra em várias linhas (em vez de cortar com "...") e tudo fica à esquerda. Para tabelas de texto. */
+  texto?: boolean;
 }
 
 /** Quadros com números grandes (só no PDF). */
@@ -275,16 +277,18 @@ export function gerarPdf(titulo: string, subtitulo: string, blocos: Bloco[]): Ui
     const somaPesos = pesos ? pesos.reduce((a, b) => a + b, 0) : 1;
     const largs = Array.from({ length: n }, (_, i) => (pesos ? (util * pesos[i]) / somaPesos : i === 0 ? primeira : outras));
     const linhaH = tam + 5;
-    const desenhaLinha = (l: Celula[], negrito: boolean, fundo?: string, quebrar = false) => {
-      // no cabeçalho o texto quebra em até 2 linhas; nas linhas de dados é cortado com "..."
-      const partes = l.slice(0, n).map((c, i) => (quebrar ? quebrarTexto(fmtCelula(c), largs[i] - 4, tam) : [cortar(fmtCelula(c), largs[i] - 4, tam)]));
+    const desenhaLinha = (l: Celula[], negrito: boolean, fundo?: string, quebrar: false | 'cabecalho' | 'tudo' = false) => {
+      // no cabeçalho o texto quebra em até 2 linhas; nas linhas de dados é cortado com "..." (ou quebra inteiro, na tabela de texto)
+      const partes = l.slice(0, n).map((c, i) => (quebrar === 'cabecalho' ? quebrarTexto(fmtCelula(c), largs[i] - 4, tam)
+        : quebrar === 'tudo' ? (quebrarLinhas(fmtCelula(c), largs[i] - 4, tam).length ? quebrarLinhas(fmtCelula(c), largs[i] - 4, tam) : [''])
+          : [cortar(fmtCelula(c), largs[i] - 4, tam)]));
       const nl = Math.max(1, ...partes.map((p) => p.length));
       const h = linhaH + (nl - 1) * (tam + 1);
       precisa(h);
       if (fundo) ops.push(`${fundo} rg ${M} ${(y - h + 3).toFixed(2)} ${util} ${h} re f`);
       let x = M;
       partes.forEach((ps, i) => {
-        ps.forEach((s, k) => txt(i > 0 ? x + largs[i] - 2 - larguraTexto(s, tam) : x + 2, y - tam - k * (tam + 1), s, tam, negrito));
+        ps.forEach((s, k) => txt(i > 0 && !t.texto ? x + largs[i] - 2 - larguraTexto(s, tam) : x + 2, y - tam - k * (tam + 1), s, tam, negrito));
         x += largs[i];
       });
       y -= h;
@@ -292,8 +296,8 @@ export function gerarPdf(titulo: string, subtitulo: string, blocos: Bloco[]): Ui
     precisa(18 + linhaH * 3);
     y -= 6;
     tituloBloco(t.titulo);
-    desenhaLinha(t.cabecalho, true, '0.9 0.93 0.9', true);
-    t.linhas.forEach((l, i) => desenhaLinha(l, false, i % 2 ? '0.97 0.97 0.97' : undefined));
+    desenhaLinha(t.cabecalho, true, '0.9 0.93 0.9', 'cabecalho');
+    t.linhas.forEach((l, i) => desenhaLinha(l, false, i % 2 ? '0.97 0.97 0.97' : undefined, t.texto ? 'tudo' : false));
     if (t.linhas.length === 0) { precisa(linhaH); txt(M + 2, y - tam, 'Sem dados.', tam, false, '0.4 0.4 0.4'); y -= linhaH; }
     if (t.nota) {
       for (const l of quebrarLinhas(t.nota, util - 4, 7.5)) { precisa(linhaH); txt(M + 2, y - 8, l, 7.5, false, '0.4 0.4 0.4'); y -= 10; }

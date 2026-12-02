@@ -81,6 +81,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'sanidade calendario carencia vacina agenda brucelose aftosa declaracao rebanho prazo lembrete' },
   { id: 'rastreabilidade', icone: '📍', titulo: 'Rastreabilidade', descricao: 'CAR, ITR, CCIR, GTA, PNIB e a localização da fazenda para vender à Europa', para: '/rastreabilidade', secao: 'rebanho',
     palavras: 'rastreabilidade rastrear car itr ccir gta guia transito pnib sisbov europa ue eudr exportacao mapa localizacao coordenada documento' },
+  { id: 'passaporte', icone: '🛂', titulo: 'Passaporte do boi', curto: 'Passaporte', descricao: 'A história de cada animal com GTA, vacinas e a conferência para vender à União Europeia', para: '/passaporte', secao: 'rebanho',
+    palavras: 'passaporte boi animal brinco sisbov bnd eras gta historico historia exportacao europa ue eudr frigorifico abate certificadora rastreabilidade' },
   { id: 'fazenda', icone: '🏡', titulo: 'Fazenda, módulos e piquetes', descricao: 'Cadastrar e mudar a fazenda, os módulos (retiros) e os piquetes', para: '/fazenda', secao: 'rebanho',
     palavras: 'fazenda propriedade modulo retiro piquete area hectare cadastro cadastrar municipio nome' },
 

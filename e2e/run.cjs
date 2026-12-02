@@ -890,10 +890,11 @@ function confere(cond, msg) {
       const loteId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
       const formulaId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('formulas').objectStore('formulas').getAll(); t.onsuccess = () => ok(t.result[0]?.id ?? 'nova'); }; }));
       const propId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
+      const animalId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('animais').objectStore('animais').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
       const telas = ['/lotes', '/lotes/novo', `/lotes/${loteId}`, `/lotes/${loteId}/editar`, `/lotes/${loteId}/relatorio`, '/pesar', `/pesar/${loteId}`, '/fazenda', '/mais', '/nutricao',
         `/nutricao/formula/${formulaId}`, '/nutricao/formula/nova', '/nutricao/ingrediente/novo', '/estoque', '/trato', '/financeiro', '/sanidade', '/simular', '/relatorios', '/nuvem', '/funcionarios', '/funcionarios/novo', '/anotacoes', '/anotacoes/nova', '/pasto', '/pasto/mover', '/pasto/mapa',
         '/cria', '/cria/grupo/novo', '/cria/animal/novo', '/cria/evento/cobertura', '/cria/evento/diagnostico', '/cria/evento/parto', '/cria/pesar', '/cria/desmama', '/cria/simular',
-        `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira', '/trazer', '/consultor'];
+        `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira', '/trazer', '/consultor', '/whatsapp', '/passaporte', `/passaporte/${animalId}`];
       const semVoltar = [], semMic = [];
       // telas abertas pelo Menu já na parte certa (escolher o lote, formulário aberto, aba no endereço)
       telas.push('/lotes?escolher=saude', '/lotes?escolher=venda', `/lotes/${loteId}?aba=dinheiro&acao=venda`, `/lotes/${loteId}?aba=saude`, '/financeiro?aba=lancamentos&acao=novo', '/simular?aba=comparar');
@@ -1103,7 +1104,7 @@ function confere(cond, msg) {
       await p3.locator('select[name=carSituacao]').selectOption('ativo');
       await p3.locator('input[name=cib]').fill('12345678');
       await p3.locator('input[name=itrAno]').fill(String(new Date().getMonth() >= 9 ? new Date().getFullYear() : new Date().getFullYear() - 1));
-      await p3.getByRole('checkbox').check();
+      await p3.getByTestId('semDesmate').check();
       await p3.getByRole('button', { name: 'Salvar documentos' }).click();
       await p3.getByText('Documentos salvos.').waitFor();
       await p3.screenshot({ path: path.join(FOTOS, '24-documentos-localizacao.png'), fullPage: true });
@@ -1123,6 +1124,53 @@ function confere(cond, msg) {
       await p3.locator('select[name=loteFicha]').selectOption({ index: 1 });
       const [pdf] = await Promise.all([p3.waitForEvent('download'), p3.getByRole('button', { name: 'PDF da ficha' }).click()]);
       confere(/^rastreabilidade-.*\.pdf$/.test(pdf.suggestedFilename()), 'ficha do lote em PDF');
+
+      console.log('22. Passaporte do boi: SISBOV, ERAS e conferência para a União Europeia');
+      const iso = (dias) => { const d = new Date(Date.now() - dias * 864e5 - new Date().getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 10); };
+      const propId3 = await p3.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
+      await p3.goto(URL + '#/rastreabilidade/gta/nova');
+      await p3.locator('input[name=gtaNumero]').fill('777888');
+      await p3.locator('input[name=gtaFemeas]').fill('8');
+      await p3.locator('input[name=gtaEmissao]').fill('2026-09-29');
+      await p3.locator('select[name=gtaLote]').selectOption({ label: 'Fêmea — 4º lote' });
+      await p3.locator('input[name=gtaOutroNome]').fill('Fazenda Santa Luzia');
+      await p3.locator('input[name=gtaOutroMunicipio]').fill('Camapuã');
+      await p3.locator('input[name=gtaOutroUf]').fill('MS');
+      await p3.getByRole('button', { name: 'Salvar GTA' }).click();
+      await p3.getByText(/^GTA .*777888$/).waitFor();
+      await p3.goto(URL + `#/fazenda/${propId3}/documentos`);
+      await p3.getByTestId('eras').check();
+      await p3.locator('input[name=certificadora]').fill('Certifica Brasil');
+      await p3.locator('input[name=erasVistoria]').fill(iso(30));
+      await p3.getByRole('button', { name: 'Salvar documentos' }).click();
+      await p3.getByText('Documentos salvos.').waitFor();
+      await p3.goto(URL + '#/mais');
+      await p3.getByTestId('menu-passaporte').click();
+      await p3.getByRole('heading', { name: 'Passaporte do boi' }).waitFor();
+      await p3.locator('select[name=ondePassaporte]').selectOption({ label: 'Fêmea — 4º lote' });
+      await p3.getByTestId('passaporte-101').waitFor();
+      confere((await p3.getByTestId('passaporte-101').innerText()).includes('Sem SISBOV'), 'lista de animais do lote, sem SISBOV ainda');
+      await p3.getByTestId('passaporte-101').click();
+      await p3.getByTestId('situacaoUe').waitFor();
+      confere((await p3.getByTestId('ue-sisbov').getAttribute('data-nivel')) === 'ruim' && (await p3.getByTestId('ue-eras').getAttribute('data-nivel')) === 'bom', 'sem SISBOV é pendência; fazenda ERAS com vistoria em dia');
+      await p3.getByRole('button', { name: 'Mudar identificação' }).click();
+      await p3.locator('input[name=sisbov]').fill('105500012345678');
+      await p3.locator('input[name=sisbovData]').fill(iso(100));
+      await p3.getByRole('button', { name: 'Salvar', exact: true }).click();
+      await p3.getByText('Identificação salva.').waitFor();
+      await p3.waitForTimeout(300);
+      confere((await p3.getByTestId('ue-sisbov').getAttribute('data-nivel')) === 'bom' && (await p3.getByTestId('ue-bnd').getAttribute('data-nivel')) === 'bom', 'com SISBOV e 100 dias na BND: itens em dia');
+      confere((await p3.getByTestId('ue-carencia').getAttribute('data-nivel')) === 'ruim' && (await p3.getByTestId('ue-carencia').innerText()).includes('Fluazuron'), 'carência do pour-on do lote pega o animal');
+      confere((await p3.getByTestId('ue-gta').getAttribute('data-nivel')) === 'bom' && (await p3.getByTestId('ue-gta').innerText()).includes('777888'), 'GTA de entrada do lote aparece no passaporte');
+      confere(/Fica apto em \d\d\/\d\d\/\d{4}/.test(await p3.getByTestId('situacaoUe').innerText()), 'só falta prazo: mostra a data em que fica apto');
+      await p3.screenshot({ path: path.join(FOTOS, '26-passaporte.png'), fullPage: true });
+      const [pp] = await Promise.all([p3.waitForEvent('download'), p3.getByTestId('pdfPassaporte').click()]);
+      confere(pp.suggestedFilename() === 'passaporte-101.pdf', 'passaporte do animal em PDF');
+      await p3.getByRole('link', { name: 'Outros animais' }).click();
+      await p3.getByTestId('pdfListaUe').waitFor();
+      await p3.screenshot({ path: path.join(FOTOS, '27-passaporte-lista.png'), fullPage: true });
+      const [pl] = await Promise.all([p3.waitForEvent('download'), p3.getByTestId('pdfListaUe').click()]);
+      confere(/^lista-ue-.*\.pdf$/.test(pl.suggestedFilename()), 'lista do lote para a União Europeia em PDF');
       await ctx3.close();
     }
 

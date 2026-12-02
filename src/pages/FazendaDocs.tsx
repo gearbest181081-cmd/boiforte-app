@@ -11,7 +11,7 @@ import {
 import { carValido, cibValido, limparCar, SITUACOES_CAR, anoItrEsperado } from '../rastreabilidade';
 import { compartilharArquivo } from '../exportar';
 import { fmtData, fmtNum, hojeISO } from '../calc';
-import { CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
+import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
 import { usePapel } from '../nuvem/useNuvem';
 
 export function FazendaDocs() {
@@ -178,18 +178,21 @@ function Documentos({ p }: { p: Propriedade }) {
   const [f, setF] = useState(() => ({
     produtor: p.produtor ?? '', car: p.car ?? '', carSituacao: p.carSituacao ?? '', cib: p.cib ?? '', itrAno: p.itrAno ? String(p.itrAno) : '',
     ccir: p.ccir ?? '', ccirAno: p.ccirAno ? String(p.ccirAno) : '', codEstab: p.codEstab ?? '', ie: p.ie ?? '', semDesmate: !!p.semDesmate,
+    eras: !!p.eras, erasVistoria: p.erasVistoria ?? '', certificadora: p.certificadora ?? '',
   }));
   const m = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const ano = (v: string) => { const n = num(v); return n != null && Number.isInteger(n) && n >= 1990 && n <= 2100 ? n : null; };
   const esperado = anoItrEsperado(hojeISO());
 
   const salvar = async () => {
+    if (f.erasVistoria && f.erasVistoria > hojeISO()) return aviso('A data da vistoria não pode ser no futuro.', true);
     if (f.itrAno && ano(f.itrAno) == null) return aviso('O ano do ITR deve ser como 2025.', true);
     if (f.ccirAno && ano(f.ccirAno) == null) return aviso('O ano do CCIR deve ser como 2025.', true);
     await db.propriedades.update(p.id!, {
       produtor: f.produtor.trim() || undefined, car: f.car.trim() ? limparCar(f.car) : undefined, carSituacao: (f.carSituacao || undefined) as SituacaoCar | undefined,
       cib: f.cib.replace(/[\s.-]/g, '') || undefined, itrAno: ano(f.itrAno), ccir: f.ccir.trim() || undefined, ccirAno: ano(f.ccirAno),
       codEstab: f.codEstab.trim() || undefined, ie: f.ie.trim() || undefined, semDesmate: f.semDesmate,
+      eras: f.eras, erasVistoria: f.erasVistoria || null, certificadora: f.certificadora.trim() || undefined,
     });
     const avisos = [f.car && !carValido(f.car) ? 'o número do CAR' : '', f.cib && !cibValido(f.cib) ? 'o CIB (8 números)' : ''].filter(Boolean);
     aviso(avisos.length ? `Salvo. Confira ${avisos.join(' e ')}.` : 'Documentos salvos.', avisos.length > 0);
@@ -216,9 +219,18 @@ function Documentos({ p }: { p: Propriedade }) {
       <CampoTexto rotulo="Código do estabelecimento (defesa do estado)" valor={f.codEstab} aoMudar={m('codEstab')} nome="codEstab" formato="codigo" dica="O número da fazenda que sai na GTA. Usado no PNIB." />
       <CampoTexto rotulo="Inscrição estadual de produtor" valor={f.ie} aoMudar={m('ie')} nome="ie" formato="codigo" />
       <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '12px 0' }}>
-        <input type="checkbox" checked={f.semDesmate} onChange={(e) => setF((x) => ({ ...x, semDesmate: e.target.checked }))} style={{ width: 28, minHeight: 28, flex: 'none' }} disabled={!podeMudar} />
+        <input type="checkbox" checked={f.semDesmate} onChange={(e) => setF((x) => ({ ...x, semDesmate: e.target.checked }))} style={{ width: 28, minHeight: 28, flex: 'none' }} disabled={!podeMudar} data-testid="semDesmate" />
         <span>Declaro que a área de criação <b>não foi desmatada depois de {fmtData(EUDR_DATA_CORTE)}</b> (exigência da União Europeia).</span>
       </label>
+      <h4>SISBOV (vender para a União Europeia)</h4>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '8px 0' }}>
+        <input type="checkbox" checked={f.eras} onChange={(e) => setF((x) => ({ ...x, eras: e.target.checked }))} style={{ width: 28, minHeight: 28, flex: 'none' }} disabled={!podeMudar} data-testid="eras" />
+        <span>A fazenda é <b>aprovada no SISBOV (ERAS)</b> e está na lista das que vendem para a União Europeia.</span>
+      </label>
+      {f.eras && <>
+        <CampoTexto rotulo="Certificadora" valor={f.certificadora} aoMudar={m('certificadora')} nome="certificadora" maxLength={80} />
+        <CampoData rotulo="Última vistoria" valor={f.erasVistoria} aoMudar={m('erasVistoria')} nome="erasVistoria" dica="A aprovação vale 180 dias depois da vistoria (60 dias no confinamento)." />
+      </>}
       {podeMudar ? <button className="btn largo" onClick={salvar}>Salvar documentos</button> : <p className="mudo">Só o dono e o gerente mudam os documentos.</p>}
     </div>
   );

@@ -37,6 +37,7 @@ import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
 import { TrazerDados } from './pages/TrazerDados';
 import { Consultor } from './pages/Consultor';
 import { WhatsApp } from './pages/WhatsApp';
+import { PassaporteAnimal, Passaportes } from './pages/Passaporte';
 
 export function App() {
   return (
@@ -62,6 +63,8 @@ export function App() {
               <Route path="/rastreabilidade" element={<Rastreabilidade />} />
               <Route path="/rastreabilidade/gta/nova" element={<GtaForm />} />
               <Route path="/rastreabilidade/gta/:id" element={<GtaForm />} />
+              <Route path="/passaporte" element={<Passaportes />} />
+              <Route path="/passaporte/:id" element={<PassaporteAnimal />} />
               <Route path="/mais" element={<Mais />} />
               <Route path="/lixeira" element={<Lixeira />} />
               <Route path="/trazer" element={<TrazerDados />} />

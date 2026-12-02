@@ -184,7 +184,10 @@ export function LoteDetalhe() {
 
         {aba === 'dinheiro' && <LoteFinanceiro key={acao ?? ''} lote={lote} abrir={acao === 'venda' ? 'saida' : acao === 'compra' ? 'compra' : undefined} />}
         {aba === 'saude' && <LoteSanidade lote={lote} />}
-        {aba === 'animais' && <ListaAnimais loteId={loteId} animais={animais} pesagens={pesagens} gmdMeta={lote.gmdMeta} minimo={veDinheiro ? precoMinimo : null} />}
+        {aba === 'animais' && <>
+          <Link to={`/passaporte?lote=${loteId}`} className="btn sec largo" style={{ marginBottom: 12 }} data-testid="passaportesDoLote">🛂 Passaporte dos animais (União Europeia)</Link>
+          <ListaAnimais loteId={loteId} animais={animais} pesagens={pesagens} gmdMeta={lote.gmdMeta} minimo={veDinheiro ? precoMinimo : null} />
+        </>}
       </main>
     </>
   );
