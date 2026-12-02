@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "node e2e/run.cjs",
+    "gerar-funcoes": "node scripts/funcaoUnica.mjs --resumo",
     "gerar-sql": "ATUALIZAR_SQL=1 vitest run src/nuvem/servidor.test.ts -t \"SQL das regras\""
   },
   "dependencies": {

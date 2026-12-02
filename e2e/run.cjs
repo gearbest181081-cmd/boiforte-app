@@ -656,6 +656,22 @@ function confere(cond, msg) {
     await foto('09-escuro');
     await page.emulateMedia({ colorScheme: 'light' });
 
+    console.log('18a. WhatsApp do Dono');
+    await page.getByRole('link', { name: 'Menu', exact: true }).click();
+    await page.getByTestId('menu-whatsapp').click();
+    await page.getByTestId('previaWhats').waitFor();
+    const previaWhats = await page.getByTestId('previaWhats').innerText();
+    confere(/Resumo do dia/.test(previaWhats) && /Rebanho:/.test(previaWhats) && /Avisos|Nenhum aviso/.test(previaWhats), 'resumo do dia montado com o exemplo');
+    await page.locator('input[name=whatsDono]').fill('(62) 99999-8888');
+    const hrefDono = await page.getByTestId('mandarDono').getAttribute('href');
+    confere(/^https:\/\/wa\.me\/5562999998888\?text=/.test(hrefDono || '') && decodeURIComponent(hrefDono).includes('Resumo do dia'), 'botão abre o WhatsApp do dono com o resumo escrito');
+    await foto('30-whatsapp-dia');
+    await page.getByRole('radio', { name: 'Resumo da semana' }).click();
+    await page.getByText(/Resumo da semana -/).waitFor();
+    confere((await page.getByTestId('mandarContato').getAttribute('href')).includes(encodeURIComponent('Resumo da semana')), 'resumo da semana vai no link de escolher contato');
+    await foto('31-whatsapp-semana');
+    await page.goto(URL);
+
     console.log('18b. Lote passa de recria (RIP) para TIP');
     await page.locator('a.cartao', { hasText: 'Macho — 1º lote' }).click();
     await page.getByRole('link', { name: 'Passar para TIP' }).click();

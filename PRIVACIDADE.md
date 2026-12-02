@@ -16,6 +16,9 @@
 - **BoiForte Consultor:** o que você fala vira texto no próprio celular. Só o texto da pergunta (e, se a opção
   "usar os dados da minha fazenda" estiver marcada, um resumo dos lotes, pesos, trato e estoque) vai para a inteligência
   artificial (Anthropic) responder. O BoiForte não guarda a pergunta nem a resposta no servidor; a conversa fica só no seu celular.
+- **WhatsApp do Dono:** se você pedir para receber o resumo sozinho, guardamos o seu número de WhatsApp e o que escolheu receber.
+  O resumo da fazenda e os avisos são enviados pela API oficial do WhatsApp (Meta), só para o número que você confirmou com o código.
+  Para parar, toque em *Parar de receber* em *Menu › WhatsApp do Dono*: o número é apagado. O botão *Mandar para o dono* não envia nada ao servidor.
 - **Cotações:** são públicas e não envolvem seus dados.
 
 ## O que não fazemos

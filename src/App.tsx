@@ -36,6 +36,7 @@ import { FazendaDocs } from './pages/FazendaDocs';
 import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
 import { TrazerDados } from './pages/TrazerDados';
 import { Consultor } from './pages/Consultor';
+import { WhatsApp } from './pages/WhatsApp';
 
 export function App() {
   return (
@@ -94,6 +95,7 @@ export function App() {
               <Route path="/pasto/piquete/:id" element={<PiqueteDetalhe />} />
               <Route path="/pasto/mover" element={<MoverGado />} />
               <Route path="/pasto/mapa" element={<PastoMapa />} />
+              <Route path="/whatsapp" element={<WhatsApp />} />
               <Route path="*" element={<Inicio />} />
             </Routes>
             <nav className="baixo" aria-label="Menu principal">
