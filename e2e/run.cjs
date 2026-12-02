@@ -1083,8 +1083,9 @@ function confere(cond, msg) {
       // nota por kg (machos e fêmeas)
       await p4.goto(URL + '#/lotes/novo');
       await p4.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-entrada-kg.pdf'));
-      await p4.waitForFunction(() => document.querySelector('input[name=qtd]')?.value === '30', null, { timeout: 20000 }).catch(() => {});
-      confere(await p4.locator('input[name=qtd]').inputValue() === '30' && await p4.locator('input[name=pesoEntrada]').inputValue() === '200', 'nota em kg: 30 cabeças da descrição e 200 kg de média');
+      await p4.waitForFunction(() => document.querySelector('input[name=qtd]')?.value === '30' && document.querySelector('input[name=pesoEntrada]')?.value === '200', null, { timeout: 20000 }).catch(() => {});
+      const kg = [await p4.locator('input[name=qtd]').inputValue(), await p4.locator('input[name=pesoEntrada]').inputValue()];
+      confere(kg[0] === '30' && kg[1] === '200', `nota em kg: 30 cabeças da descrição e 200 kg de média (${kg.join(' cab, ')} kg)`);
       // foto/PDF escaneado sem a nuvem: explica que precisa da IA do plano Pro
       await p4.getByTestId('arquivoNota').setInputFiles({ name: 'nota.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('/9j/4AAQSkZJRgABAQ', 'base64') });
       await p4.getByTestId('notaPrecisaIA').or(p4.getByTestId('erroNota')).first().waitFor();
