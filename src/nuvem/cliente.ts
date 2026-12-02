@@ -112,6 +112,72 @@ export async function definirSenha(senha: string) {
   if (error && !/same_password|different from the old/i.test(`${(error as { code?: string }).code} ${error.message}`)) throw erro(error);
 }
 
+// ---------- entrada com Google e Apple ----------
+// O Google/Apple confirmam o e-mail da pessoa e devolvem para o app já com a sessão (o servidor guarda a conta
+// como e-mail confirmado). Assim ninguém precisa criar senha nem esperar e-mail chegar.
+// O botão só aparece se o provedor estiver ligado no painel do Supabase (pergunta ao servidor, ver CONFIGURAR.md).
+
+export type Provedor = 'google' | 'apple';
+export const NOME_PROVEDOR: Record<Provedor, string> = { google: 'Google', apple: 'Apple' };
+const CHAVE_PROVEDORES = 'boiforte-provedores';
+
+/** Provedores que estavam ligados da última vez que o servidor respondeu (lido na hora, sem internet). */
+export function provedoresGuardados(): Provedor[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHAVE_PROVEDORES) ?? '[]');
+    return Array.isArray(v) ? v.filter((p): p is Provedor => p === 'google' || p === 'apple') : [];
+  } catch { return []; }
+}
+
+/** Pergunta ao servidor quais entradas estão ligadas (Google, Apple). Sem internet, fica o que estava guardado. */
+export async function provedoresLigados(): Promise<Provedor[]> {
+  if (!nuvemConfigurada()) return [];
+  const r = await fetch(`${URL_NUVEM!.replace(/\/+$/, '')}/auth/v1/settings`, { headers: { apikey: CHAVE_PUBLICA! } });
+  if (!r.ok) throw new Error(`settings ${r.status}`);
+  const ext = ((await r.json()) as { external?: Record<string, unknown> }).external ?? {};
+  const lista = (['google', 'apple'] as const).filter((p) => ext[p] === true);
+  try { localStorage.setItem(CHAVE_PROVEDORES, JSON.stringify(lista)); } catch { /* sem armazenamento */ }
+  return lista;
+}
+
+/** Vai para a tela do Google/Apple; de lá a pessoa volta para o app já dentro. */
+export async function entrarCom(provedor: Provedor) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('Sem internet agora. Tente quando pegar sinal.');
+  const { error } = await (await sb()).auth.signInWithOAuth({
+    provider: provedor,
+    options: {
+      redirectTo: enderecoDoApp(),
+      // Google: deixa escolher a conta (quem tem mais de uma no celular). Apple: pede só o e-mail e o nome.
+      ...(provedor === 'google' ? { queryParams: { prompt: 'select_account' } } : { scopes: 'name email' }),
+    },
+  });
+  if (error) throw erro(error);
+}
+
+/**
+ * Entrou pelo Google ou pela Apple? Então não precisa cadastrar senha: o Google/Apple é que conferem quem é.
+ * Lido da sessão guardada no aparelho. Só decide se a TELA pede senha; não libera nada no servidor.
+ */
+export function entrouPorGoogleOuApple(): boolean {
+  try {
+    const u = JSON.parse(localStorage.getItem(CHAVE_SESSAO) ?? 'null')?.user;
+    const lista: unknown[] = [...(u?.app_metadata?.providers ?? []), u?.app_metadata?.provider, ...((u?.identities ?? []) as { provider?: string }[]).map((i) => i?.provider)];
+    return lista.some((p) => p === 'google' || p === 'apple');
+  } catch { return false; }
+}
+
+/** Erro que o Google/Apple mandaram de volta no endereço (pessoa cancelou, provedor desligado...), em português. */
+export function erroDaVolta(endereco: string): string | null {
+  const m = /(?:^|[#&?])error_description=([^&#]*)/.exec(endereco) ?? /(?:^|[#&?])error=([^&#]*)/.exec(endereco);
+  if (!m) return null;
+  let d = '';
+  try { d = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch { d = m[1]; }
+  if (/otp_expired|expired|invalid/i.test(d) || /error_code=otp_expired/.test(endereco)) return 'O link venceu ou já foi usado. Peça outro ou toque de novo no botão.';
+  if (/not enabled|unsupported provider/i.test(d)) return 'Esta forma de entrar ainda não está ligada. Use o e-mail e a senha.';
+  if (/access_denied|cancel|denied/i.test(d) || /(?:^|[#&?])error=access_denied/.test(endereco)) return 'A entrada foi cancelada. Toque de novo no botão para tentar.';
+  return 'Não deu para entrar agora. Tente de novo ou use o e-mail e a senha.';
+}
+
 /** A conta já tem senha? (pergunta ao servidor; só sobre a própria conta) */
 export const tenhoSenha = () => rpc<boolean>('tenho_senha', {});
 

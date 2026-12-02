@@ -89,6 +89,39 @@ No painel do Supabase, em *Authentication*:
   manda e-mail para quem é da equipe da conta do Supabase e poucos por hora. Para clientes e funcionários receberem o
   link de primeiro acesso, o SMTP próprio é obrigatório.
 
+## 3b. Entrar com Google e Apple
+
+Na tela de entrada, **Continuar com o Google** e **Continuar com a Apple** ficam em cima; e-mail e senha ficam embaixo, num botão.
+O botão só aparece depois que o provedor é ligado no Supabase (o app pergunta ao servidor). Enquanto nenhum estiver ligado, a tela mostra
+o e-mail e a senha como antes. Não precisa de migração: o Google/Apple confirmam o e-mail, e a regra da `20261124120000_login_senha.sql`
+continua valendo (se alguém tinha posto senha numa conta com o seu e-mail antes da confirmação, essa senha é apagada quando você entra pelo Google).
+Quem entra pelo Google/Apple não precisa criar senha.
+
+Endereço de volta (vai nos dois): `https://uwrrrwzqdptfyxfeazwt.supabase.co/auth/v1/callback`
+
+### Google (grátis)
+1. Entre em https://console.cloud.google.com com a sua conta Google e crie um projeto "BoiForte".
+2. *APIs e serviços › Tela de consentimento OAuth* (ou *Google Auth Platform*): tipo **Externo**, nome **BoiForte**, seu e-mail de suporte.
+   Escopos: só `email`, `profile` e `openid` (não pedem verificação do Google). Depois toque em **Publicar app** (sai de "Teste"; senão só entram os e-mails de teste).
+3. *Credenciais › Criar credenciais › ID do cliente OAuth*: tipo **Aplicativo da Web**.
+   - Origens JavaScript autorizadas: `https://gearbest181081-cmd.github.io`
+   - URIs de redirecionamento autorizados: o endereço de volta acima.
+   Copie o **ID do cliente** e a **Chave secreta do cliente**.
+4. No Supabase: *Authentication › Sign In / Providers › Google*: ligue, cole o ID e a chave, salve.
+
+### Apple (precisa da conta Apple Developer, US$ 99 por ano; a mesma que será usada para pôr o app na App Store)
+1. Em https://developer.apple.com/account › *Certificates, Identifiers & Profiles*:
+   - *Identifiers* › **App ID** novo com "Sign in with Apple" ligado.
+   - *Identifiers* › **Services ID** novo (ex.: `app.boiforte.entrar`), ligue "Sign in with Apple", em *Configure* escolha o App ID acima,
+     *Domains* `uwrrrwzqdptfyxfeazwt.supabase.co` e *Return URLs* o endereço de volta acima.
+   - *Keys* › chave nova com "Sign in with Apple"; baixe o arquivo `.p8` (só baixa uma vez) e anote o **Key ID** e o **Team ID**.
+2. No Supabase: *Authentication › Sign In / Providers › Apple*: ligue; em *Client IDs* ponha o Services ID; gere o *Secret Key* com o
+   arquivo `.p8`, o Key ID e o Team ID (o próprio painel do Supabase explica e tem a ferramenta). Salve.
+3. Esse *Secret Key* da Apple **vence a cada 6 meses**: ponha um lembrete para gerar de novo, senão o botão da Apple para de funcionar.
+
+Se a Apple não for ligada agora, o app mostra só o botão do Google. Depois que o domínio próprio do BoiForte existir, a tela do Google vai
+mostrar o nome do domínio no lugar de `uwrrrwzqdptfyxfeazwt.supabase.co`.
+
 ## 4. Função do servidor (leitura por foto)
 
 Com o Supabase CLI (https://supabase.com/docs/guides/cli):

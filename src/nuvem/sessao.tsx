@@ -1,7 +1,7 @@
 // Quem está usando o app neste celular. A tela de entrada usa isto para abrir ou não o app.
 // Lembrete: isto é só a porta da TELA. Quem protege os dados da nuvem é o servidor (ver SEGURANCA.md).
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { contaGuardada, nuvemConfigurada, sb, tenhoSenha, type Conta } from './cliente';
+import { contaGuardada, entrouPorGoogleOuApple, erroDaVolta, nuvemConfigurada, sb, tenhoSenha, type Conta } from './cliente';
 
 const CHAVE_DONO = 'boiforte-conta-do-celular';
 const CHAVE_NOVA_SENHA = 'boiforte-cadastrar-senha';
@@ -12,6 +12,19 @@ const CHAVE_TEM_SENHA = 'boiforte-tem-senha';
 try {
   if (/(^|[#&?])type=recovery(&|$)/.test(location.hash)) localStorage.setItem(CHAVE_NOVA_SENHA, '1');
 } catch { /* sem armazenamento */ }
+
+// Volta do Google/Apple com erro (cancelou, demorou...): guarda a mensagem para a tela de entrada mostrar
+// e limpa o endereço (senão o "#error=..." vira um caminho que o app não conhece).
+let erroEntrada: string | null = null;
+try {
+  const tudo = location.search + location.hash;
+  if (!/access_token=|[?&#]code=/.test(tudo)) {
+    erroEntrada = erroDaVolta(tudo);
+    if (erroEntrada) history.replaceState(null, '', location.pathname);
+  }
+} catch { /* sem endereço (teste) */ }
+/** Mensagem do erro da volta do Google/Apple (uma vez só). */
+export function pegarErroEntrada(): string | null { const e = erroEntrada; erroEntrada = null; return e; }
 
 function lerTemSenha(id: string | undefined): boolean | null {
   if (!id) return null;
@@ -61,7 +74,8 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const id = conta?.id;
     setTemSenha(lerTemSenha(id));
-    if (!exigeEntrada || !id || lerTemSenha(id)) return;
+    // Quem entrou pelo Google/Apple não precisa de senha: nem pergunta ao servidor.
+    if (!exigeEntrada || !id || lerTemSenha(id) || entrouPorGoogleOuApple()) return;
     let fim = false;
     tenhoSenha().then((t) => {
       if (fim) return;
@@ -75,7 +89,7 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
     try { if (conta) localStorage.setItem(CHAVE_TEM_SENHA, conta.id); } catch { /* sem armazenamento */ }
     setTemSenha(true);
   };
-  const precisaSenha = !exigeEntrada || !conta ? null : trocar ? 'trocar' : temSenha === false ? 'criar' : null;
+  const precisaSenha = !exigeEntrada || !conta ? null : trocar ? 'trocar' : temSenha === false && !entrouPorGoogleOuApple() ? 'criar' : null;
   return <Ctx.Provider value={{ exigeEntrada, conta, precisaSenha, senhaCadastrada }}>{children}</Ctx.Provider>;
 }
 

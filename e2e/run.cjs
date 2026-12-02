@@ -83,6 +83,49 @@ function confere(cond, msg) {
       await foto('00c-criar-senha');
       await page.evaluate(() => localStorage.removeItem('boiforte-cadastrar-senha'));
       await page.reload();
+
+      console.log('0b. Entrar com Google e Apple');
+      {
+        const ctxS = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+        await ctxS.route(/supabase\.co/, (r) => r.abort());
+        const ps = await ctxS.newPage();
+        ps.on('pageerror', (e) => erros.push(e.message));
+        // O servidor diz que Google e Apple estão ligados; a conta ainda não tem senha.
+        await ps.route(/\/auth\/v1\/settings/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ external: { google: true, apple: true, email: true } }) }));
+        await ps.route(/\/rest\/v1\/rpc\/tenho_senha/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: 'false' }));
+        let foiPara = '';
+        await ps.route(/\/auth\/v1\/authorize/, (r) => { foiPara = r.request().url(); return r.fulfill({ status: 200, contentType: 'text/html', body: '<p>tela do Google</p>' }); });
+        await ps.goto(URL);
+        await ps.getByTestId('entrarSocial').waitFor();
+        confere(await ps.getByRole('button', { name: 'Continuar com o Google' }).isVisible() && await ps.getByRole('button', { name: 'Continuar com a Apple' }).isVisible(),
+          'Google e Apple aparecem como entrada principal');
+        confere(!(await ps.getByTestId('entrarSenha').count()), 'e-mail e senha ficam guardados atrás de um botão');
+        await ps.screenshot({ path: path.join(FOTOS, '00d-entrar-google-apple.png') });
+        await ps.getByRole('button', { name: 'Entrar com e-mail e senha' }).click();
+        await ps.getByTestId('entrarSenha').waitFor();
+        confere(true, 'o botão abre o e-mail e a senha');
+        await ps.getByRole('button', { name: 'Continuar com o Google' }).click();
+        await ps.getByText('tela do Google').waitFor();
+        const u = new globalThis.URL(foiPara);
+        confere(u.searchParams.get('provider') === 'google' && (u.searchParams.get('redirect_to') ?? '').startsWith(URL), 'o botão leva para o Google e volta para o app');
+        // Voltou do Google cancelado: avisa em português e o endereço fica limpo.
+        await ps.goto(URL + '#error=access_denied&error_description=The+user+denied+access');
+        await ps.locator('.toast', { hasText: 'A entrada foi cancelada' }).waitFor();
+        confere(!(await ps.evaluate(() => location.hash)).includes('error'), 'cancelou no Google: avisa e limpa o endereço');
+        // Entrou pelo Google: abre o app direto, sem pedir para criar senha.
+        const sessaoGoogle = JSON.parse(sessaoFalsa('33333333-3333-4333-8333-333333333333', 'produtor@gmail.com'));
+        sessaoGoogle.user.app_metadata = { provider: 'google', providers: ['google'] };
+        await ps.evaluate((v) => localStorage.setItem('boiforte-sessao', v), JSON.stringify(sessaoGoogle));
+        await ps.reload();
+        await ps.getByText('Bem-vindo ao BoiForte').waitFor();
+        confere(!(await ps.getByTestId('criarSenha').count()), 'quem entrou pelo Google não precisa criar senha');
+        // Mesma situação com e-mail: pede a senha (a regra antiga continua).
+        await ps.evaluate((v) => { localStorage.clear(); localStorage.setItem('boiforte-sessao', v); }, sessaoFalsa('44444444-4444-4444-8444-444444444444', 'outro@exemplo.com'));
+        await ps.reload();
+        await ps.getByTestId('criarSenha').waitFor();
+        confere(true, 'quem entrou pelo link do e-mail ainda cria a senha');
+        await ctxS.close();
+      }
     } else console.log('  (build sem nuvem: o app abre direto)');
 
     console.log('1. Primeira abertura');

@@ -285,6 +285,37 @@ button.link { background: none; border: 0; padding: 4px 0; color: var(--verde); 
 .passos-entrada { margin: 0 0 14px; padding-left: 22px; }
 .passos-entrada li { margin-bottom: 6px; }
 
+/* Tela de entrada: arte da pastagem com Nelore no fundo, marca no céu e painel embaixo */
+.entrada-fundo {
+  min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+  background-color: #4f8a2c; background-position: center top; background-size: cover; background-repeat: no-repeat;
+}
+.entrada-marca {
+  flex: 1 0 auto; text-align: center; color: #fff;
+  padding: calc(env(safe-area-inset-top) + 24px) 16px 20px;
+  text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 2px 14px rgba(0,0,0,.4);
+}
+.entrada-marca img { display: block; margin: 0 auto; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+.entrada-marca h1 { font-size: 40px; line-height: 1.1; margin: 10px 0 0; font-weight: 800; }
+.entrada-marca p { margin: 4px 0 0; font-size: 18px; font-weight: 600; }
+main.entrada-painel {
+  flex: 0 0 auto; width: 100%; max-width: 520px; margin: 0 auto;
+  background: var(--cartao); border-radius: 22px 22px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.25);
+  padding: 20px 16px calc(env(safe-area-inset-bottom) + 20px);
+}
+@media (min-width: 560px) { main.entrada-painel { border-radius: 22px; margin-bottom: 32px; } }
+.entrada-painel h2 { margin: 0 0 4px; font-size: 22px; text-align: center; }
+.entrada-painel > .mudo { text-align: center; margin: 0 0 12px; }
+.entrada-painel .cartao { box-shadow: none; }
+.entrar-social { display: flex; flex-direction: column; gap: 12px; }
+.btn-google { background: #fff; color: #1f1f1f; border: 1px solid #747775; }
+.btn-apple { background: #000; color: #fff; }
+.btn-google svg, .btn-apple svg { flex: none; }
+:root[data-theme="dark"] .btn-apple { background: #fff; color: #000; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn-apple { background: #fff; color: #000; } }
+.entrar-ou { display: flex; align-items: center; gap: 12px; color: var(--texto-2); font-size: 16px; margin: 14px 0; }
+.entrar-ou::before, .entrar-ou::after { content: ''; flex: 1; height: 1px; background: var(--borda); }
+
 /* Informativos fixos (nutrição e IA) */
 .informativo { border: 1px solid var(--borda); border-left: 4px solid var(--ouro); background: var(--cartao); color: var(--texto);
   border-radius: 12px; padding: 10px 12px; margin: 10px 0; display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
