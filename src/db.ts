@@ -36,6 +36,10 @@ export interface Propriedade {
   ccir?: string; ccirAno?: number | null; // CCIR (INCRA) e ano pago
   codEstab?: string; // código do estabelecimento no órgão de defesa do estado (usado na GTA e no PNIB)
   ie?: string; // inscrição estadual de produtor rural
+  // Passaporte do boi (exportação para a União Europeia)
+  eras?: boolean; // fazenda aprovada no SISBOV (ERAS), na lista das que vendem para a UE
+  erasVistoria?: string | null; // data da última vistoria da certificadora
+  certificadora?: string; // nome da certificadora do SISBOV
 }
 export type SituacaoCar = 'ativo' | 'pendente' | 'cancelado' | 'suspenso';
 /** GTA (Guia de Trânsito Animal): entrada ou saída de animais da fazenda. */
@@ -122,6 +126,7 @@ export interface Animal {
   categoria?: CategoriaCria;
   chip?: string; // RFID
   sisbov?: string; // código oficial PNIB/SISBOV (15 dígitos)
+  sisbovData?: string | null; // quando entrou na BND (Base Nacional de Dados do SISBOV)
   nome?: string;
   nascimento?: string | null;
   maeId?: number | null; paiId?: number | null;

@@ -51,6 +51,8 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
     contorno: { t: 'lista', max: MAX_PONTOS_CONTORNO, item: { lat: NUM(-90, 90, true), lon: NUM(-180, 180, true) } },
     semDesmate: BOOL, car: TXT(60), carSituacao: ENUM(SITUACOES_CAR_V, false), cib: TXT(20), itrAno: NUM(1990, 2100, false, true),
     ccir: TXT(20), ccirAno: NUM(1990, 2100, false, true), codEstab: TXT(30), ie: TXT(30),
+    // Passaporte do boi: fazenda aprovada no SISBOV (ERAS) para vender à União Europeia
+    eras: BOOL, erasVistoria: DATA(false), certificadora: TXT(80),
   },
   // areaHa do módulo: a soma das áreas dos piquetes não pode passar dela (gatilho em 20261124204700_area_modulo.sql).
   modulos: {
@@ -73,7 +75,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
   // Animal da Recria/Engorda (loteId) ou da Cria (grupoId). Na desmama o mesmo registro passa do grupo para o lote.
   animais: {
     id: ID(false), loteId: ID(false), brinco: TXT(30, true), sexo: ENUM(['macho', 'femea', 'misto'], false), raca: TXT(40), ativo: BOOL, criadoEm: CRIADO,
-    grupoId: ID(false), categoria: ENUM(CATEGORIAS_CRIA_V, false), chip: TXT(30), sisbov: TXT(15), nome: TXT(40),
+    grupoId: ID(false), categoria: ENUM(CATEGORIAS_CRIA_V, false), chip: TXT(30), sisbov: TXT(15), sisbovData: DATA(false), nome: TXT(40),
     nascimento: DATA(false), maeId: ID(false), paiId: ID(false), paiTexto: TXT(60), foto: TXT(36), pesoNascer: NUM(5, 80),
     creep: BOOL, formulaCreepId: ID(false), entrada: DATA(false), permanenciaMeses: NUM(1, 240, false, true), qtd: NUM(1, 10_000, false, true),
     saida: DATA(false), motivoSaida: ENUM(['venda', 'descarte', 'morte', 'desmama', 'outro'], false), descarte: BOOL, motivoDescarte: TXT(120), obs: TXT(300),

@@ -73,6 +73,7 @@ export function AnimalCria() {
           {a.foto && <Miniatura id={a.foto} aoAbrir={setFoto} />}
         </div>
         {a.loteId && <Link to={`/lotes/${a.loteId}`} className="btn sec largo" style={{ margin: '10px 0' }}>Ver o lote em que está (Recria/RIP)</Link>}
+        {(a.qtd ?? 1) === 1 && <Link to={`/passaporte/${a.id}`} className="btn sec largo" style={{ margin: '10px 0' }}>🛂 Passaporte do animal</Link>}
         {perm && <div className={`alerta ${perm.nivel}`}><span className="ic">⏳</span><div><b>{perm.titulo}</b>{perm.texto}</div></div>}
 
         <h2>Família</h2>

@@ -154,6 +154,36 @@ export function notaRastreabilidade(itens: ItemRastro[]): number {
 
 // ---------- Ficha do lote para o comprador ----------
 
+/** Número da GTA como sai no papel: "MS A-123456". */
+export const numeroGta = (g: Pick<Gta, 'uf' | 'serie' | 'numero'>) => `${g.uf ? `${g.uf} ` : ''}${g.serie ? `${g.serie}-` : ''}${g.numero}`;
+/** "Fazenda Boa Vista · Camapuã/MS": de onde veio ou para onde foi. */
+export const outroLadoGta = (g: Pick<Gta, 'outroNome' | 'outroMunicipio' | 'outroUf'>) => [g.outroNome, [g.outroMunicipio, g.outroUf].filter(Boolean).join('/')].filter(Boolean).join(' · ');
+
+/** Tabela das GTAs (ficha do lote e passaporte do animal). */
+export function tabelaGtas(gtas: Gta[]): Omit<Tabela, 'titulo'> {
+  return {
+    cabecalho: ['Emissão', 'Sentido', 'GTA', 'Cabeças', 'Finalidade', 'Origem / destino'], larguras: [1.1, 0.9, 1.3, 0.8, 1, 2.2],
+    linhas: gtas.length ? gtas.map((g) => [dataCel(g.emissao), g.sentido === 'entrada' ? 'Entrada' : 'Saída', numeroGta(g), cabecasGta(g),
+      g.finalidade ? FINALIDADES_GTA[g.finalidade] : '', outroLadoGta(g)]) : [['', 'Nenhuma GTA lançada', '', '', '', '']],
+  };
+}
+
+/** Documentos da fazenda, uma linha por documento (ficha do lote e passaporte do animal). */
+export function linhasDocumentos(p: Propriedade): string[][] {
+  const sede = p.lat != null && p.lon != null ? `${fmtCoord(p.lat, 'lat')}, ${fmtCoord(p.lon, 'lon')}` : 'não informada';
+  return [
+    ['Produtor', p.produtor ?? ''],
+    ['Sede (GPS)', sede],
+    ['CAR', p.car ? `${limparCar(p.car)}${p.carSituacao ? ` (${SITUACOES_CAR[p.carSituacao].toLowerCase()})` : ''}` : ''],
+    ['CIB / NIRF (ITR)', p.cib ? `${fmtCib(p.cib)}${p.itrAno ? ` · ITR ${p.itrAno} entregue` : ''}` : ''],
+    ['CCIR (INCRA)', p.ccir ? `${p.ccir}${p.ccirAno ? ` · pago em ${p.ccirAno}` : ''}` : ''],
+    ['Código do estabelecimento', p.codEstab ?? ''],
+    ['Inscrição estadual', p.ie ?? ''],
+    ...(p.eras || p.certificadora ? [['SISBOV (ERAS)', [p.eras ? 'Aprovada' : 'Não aprovada', p.certificadora ? `certificadora ${p.certificadora}` : '', p.erasVistoria ? `vistoria em ${fmtData(p.erasVistoria)}` : ''].filter(Boolean).join(' · ')]] : []),
+  ];
+}
+
+
 export interface DadosFicha {
   prop: Propriedade; lote: Lote; animais: AnimalId[]; gtas: Gta[]; pesagens: Pesagem[]; sanidade: EventoSanitario[]; hoje: string;
 }
@@ -161,7 +191,6 @@ export interface DadosFicha {
 export function fichaLote(d: DadosFicha): { titulo: string; subtitulo: string; blocos: Bloco[]; nomeArquivo: string; resumo: string } {
   const { prop: p, lote } = d;
   const contorno = semFechamento(p.contorno ?? []);
-  const sede = p.lat != null && p.lon != null ? `${fmtCoord(p.lat, 'lat')}, ${fmtCoord(p.lon, 'lon')}` : 'não informada';
   const gtas = d.gtas.filter((g) => g.loteId === lote.id).sort((a, b) => a.emissao.localeCompare(b.emissao));
   const san = d.sanidade.filter((e) => e.loteId === lote.id && e.feito).sort((a, b) => a.data.localeCompare(b.data));
   const pes = d.pesagens.filter((x) => x.loteId === lote.id).sort((a, b) => a.data.localeCompare(b.data));
@@ -179,15 +208,7 @@ export function fichaLote(d: DadosFicha): { titulo: string; subtitulo: string; b
     },
     {
       titulo: 'Documentos da fazenda', cabecalho: ['Documento', 'Número / situação'], larguras: [1, 2],
-      linhas: [
-        ['Produtor', p.produtor ?? ''],
-        ['Sede (GPS)', sede],
-        ['CAR', p.car ? `${limparCar(p.car)}${p.carSituacao ? ` (${SITUACOES_CAR[p.carSituacao].toLowerCase()})` : ''}` : ''],
-        ['CIB / NIRF (ITR)', p.cib ? `${fmtCib(p.cib)}${p.itrAno ? ` · ITR ${p.itrAno} entregue` : ''}` : ''],
-        ['CCIR (INCRA)', p.ccir ? `${p.ccir}${p.ccirAno ? ` · pago em ${p.ccirAno}` : ''}` : ''],
-        ['Código do estabelecimento', p.codEstab ?? ''],
-        ['Inscrição estadual', p.ie ?? ''],
-      ],
+      linhas: linhasDocumentos(p),
     },
     {
       tipo: 'indicadores', titulo: 'Lote', itens: [
@@ -198,11 +219,7 @@ export function fichaLote(d: DadosFicha): { titulo: string; subtitulo: string; b
       ],
     },
   ];
-  blocos.push({
-    titulo: 'GTAs (trânsito)', cabecalho: ['Emissão', 'Sentido', 'GTA', 'Cabeças', 'Finalidade', 'Origem / destino'], larguras: [1.1, 0.9, 1.3, 0.8, 1, 2.2],
-    linhas: gtas.length ? gtas.map((g) => [dataCel(g.emissao), g.sentido === 'entrada' ? 'Entrada' : 'Saída', `${g.uf ? `${g.uf} ` : ''}${g.serie ? `${g.serie}-` : ''}${g.numero}`, cabecasGta(g),
-      g.finalidade ? FINALIDADES_GTA[g.finalidade] : '', [g.outroNome, [g.outroMunicipio, g.outroUf].filter(Boolean).join('/')].filter(Boolean).join(' · ')]) : [['', 'Nenhuma GTA lançada', '', '', '', '']],
-  });
+  blocos.push({ titulo: 'GTAs (trânsito)', ...tabelaGtas(gtas) });
   blocos.push({
     titulo: 'Vacinas e remédios', cabecalho: ['Data', 'Tipo', 'Produto', 'Animais', 'Carência'], larguras: [1, 1, 2, 0.8, 0.9],
     linhas: san.length ? san.map((e) => [dataCel(e.data), TIPOS_SANIDADE[e.tipo], e.produto, e.qtdAnimais ?? '', e.carenciaDias ? `${e.carenciaDias} dias` : '']) : [['', 'Nada lançado', '', '', '']],

@@ -53,6 +53,22 @@ describe('rastreabilidade no servidor', () => {
     expect((await enviar(ana, fa, [prop(1, { contorno: [{ lat: -20, lon: 'x' }] })]))[0].ok).toBe(false);
   });
 
+  it('passaporte: fazenda ERAS (vistoria e certificadora) e data da BND do animal são guardadas e conferidas', async () => {
+    const r = await enviar(ana, fa, [prop(1, { eras: true, erasVistoria: '2026-10-01', certificadora: 'Certifica' })]);
+    expect(r[0]).toMatchObject({ ok: true });
+    expect((await ler(vito, fa, uuid(1)))?.dados).toMatchObject({ eras: true, erasVistoria: '2026-10-01', certificadora: 'Certifica' });
+    expect((await enviar(ana, fa, [prop(1, { erasVistoria: '01/10/2026' })]))[0].ok).toBe(false);
+    expect((await enviar(ana, fa, [prop(1, { eras: 'sim' })]))[0].ok).toBe(false);
+    expect((await enviar(ana, fa, [prop(1, { certificadora: 'x'.repeat(81) })]))[0].ok).toBe(false);
+    const boi = (extra: Record<string, unknown>) => ({ tabela: 'animais', gid: uuid(60), op: 'put', dados: { loteId: uuid(3), brinco: '77', ativo: true, criadoEm: 0, sisbov: '105500012345678', ...extra } });
+    // o vaqueiro lança a identificação do animal (como na pesagem por brinco)
+    expect((await enviar(vito, fa, [boi({ sisbovData: '2026-08-01' })]))[0]).toMatchObject({ ok: true });
+    expect((await ler(ana, fa, uuid(60)))?.dados).toMatchObject({ sisbovData: '2026-08-01' });
+    expect((await enviar(vito, fa, [boi({ sisbovData: 'ontem' })]))[0].ok).toBe(false);
+    // o consultor só olha
+    await expect(enviar(duda, fa, [boi({ sisbovData: '2026-08-02' })])).rejects.toThrow(/Consultor/);
+  });
+
   it('vaqueiro não muda os documentos da fazenda', async () => {
     const r = await enviar(vito, fa, [prop(1, { car: 'outro' })]);
     expect(r[0].ok).toBe(false);

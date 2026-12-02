@@ -33,6 +33,7 @@ import { SessaoProvider } from './nuvem/sessao';
 import { Porta } from './pages/Login';
 import { FazendaDocs } from './pages/FazendaDocs';
 import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
+import { PassaporteAnimal, Passaportes } from './pages/Passaporte';
 
 export function App() {
   return (
@@ -58,6 +59,8 @@ export function App() {
               <Route path="/rastreabilidade" element={<Rastreabilidade />} />
               <Route path="/rastreabilidade/gta/nova" element={<GtaForm />} />
               <Route path="/rastreabilidade/gta/:id" element={<GtaForm />} />
+              <Route path="/passaporte" element={<Passaportes />} />
+              <Route path="/passaporte/:id" element={<PassaporteAnimal />} />
               <Route path="/mais" element={<Mais />} />
               <Route path="/lixeira" element={<Lixeira />} />
               <Route path="/nutricao" element={<Nutricao />} />

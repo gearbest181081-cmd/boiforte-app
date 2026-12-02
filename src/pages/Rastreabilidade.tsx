@@ -65,6 +65,11 @@ export function Rastreabilidade() {
         ))}
 
         <FichaDoLote propId={prop.id!} />
+
+        <Link to="/passaporte" className="cartao" style={{ display: 'block', textDecoration: 'none', color: 'inherit' }} data-testid="irPassaporte">
+          <h3 style={{ marginTop: 0 }}>🛂 Passaporte do boi</h3>
+          <p className="mudo" style={{ margin: 0 }}>A história de cada animal (GTA, vacinas, pesos, por onde passou) e se ele pode ir para o abate da União Europeia.</p>
+        </Link>
       </main>
     </>
   );
