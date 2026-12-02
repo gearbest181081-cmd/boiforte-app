@@ -6,7 +6,7 @@ import { db, FASES, pontosDoLote, type Fase } from '../db';
 import { diasEntre, fmtData, fmtKg, hojeISO, pesoEstimado, resumo } from '../calc';
 import { TIPOS } from '../nutricao';
 import { CampoData, CampoEscolha, CampoNumero, num, Opcoes, Topo, useAviso } from '../components/ui';
-import { DIETA_DA_FASE, GMD_SUGERIDO, mudarFase, nomeCurtoFase, PESO_ALVO_SUGERIDO, PROXIMA_FASE, usaPesoAlvo } from '../fases';
+import { DIETA_DA_FASE, faseDaFormulaParaLote, GMD_SUGERIDO, mudarFase, nomeCurtoFase, PESO_ALVO_SUGERIDO, PROXIMA_FASE, usaPesoAlvo } from '../fases';
 import { usePapel } from '../nuvem/useNuvem';
 
 const virgula = (n: number) => String(n).replace('.', ',');
@@ -49,7 +49,8 @@ export function MudarFase() {
 
   const ordenadas = useMemo(() => {
     const tipo = DIETA_DA_FASE[f.para];
-    return [...(dados?.formulas ?? [])].sort((a, b) => Number(b.tipo === tipo) - Number(a.tipo === tipo) || a.nome.localeCompare(b.nome));
+    const fase = faseDaFormulaParaLote(f.para); // primeiro as da fase nova, depois as do tipo que combina
+    return [...(dados?.formulas ?? [])].sort((a, b) => Number(b.fase === fase) - Number(a.fase === fase) || Number(b.tipo === tipo) - Number(a.tipo === tipo) || a.nome.localeCompare(b.nome));
   }, [dados, f.para]);
 
   if (dados === undefined) return <Topo titulo="Mudar de fase" voltar />;
@@ -117,7 +118,7 @@ export function MudarFase() {
 
         <CampoEscolha rotulo={`Dieta da ${nomePara}`} nome="formulaNova" valor={f.formulaId} aoMudar={(v) => set('formulaId')(Number(v))}
           dica={tipoSugerido && !temDietaDaFase
-            ? <>Você ainda não tem fórmula de {TIPOS[tipoSugerido].nome.split(' (')[0]}. <Link to={`/nutricao/formula/nova?tipo=${tipoSugerido}`}>Criar fórmula</Link> e depois volte aqui.</>
+            ? <>Você ainda não tem fórmula de {TIPOS[tipoSugerido].nome.split(' (')[0]}. <Link to={`/nutricao/formula/nova?tipo=${tipoSugerido}&fase=${faseDaFormulaParaLote(f.para)}`}>Criar fórmula</Link> e depois volte aqui.</>
             : 'O trato do dia passa a usar esta dieta a partir da mudança.'}>
           <option value={0}>Nenhuma (só pasto e sal)</option>
           {ordenadas.map((x) => <option key={x.id} value={x.id}>{x.nome}{x.tipo === tipoSugerido ? ' ★' : ''}</option>)}

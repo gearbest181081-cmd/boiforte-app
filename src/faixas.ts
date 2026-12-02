@@ -1,6 +1,6 @@
 // Faixa adequada de cada nutriente, conforme o tipo da fórmula (RIP, TIP, proteinado...).
 // Funções puras, testadas em faixas.test.ts. Referências no fim do arquivo e no README.
-import { TIPOS, type ResultadoFormula, type TipoFormula } from './nutricao';
+import { perfilDe, type FaseFormula, type ResultadoFormula, type TipoFormula } from './nutricao';
 
 export type ChaveNut = 'pb' | 'ndt' | 'ca' | 'p' | 'caP' | 'fb' | 'cobre' | 'manganes';
 export type Unidade = '%' | 'mg/kg' | ':1';
@@ -34,6 +34,9 @@ export const DIETA = {
   cobre: { min: 10, max: 20, toleravel: 40 },
   manganes: { min: 20, max: 40, toleravel: 1000 },
 } as const;
+
+/** Na Cria o fósforo pesa mais: vaca parida (leite) e bezerro formando osso (NASEM 2016, vacas em lactação ~0,25% P na MS). */
+export const DIETA_P_CRIA = { min: 0.25, max: 0.4 } as const;
 
 /**
  * Quanto o pasto já entrega (na matéria seca). Estimativa conservadora para pastagens tropicais:
@@ -85,8 +88,8 @@ function faixaMineral(alvoMin: number, alvoMax: number, pasto: number, consumoPc
 }
 
 /** Faixas adequadas de cada nutriente para o tipo e o consumo (% do PV) da fórmula. */
-export function faixasDoTipo(tipo: TipoFormula, consumoPctPV: number): Partial<Record<ChaveNut, FaixaNut>> {
-  const t = TIPOS[tipo];
+export function faixasDoTipo(tipo: TipoFormula, consumoPctPV: number, fase?: FaseFormula | null): Partial<Record<ChaveNut, FaixaNut>> {
+  const t = perfilDe(tipo, fase);
   const out: Partial<Record<ChaveNut, FaixaNut>> = {};
   if (tipo === 'outro') return out;
   // PB e NDT: mesmas faixas de antes; "muito" = 15% além da faixa.
@@ -96,12 +99,14 @@ export function faixasDoTipo(tipo: TipoFormula, consumoPctPV: number): Partial<R
   if (t.base === 'ms') {
     // Dieta total: a exigência vale direto na matéria seca.
     out.ca = { ...DIETA.ca, unidade: '%' };
-    out.p = { ...DIETA.p, critMin: DIETA.p.min * 0.5, unidade: '%' };
+    const p = fase === 'cria' ? DIETA_P_CRIA : DIETA.p;
+    out.p = { ...p, critMin: p.min * 0.5, unidade: '%' };
     out.cobre = { min: DIETA.cobre.min, max: DIETA.cobre.max, critMin: DIETA.cobre.min * 0.5, critMax: DIETA.cobre.toleravel, unidade: 'mg/kg' };
     out.manganes = { min: DIETA.manganes.min, max: DIETA.manganes.max, critMax: DIETA.manganes.toleravel, unidade: 'mg/kg' };
   } else if (SUPLEMENTO_A_PASTO.includes(tipo)) {
     out.ca = faixaMineral(DIETA.ca.min, DIETA.ca.max, PASTO.ca, consumoPctPV);
-    out.p = faixaMineral(DIETA.p.min, DIETA.p.max, PASTO.p, consumoPctPV, undefined, 0.5);
+    const p = fase === 'cria' ? DIETA_P_CRIA : DIETA.p;
+    out.p = faixaMineral(p.min, p.max, PASTO.p, consumoPctPV, undefined, 0.5);
     out.cobre = faixaMineral(DIETA.cobre.min, DIETA.cobre.max, PASTO.cobre, consumoPctPV, DIETA.cobre.toleravel, 0.5);
     out.manganes = faixaMineral(DIETA.manganes.min, DIETA.manganes.max, PASTO.manganes, consumoPctPV, DIETA.manganes.toleravel);
   }
@@ -134,9 +139,9 @@ function status(v: number, f: FaixaNut): { status: Status; critico: boolean } {
 }
 
 /** Avalia cada nutriente do resultado contra a faixa do tipo. Mesma ordem da tela. */
-export function avaliarNutrientes(tipo: TipoFormula, r: ResultadoFormula, consumoPctPV: number): AvaliacaoNut[] {
-  const base = TIPOS[tipo].base;
-  const faixas = faixasDoTipo(tipo, consumoPctPV);
+export function avaliarNutrientes(tipo: TipoFormula, r: ResultadoFormula, consumoPctPV: number, fase?: FaseFormula | null): AvaliacaoNut[] {
+  const base = perfilDe(tipo, fase).base;
+  const faixas = faixasDoTipo(tipo, consumoPctPV, fase);
   const comp = base === 'ms' ? r.ms : r.mn;
   const valores: [ChaveNut, number | null, number?][] = [
     ['pb', comp.pb], ['ndt', comp.ndt], ['ca', comp.ca], ['p', comp.p], ['caP', r.caP],

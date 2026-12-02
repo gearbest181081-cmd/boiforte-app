@@ -38,6 +38,66 @@ export const TIPOS: Record<TipoFormula, PerfilTipo> = {
   outro: { nome: 'Outro', descricao: 'Sem faixa de referência', consumoPctPV: 0.003, base: 'mn' },
 };
 
+/**
+ * Fase do gado a que a fórmula se destina (pedido do Luiz): Cria, RIP (recria) ou TIP (terminação).
+ * O mesmo tipo de produto tem níveis de garantia diferentes em cada fase: o bezerro e a vaca de cria
+ * não usam ureia como o boi; a recria precisa de mais proteína; a terminação, de mais energia e de
+ * Ca:P mais alto (machos comendo grão têm cálculo urinário).
+ */
+export type FaseFormula = 'cria' | 'rip' | 'tip';
+export const FASES_FORMULA: Record<FaseFormula, { nome: string; curto: string; descricao: string }> = {
+  cria: { nome: 'Cria', curto: 'Cria', descricao: 'Vacas, bezerros ao pé e creep' },
+  rip: { nome: 'RIP (recria)', curto: 'RIP', descricao: 'Recria: da desmama até ~13@' },
+  tip: { nome: 'TIP (terminação)', curto: 'TIP', descricao: 'Terminação: engorda para o abate' },
+};
+export const LISTA_FASES_FORMULA = Object.keys(FASES_FORMULA) as FaseFormula[];
+
+/** Tipos de produto que fazem sentido em cada fase (os primeiros são os mais comuns). */
+export const TIPOS_DA_FASE: Record<FaseFormula, TipoFormula[]> = {
+  cria: ['creep', 'sal_mineral', 'proteinado', 'proteico_energetico', 'outro'],
+  rip: ['rip', 'sal_mineral', 'proteinado', 'proteico_energetico', 'confinamento', 'outro'],
+  tip: ['tip', 'proteico_energetico', 'proteinado', 'sal_mineral', 'confinamento', 'outro'],
+};
+
+/** Fase mais provável de uma fórmula antiga, salva antes de existir o campo fase. */
+export function faseProvavel(tipo: TipoFormula): FaseFormula | undefined {
+  return tipo === 'creep' ? 'cria' : tipo === 'rip' ? 'rip' : tipo === 'tip' || tipo === 'confinamento' ? 'tip' : undefined;
+}
+
+/**
+ * Ajuste dos níveis de garantia por fase. O que não aparece aqui fica igual a TIPOS.
+ * - Cria: bezerro com menos de 6 meses ainda não aproveita ureia e come no cocho da vaca, então a ureia
+ *   é menor; o fósforo pesa mais (vaca parida e bezerro crescendo).
+ * - RIP: na recria o que segura o ganho a pasto é a proteína, então o piso de PB sobe.
+ * - TIP: mais energia e menos proteína; Ca:P de pelo menos 1,5:1 para evitar cálculo urinário em machos com grão.
+ * Pontos de partida (BR-CORTE 2016, NASEM 2016 e rótulos de mercado); a palavra final é do nutricionista.
+ */
+const AJUSTE_FASE: Record<FaseFormula, Partial<Record<TipoFormula, Partial<PerfilTipo>>>> = {
+  cria: {
+    sal_mineral: { caP: { min: 1, max: 2.5 } },
+    proteinado: { pb: { min: 30, max: 45 }, ndt: { min: 35, max: 60 }, ureiaMax: 10 },
+    proteico_energetico: { pb: { min: 20, max: 30 }, ndt: { min: 55, max: 72 }, ureiaMax: 5 },
+  },
+  rip: {
+    proteinado: { pb: { min: 35, max: 50 }, ndt: { min: 35, max: 65 }, ureiaMax: 15 },
+    proteico_energetico: { pb: { min: 22, max: 32 }, ndt: { min: 55, max: 75 }, ureiaMax: 8 },
+    confinamento: { pb: { min: 13, max: 16 }, ndt: { min: 65, max: 75 } },
+  },
+  tip: {
+    proteinado: { pb: { min: 30, max: 45 }, ndt: { min: 40, max: 65 }, caP: { min: 1.5, max: 4 }, ureiaMax: 15 },
+    proteico_energetico: { pb: { min: 18, max: 26 }, ndt: { min: 60, max: 78 }, caP: { min: 1.5, max: 4 }, ureiaMax: 8 },
+    tip: { caP: { min: 1.5, max: 3 } },
+    confinamento: { pb: { min: 12, max: 14 }, ndt: { min: 70, max: 80 }, caP: { min: 1.5, max: 3 } },
+  },
+};
+
+/** Perfil (faixas e consumo) do tipo de produto na fase do gado. Sem fase, vale o perfil geral do tipo. */
+export function perfilDe(tipo: TipoFormula, fase?: FaseFormula | null): PerfilTipo {
+  const base = TIPOS[tipo];
+  const aj = fase ? AJUSTE_FASE[fase]?.[tipo] : undefined;
+  return aj ? { ...base, ...aj } : base;
+}
+
 export interface ResultadoFormula {
   totalKg: number; // soma das quantidades (kg) ou 100 (%)
   inclusao: { ingredienteId: number; pct: number; kgPorTon: number; custo: number }[];
@@ -106,8 +166,8 @@ export interface AlertaFormula { nivel: NivelAlerta; texto: string; risco?: stri
 
 const f1 = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
-export function avaliarFormula(tipo: TipoFormula, r: ResultadoFormula, consumoPctPV = TIPOS[tipo].consumoPctPV): AlertaFormula[] {
-  const perfil = TIPOS[tipo];
+export function avaliarFormula(tipo: TipoFormula, r: ResultadoFormula, consumoPctPV = TIPOS[tipo].consumoPctPV, fase?: FaseFormula | null): AlertaFormula[] {
+  const perfil = perfilDe(tipo, fase);
   const out: AlertaFormula[] = [];
   if (r.totalKg <= 0) return [{ nivel: 'atencao', texto: 'Adicione os ingredientes e as quantidades.' }];
   if (r.ingredientesFaltando.length) out.push({ nivel: 'ruim', texto: 'Algum ingrediente desta fórmula foi apagado da biblioteca.', risco: 'Os números abaixo estão incompletos.' });
@@ -155,7 +215,7 @@ export function avaliarFormula(tipo: TipoFormula, r: ResultadoFormula, consumoPc
   }
   // Cálcio, fósforo, cobre, manganês e fibra: só viram alerta quando o desvio é crítico.
   // (O que está só um pouco fora aparece marcado no próprio resultado.)
-  for (const a of avaliarNutrientes(tipo, r, consumoPctPV)) {
+  for (const a of avaliarNutrientes(tipo, r, consumoPctPV, fase)) {
     if (!a.critico || !['ca', 'p', 'cobre', 'manganes', 'fb'].includes(a.chave)) continue;
     const muito = a.status === 'muito_abaixo' ? 'muito baixo' : 'muito alto';
     out.push({ nivel: 'ruim', texto: `${a.rotulo} ${muito}: ${fmtValor(a.valor!, a.unidade)}${a.base === 'ms' ? ' na matéria seca' : ''} (faixa ${textoFaixa(a.faixa!)}).`, risco: a.risco });

@@ -308,6 +308,9 @@ function confere(cond, msg) {
     console.log('10. Formulação (Etapa 2)');
     await page.goto(URL + '#/nutricao/formula/nova');
     await page.locator('input[name=formulaNome]').fill('RIP teste');
+    const fase = (n) => page.getByTestId('faseFormula').getByRole('radio', { name: new RegExp('^' + n) }).click();
+    await fase('RIP');
+    confere(await page.locator('select[name=tipo] option[value=creep]').count() === 0, 'fase RIP não oferece creep no tipo');
     await page.locator('select[name=tipo]').selectOption('rip');
     const receita = [['Milho grão moído', '575'], ['Farelo de soja', '275'], ['Núcleo TIP (preencha pelo rótulo)', '150']];
     for (let i = 0; i < receita.length; i++) {
@@ -321,16 +324,31 @@ function confere(cond, msg) {
     const cu = await page.getByTestId('nut-cobre').innerText();
     confere(cu.includes('Faixa:') && cu.includes('Incompleto'), 'cobre aparece com faixa e avisa que o núcleo não informou');
     confere((await page.getByTestId('nut-fb').innerText()).includes('até 10%'), 'fibra bruta com faixa da RIP');
-    await page.locator('select[name=tipo]').selectOption('tip');
-    confere((await page.getByTestId('nut-pb').innerText()).includes('Faixa: 13 a 18%'), 'faixa muda quando o tipo vira TIP');
-    await page.locator('select[name=tipo]').selectOption('rip');
+    await fase('TIP');
+    confere(await page.locator('select[name=tipo]').inputValue() === 'tip', 'fase TIP troca o tipo para TIP');
+    confere((await page.getByTestId('nut-pb').innerText()).includes('Faixa: 13 a 18%'), 'faixa muda quando a fase vira TIP');
+    await fase('RIP');
+    confere(await page.locator('select[name=tipo]').inputValue() === 'rip', 'volta para RIP');
+    // O app sugere: menos soja e mais milho, ainda na faixa; dá para usar e desfazer.
+    await page.getByTestId('verSugestoes').click();
+    const sug = await page.getByTestId('sugAjuste').innerText();
+    confere(sug.includes('Farelo de soja: 275 kg →') && sug.includes('por tonelada'), 'sugere mudar os percentuais com a economia por tonelada');
+    confere(await page.getByTestId('sugTroca').count() >= 1, 'sugere troca por ingrediente mais barato');
+    await page.getByTestId('sugAjuste').getByRole('button', { name: 'Usar esta sugestão' }).click();
+    const custoSug = await page.getByTestId('custoKg').innerText();
+    confere(!custoSug.includes('1,874') && await page.getByText('Fórmula dentro das faixas de referência.').isVisible(), 'sugestão aplicada: mais barata e dentro da faixa');
+    await page.getByRole('button', { name: 'Desfazer' }).click();
+    confere((await page.getByTestId('custoKg').innerText()).includes('1,874'), 'desfazer volta a fórmula original');
+    const esc = await page.getByTestId('escalaFormula').innerText();
+    confere(esc.includes('Adaptação 1') && esc.includes('No período'), 'escala de fornecimento com adaptação');
     await foto('10-formula');
     await page.getByRole('button', { name: 'Salvar fórmula' }).click();
     await page.getByRole('link', { name: /RIP teste/ }).waitFor();
+    confere((await page.getByRole('link', { name: /RIP teste/ }).innerText()).includes('RIP'), 'biblioteca mostra a fase da fórmula');
 
     await page.goto(URL + '#/nutricao/formula/nova');
     await page.locator('input[name=formulaNome]').fill('Só milho');
-    await page.locator('select[name=tipo]').selectOption('tip');
+    await page.getByTestId('faseFormula').getByRole('radio', { name: /^TIP/ }).click();
     await page.getByLabel('Ingrediente 1', { exact: true }).selectOption({ label: 'Milho grão moído' });
     await page.getByLabel('Quantidade 1', { exact: true }).fill('100');
     const txtF = await page.locator('main').innerText();

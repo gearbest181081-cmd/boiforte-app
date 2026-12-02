@@ -42,6 +42,8 @@ const MAX_PONTOS = 500; // o mesmo de src/pastoGeo.ts
 export const SITUACOES_CAR_V = ['ativo', 'pendente', 'cancelado', 'suspenso'] as const;
 export const FINALIDADES_GTA_V = ['abate', 'engorda', 'recria', 'reproducao', 'exposicao', 'outra'] as const;
 export const TIPOS_FORMULA_V = ['sal_mineral', 'proteinado', 'proteico_energetico', 'rip', 'tip', 'creep', 'confinamento', 'outro'] as const;
+/** Fase do gado da fórmula: Cria, RIP (recria) ou TIP (terminação). */
+export const FASES_FORMULA_V = ['cria', 'rip', 'tip'] as const;
 
 const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
   propriedades: {
@@ -90,7 +92,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
     consumo: TXT(80), diasAlerta: NUM(0, 365, false, true), ativo: BOOL, criadoEm: CRIADO,
   },
   formulas: {
-    id: ID(false), nome: TXT(80, true), tipo: ENUM(TIPOS_FORMULA_V), unidade: ENUM(['pct', 'kg']), modo: ENUM(['direto', 'batida']),
+    id: ID(false), nome: TXT(80, true), tipo: ENUM(TIPOS_FORMULA_V), fase: ENUM(FASES_FORMULA_V, false), unidade: ENUM(['pct', 'kg']), modo: ENUM(['direto', 'batida']),
     consumoPctPV: NUM(0, 0.05, true), itens: { t: 'lista', max: 60, item: { ingredienteId: ID(), qtd: NUM(0, 1_000_000, true) } },
     custoEstoque: NUM(0, 100_000), diasAlerta: NUM(0, 365, false, true), obs: TXT(1000), criadoEm: CRIADO,
   },

@@ -4,7 +4,7 @@
 // para ver depois quanto o lote ganhou em cada fase.
 import { db, FASES, pontosDoLote, type Fase, type Lote, type MudancaFase, type Pesagem } from './db';
 import { diasEntre, hojeISO, ordenar, pesoEstimado, type PontoPeso } from './calc';
-import type { TipoFormula } from './nutricao';
+import type { FaseFormula, TipoFormula } from './nutricao';
 
 /** GMD de referência por fase (tabela de referência da planilha, ajustável). */
 export const GMD_SUGERIDO: Record<Fase, number> = { cria: 0.7, recria: 0.6, rip: 0.8, engorda_pasto: 0.75, tip: 0.95, confinamento: 1.35 };
@@ -26,6 +26,11 @@ export const PROXIMA_FASE: Record<Fase, Fase> = { cria: 'recria', recria: 'tip',
 
 /** Tipo de fórmula que combina com a fase (para sugerir a dieta nova). */
 export const DIETA_DA_FASE: Partial<Record<Fase, TipoFormula>> = { cria: 'creep', rip: 'rip', tip: 'tip', confinamento: 'confinamento' };
+
+/** Fase da fórmula (Cria, RIP ou TIP) que serve para o lote em cada fase. */
+export function faseDaFormulaParaLote(f: Fase): FaseFormula {
+  return f === 'cria' ? 'cria' : f === 'recria' || f === 'rip' ? 'rip' : 'tip';
+}
 
 export const nomeCurtoFase = (f: Fase) => (FASES[f] ?? f).split(' (')[0];
 
