@@ -80,6 +80,18 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
 - **Avisos com seta (›)** levam para onde se resolve: pesar o lote, aba Saúde ou Dinheiro do lote, ficha do piquete, Estoque ou Sanidade.
 - **Fazenda**: o dono e o gerente mudam o nome, o município e a área da fazenda pelo botão "Editar".
 
+## Passaporte do boi (exportação para a União Europeia)
+
+- *Menu › Passaporte do boi*, ou o botão no animal da Cria e na aba Animais do lote. Um documento por animal com a **história**
+  (nascimento ou compra, GTA de entrada, lotes e fases por onde passou, desmama, vacinas e remédios, pesos) e a **conferência
+  para o abate da União Europeia**: código SISBOV, 90 dias na BND, 40 dias na mesma fazenda, 90 dias em área habilitada,
+  fazenda ERAS com vistoria em dia (180 dias; 60 no confinamento), GTA de entrada, carência, EUDR (localização e sem
+  desmatamento depois de 31/12/2020) e CAR. Diz se o animal está apto, ou a data em que fica apto quando só falta prazo.
+- Sai em **PDF** e em resumo no **WhatsApp**. Escolhendo o lote, sai a **lista para a União Europeia** do lote inteiro (quem está apto e o que falta).
+- A identificação (SISBOV, data da BND, chip, raça, nascimento, data de chegada) se muda na própria tela. Fazenda ERAS,
+  certificadora e vistoria ficam em *Documentos da fazenda*. Prazos em `src/passaporte.ts` (`UE_DIAS_*`): confira com a certificadora.
+- Servidor: migração `20261201120000_passaporte.sql` (só acrescenta os campos novos às regras de validação).
+
 ## Lixeira (nada some de verdade)
 
 - **Tudo o que se apaga vai para a Lixeira** (*Menu › Lixeira*): lote, pesagem, venda, trato, batida, vacina, lançamento, custo fixo,

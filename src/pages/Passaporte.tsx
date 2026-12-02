@@ -182,7 +182,7 @@ export function PassaporteAnimal() {
 
         <h2>Origem e GTA</h2>
         <div className="cartao">
-          <p style={{ marginTop: 0 }}>{p.nascidoAqui ? <>Nasceu na fazenda{p.prop ? ` ${p.prop.nome}` : ''}{animal.nascimento ? ` em ${fmtData(animal.nascimento)}` : ''}.</> : <>Comprado{p.chegada ? `, chegou em ${fmtData(p.chegada)}` : ''}.</>}
+          <p style={{ marginTop: 0 }}>{p.nascidoAqui ? <>Nasceu na fazenda{p.prop && !/^faz/i.test(p.prop.nome) ? ` ${p.prop.nome}` : ''}{animal.nascimento ? ` em ${fmtData(animal.nascimento)}` : ''}.</> : <>Comprado{p.chegada ? `, chegou em ${fmtData(p.chegada)}` : ''}.</>}
             {p.mae && <> Mãe: <Link to={`/passaporte/${p.mae.id}`}>{p.mae.brinco}</Link>.</>}{p.pai ? <> Pai: {p.pai.brinco}.</> : animal.paiTexto ? <> Pai: {animal.paiTexto}.</> : null}</p>
           {p.gtas.length === 0 && <p className="mudo" style={{ margin: 0 }}>Nenhuma GTA ligada a este animal.</p>}
           {p.gtas.map((g) => (

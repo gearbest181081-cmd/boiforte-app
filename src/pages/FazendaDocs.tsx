@@ -219,7 +219,7 @@ function Documentos({ p }: { p: Propriedade }) {
       <CampoTexto rotulo="Código do estabelecimento (defesa do estado)" valor={f.codEstab} aoMudar={m('codEstab')} nome="codEstab" formato="codigo" dica="O número da fazenda que sai na GTA. Usado no PNIB." />
       <CampoTexto rotulo="Inscrição estadual de produtor" valor={f.ie} aoMudar={m('ie')} nome="ie" formato="codigo" />
       <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', margin: '12px 0' }}>
-        <input type="checkbox" checked={f.semDesmate} onChange={(e) => setF((x) => ({ ...x, semDesmate: e.target.checked }))} style={{ width: 28, minHeight: 28, flex: 'none' }} disabled={!podeMudar} />
+        <input type="checkbox" checked={f.semDesmate} onChange={(e) => setF((x) => ({ ...x, semDesmate: e.target.checked }))} style={{ width: 28, minHeight: 28, flex: 'none' }} disabled={!podeMudar} data-testid="semDesmate" />
         <span>Declaro que a área de criação <b>não foi desmatada depois de {fmtData(EUDR_DATA_CORTE)}</b> (exigência da União Europeia).</span>
       </label>
       <h4>SISBOV (vender para a União Europeia)</h4>

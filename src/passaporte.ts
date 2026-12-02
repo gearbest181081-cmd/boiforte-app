@@ -70,6 +70,8 @@ export interface Passaporte {
   saiu: boolean;
 }
 
+/** "fazenda Boa Vista", sem repetir quando o nome já começa com Fazenda. */
+const aFazenda = (nome: string) => (/^(fazenda|faz\.|sítio|sitio|chácara|chacara|estância|estancia|rancho)\b/i.test(nome) ? nome : `fazenda ${nome}`);
 const maior = (a: string | null, b: string | null) => (!a ? b : !b ? a : a > b ? a : b);
 const isoDe = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const fmtSisbov = (v: string) => { const d = v.replace(/\D/g, ''); return d.length === 15 ? `${d.slice(0, 3)} ${d.slice(3, 5)} ${d.slice(5, 14)} ${d[14]}` : v; };
@@ -163,8 +165,8 @@ export function montarPassaporte(d: DadosPassaporte, opcoes: { comPesos?: boolea
 
   // Linha do tempo
   const fatos: Fato[] = [];
-  if (a.nascimento) fatos.push({ data: a.nascimento, texto: `Nasceu${nascidoAqui ? ` na fazenda${prop ? ` ${prop.nome}` : ''}` : ''}${mae ? `, filho(a) da ${mae.brinco}` : ''}${a.pesoNascer ? ` (${fmtNum(a.pesoNascer, 0)} kg)` : ''}` });
-  if (!nascidoAqui && chegada) fatos.push({ data: chegada, texto: `Chegou na fazenda${prop ? ` ${prop.nome}` : ''}${gtaEntrada ? ` com a GTA ${numeroGta(gtaEntrada)}${gtaEntrada.outroNome ? `, vindo de ${outroLadoGta(gtaEntrada)}` : ''}` : ' (compra)'}${chegadaComo === 'cadastro' ? ' (data do cadastro no app)' : ''}` });
+  if (a.nascimento) fatos.push({ data: a.nascimento, texto: `Nasceu${nascidoAqui ? ` na ${prop ? aFazenda(prop.nome) : 'fazenda'}` : ''}${mae ? `, filho(a) da ${mae.brinco}` : ''}${a.pesoNascer ? ` (${fmtNum(a.pesoNascer, 0)} kg)` : ''}` });
+  if (!nascidoAqui && chegada) fatos.push({ data: chegada, texto: `Chegou na ${prop ? aFazenda(prop.nome) : 'fazenda'}${gtaEntrada ? ` com a GTA ${numeroGta(gtaEntrada)}${gtaEntrada.outroNome ? `, vindo de ${outroLadoGta(gtaEntrada)}` : ''}` : ' (compra)'}${chegadaComo === 'cadastro' ? ' (data do cadastro no app)' : ''}` });
   if (a.sisbovData) fatos.push({ data: a.sisbovData, texto: `Entrou na BND do SISBOV${a.sisbov ? ` (${fmtSisbov(a.sisbov)})` : ''}` });
   if (desmama && itemDesmama) fatos.push({ data: desmama.data, texto: `Desmamado com ${fmtNum(itemDesmama.peso, 0)} kg${lote && (desmama.loteId === lote.id || desmama.loteFemeasId === lote.id) ? `, foi para o lote ${lote.nome}` : ''}` });
   if (lote) for (const m of lote.fases ?? []) if (!entradaLote || m.data >= entradaLote) fatos.push({ data: m.data, texto: `Lote ${lote.nome} passou de ${FASES[m.de]} para ${FASES[m.para]}` });
@@ -272,9 +274,9 @@ export function documentoPassaporte(p: Passaporte, hoje: string): { titulo: stri
           : p.aptoEm ? `Fica APTO para a União Europeia em ${fmtData(p.aptoEm)}: só falta completar os prazos abaixo.`
             : `Ainda NÃO apto para a União Europeia: ${p.itens.filter((i) => i.nivel === 'ruim').length} pendência(s) abaixo.`,
     },
-    { titulo: 'Conferência para a União Europeia', cabecalho: ['Item', 'Situação', 'Detalhe'], larguras: [1.3, 0.7, 3], linhas: p.itens.map((i) => [i.titulo, NIVEL_PDF[i.nivel], i.texto]) },
+    { titulo: 'Conferência para a União Europeia', cabecalho: ['Item', 'Situação', 'Detalhe'], larguras: [1.7, 0.7, 3], texto: true, linhas: p.itens.map((i) => [i.titulo, NIVEL_PDF[i.nivel], i.texto]) },
     {
-      titulo: 'Identificação', cabecalho: ['Campo', 'Valor'], larguras: [1, 2],
+      titulo: 'Identificação', cabecalho: ['Campo', 'Valor'], larguras: [1, 2], texto: true,
       linhas: [
         ['Brinco', a.brinco], ['Código SISBOV / PNIB', a.sisbov ? fmtSisbov(a.sisbov) : ''], ['Entrada na BND', a.sisbovData ? fmtData(a.sisbovData) : ''], ['Chip (RFID)', a.chip ?? ''],
         ['Sexo', a.sexo ? SEXO[a.sexo] : ''], ['Raça', a.raca ?? ''], ['Nascimento', a.nascimento ? dataCel(a.nascimento) : ''],
@@ -284,12 +286,12 @@ export function documentoPassaporte(p: Passaporte, hoje: string): { titulo: stri
       ],
     },
   ];
-  if (p.prop) blocos.push({ titulo: `Fazenda: ${p.prop.nome}${p.prop.municipio ? ` (${[p.prop.municipio, p.prop.uf].filter(Boolean).join('/')})` : ''}`, cabecalho: ['Documento', 'Número / situação'], larguras: [1, 2], linhas: linhasDocumentos(p.prop) });
+  if (p.prop) blocos.push({ titulo: `Fazenda: ${p.prop.nome}${p.prop.municipio ? ` (${[p.prop.municipio, p.prop.uf].filter(Boolean).join('/')})` : ''}`, cabecalho: ['Documento', 'Número / situação'], larguras: [1, 2], texto: true, linhas: linhasDocumentos(p.prop) });
   blocos.push({ titulo: 'GTAs (trânsito)', ...tabelaGtas(p.gtas), nota: p.gtas.some((g) => g.sentido === 'saida') ? 'GTAs de saída do lote em que o animal estava; a GTA leva o lote todo, não um animal só.' : undefined });
-  if (p.passagens.length) blocos.push({ titulo: 'Por onde passou', cabecalho: ['De', 'Até', 'Onde', 'Fase'], larguras: [1, 1, 2, 1.6], linhas: p.passagens.map((x) => [x.de ? dataCel(x.de) : '', x.ate ? dataCel(x.ate) : 'hoje', x.onde, x.fase ?? '']) });
-  if (p.fatos.length) blocos.push({ titulo: 'Linha do tempo', cabecalho: ['Data', 'O que aconteceu'], larguras: [1, 4], linhas: p.fatos.map((f) => [dataCel(f.data), f.texto]) });
+  if (p.passagens.length) blocos.push({ titulo: 'Por onde passou', cabecalho: ['De', 'Até', 'Onde', 'Fase'], larguras: [1, 1, 2, 1.6], texto: true, linhas: p.passagens.map((x) => [x.de ? dataCel(x.de) : '', x.ate ? dataCel(x.ate) : 'hoje', x.onde, x.fase ?? '']) });
+  if (p.fatos.length) blocos.push({ titulo: 'Linha do tempo', cabecalho: ['Data', 'O que aconteceu'], larguras: [1, 4], texto: true, linhas: p.fatos.map((f) => [dataCel(f.data), f.texto]) });
   blocos.push({
-    titulo: 'Vacinas e remédios', cabecalho: ['Data', 'Tipo', 'Produto', 'Carência', 'Libera em'], larguras: [1, 1.2, 2, 0.8, 1],
+    titulo: 'Vacinas e remédios', cabecalho: ['Data', 'Tipo', 'Produto', 'Carência', 'Libera em'], larguras: [1, 1.2, 2, 0.8, 1], texto: true,
     linhas: p.aplicacoes.length ? p.aplicacoes.map(({ e, liberaEm }) => [dataCel(e.data), TIPOS_SANIDADE[e.tipo], e.produto, e.carenciaDias ? `${e.carenciaDias} dias` : '', liberaEm ? dataCel(liberaEm) : '']) : [['', 'Nada lançado', '', '', '']],
   });
   if (p.pesos.length) {
@@ -306,7 +308,7 @@ export function documentoPassaporte(p: Passaporte, hoje: string): { titulo: stri
   const resumo = [
     `*Passaporte do boi · ${a.brinco}*${a.sisbov ? `\nSISBOV ${fmtSisbov(a.sisbov)}` : ''}`,
     [a.sexo ? SEXO[a.sexo] : '', a.raca, idade != null ? idadeTexto(idade) : '', ultimo ? `${fmtNum(ultimo.peso, 0)} kg` : ''].filter(Boolean).join(' · '),
-    p.prop ? `Fazenda ${p.prop.nome}${p.prop.municipio ? `, ${p.prop.municipio}${p.prop.uf ? `/${p.prop.uf}` : ''}` : ''}` : '',
+    p.prop ? `${aFazenda(p.prop.nome).replace(/^f/, 'F')}${p.prop.municipio ? `, ${p.prop.municipio}${p.prop.uf ? `/${p.prop.uf}` : ''}` : ''}` : '',
     p.nascidoAqui ? 'Nascido na fazenda' : p.gtaEntrada ? `Entrou com a GTA ${numeroGta(p.gtaEntrada)} em ${fmtData(p.gtaEntrada.emissao)}` : 'Comprado (GTA de entrada não lançada)',
     `União Europeia: ${s.texto}`,
     ...p.itens.filter((i) => i.nivel === 'ruim').map((i) => `⛔ ${i.titulo}: ${i.texto}`),
@@ -329,12 +331,12 @@ export function listaUe(nome: string, ps: Passaporte[], prop: Propriedade | null
       ],
     },
     {
-      titulo: 'Animais', cabecalho: ['Brinco', 'SISBOV', 'Dias BND', 'Dias fazenda', 'Carência até', 'Situação', 'O que falta'], larguras: [0.8, 1.6, 0.7, 0.8, 0.9, 1, 2.4],
+      titulo: 'Animais', cabecalho: ['Brinco', 'SISBOV', 'Dias BND', 'Dias fazenda', 'Carência até', 'Situação', 'O que falta'], larguras: [0.8, 1.6, 0.7, 0.8, 0.9, 1, 2.4], texto: true,
       linhas: ord.map((p) => [p.animal.brinco, p.animal.sisbov ? fmtSisbov(p.animal.sisbov) : '', p.diasNaBnd ?? '', p.diasNaFazenda ?? '', p.carencia ? dataCel(p.carencia.data) : '',
         situacaoUe(p).texto, p.itens.filter((i) => i.nivel === 'ruim').map((i) => i.titulo).join('; ')]),
     },
   ];
-  if (prop) blocos.push({ titulo: `Fazenda: ${prop.nome}`, cabecalho: ['Documento', 'Número / situação'], larguras: [1, 2], linhas: linhasDocumentos(prop) });
+  if (prop) blocos.push({ titulo: `Fazenda: ${prop.nome}`, cabecalho: ['Documento', 'Número / situação'], larguras: [1, 2], texto: true, linhas: linhasDocumentos(prop) });
   blocos.push({ tipo: 'texto', texto: `Lista gerada pelo BoiForte em ${fmtData(hoje)} com os dados lançados pelo produtor. O passaporte de cada animal, com GTA, vacinas e pesos, sai na tela Passaporte do boi.` });
   return { titulo: `Lista para a União Europeia · ${nome}`, subtitulo: `${prop?.nome ?? ''}${prop ? ' · ' : ''}${fmtData(hoje)}`, blocos, nomeArquivo: nomeArq(`lista-ue-${nome}`) };
 }
