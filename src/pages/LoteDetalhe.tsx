@@ -4,12 +4,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS } from '../db';
 import { montarInfo } from '../hooks';
 import { arrobas, diasEntre, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, pesoEstimado, resumo } from '../calc';
+import { precoMinimoArrobaAnimal } from '../financeiro';
 import { calcularFormula, custoArrobaNutricao, kgCabDia } from '../nutricao';
 import { rs } from './Nutricao';
 import { GraficoCrescimento } from '../components/Grafico';
 import { Indicador, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
-import { LoteFinanceiro } from './LoteFinanceiro';
+import { IndicadorPrecoMinimo, LoteFinanceiro, usePrecoMinimo } from './LoteFinanceiro';
 import { LoteSanidade } from './Sanidade';
 import { nomeCurtoFase, pesoAlvoDoLote, PROXIMA_FASE, trechosDeFase, usaPesoAlvo } from '../fases';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
@@ -23,6 +24,8 @@ export function LoteDetalhe() {
   const aviso = useAviso();
   const apagarComDesfazer = useApagar();
   const papel = usePapel();
+  const veDinheiro = useVeDinheiro();
+  const precoMinimo = usePrecoMinimo(loteId);
   // A aba fica no endereço (?aba=saude): o Menu e os avisos abrem direto nela e o Voltar de outra tela volta para ela.
   // ?acao=venda | compra já abre o formulário na aba Dinheiro.
   const { aba: abaPedida, acao, trocar: setAba } = useAbaNoEndereco('resumo');
@@ -123,6 +126,7 @@ export function LoteDetalhe() {
                 <Indicador rotulo="Dias no lote" valor={String(Math.max(0, diasEntre(lote.dataEntrada, lote.encerrado && lote.dataSaida ? lote.dataSaida : hojeISO())))}
                   sub={`desde ${fmtData(lote.dataEntrada)}`} />
               )}
+              {veDinheiro && <IndicadorPrecoMinimo minimo={precoMinimo} />}
             </div>
             {podeMudarFase && pertoDoAlvo && (
               <div className="alerta atencao">
@@ -179,7 +183,7 @@ export function LoteDetalhe() {
 
         {aba === 'dinheiro' && <LoteFinanceiro key={acao ?? ''} lote={lote} abrir={acao === 'venda' ? 'saida' : acao === 'compra' ? 'compra' : undefined} />}
         {aba === 'saude' && <LoteSanidade lote={lote} />}
-        {aba === 'animais' && <ListaAnimais loteId={loteId} animais={animais} pesagens={pesagens} gmdMeta={lote.gmdMeta} />}
+        {aba === 'animais' && <ListaAnimais loteId={loteId} animais={animais} pesagens={pesagens} gmdMeta={lote.gmdMeta} minimo={veDinheiro ? precoMinimo : null} />}
       </main>
     </>
   );
@@ -212,14 +216,15 @@ function CartaoFases({ lote, pontos }: { lote: Parameters<typeof trechosDeFase>[
   );
 }
 
-function ListaAnimais({ loteId, animais, pesagens, gmdMeta }: { loteId: number; animais: { id?: number; brinco: string }[]; pesagens: any[]; gmdMeta?: number | null }) {
+function ListaAnimais({ loteId, animais, pesagens, gmdMeta, minimo }: { loteId: number; animais: { id?: number; brinco: string }[]; pesagens: any[]; gmdMeta?: number | null; minimo?: ReturnType<typeof usePrecoMinimo> }) {
+  const comMinimo = !!minimo && !minimo.m.jaSePagou && minimo.m.porCabeca != null;
   const linhas = animais.map((a) => ({ a, r: resumo(pontosDoAnimal(pesagens, a.id!)) }))
     .sort((x, y) => (y.r.gmdTotal ?? -99) - (x.r.gmdTotal ?? -99));
   if (!linhas.length) return <p className="mudo">Nenhum animal pesado ainda.</p>;
   return (
     <div className="cartao rolagem">
       <table className="tab">
-        <thead><tr><th>Brinco</th><th className="n">Peso</th><th className="n">GMD</th><th className="n">Ganho</th></tr></thead>
+        <thead><tr><th>Brinco</th><th className="n">Peso</th><th className="n">GMD</th><th className="n">Ganho</th>{comMinimo && <th className="n">Mín. @</th>}</tr></thead>
         <tbody>
           {linhas.map(({ a, r }) => {
             const d = desvioMeta(r.gmdTotal, gmdMeta);
@@ -229,12 +234,13 @@ function ListaAnimais({ loteId, animais, pesagens, gmdMeta }: { loteId: number; 
                 <td className="n">{fmtKg(r.pesoAtual, 0)}</td>
                 <td className="n" style={{ color: d != null && d <= -0.1 ? 'var(--alerta)' : undefined }}>{r.gmdTotal == null ? '—' : fmtGmd(r.gmdTotal).replace(' kg/dia', '')}</td>
                 <td className="n">{fmtKg(r.ganhoTotal, 0)}</td>
+                {comMinimo && <td className="n">{rs(precoMinimoArrobaAnimal(minimo!.m, r.pesoAtual, minimo!.rendimento), 0)}</td>}
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="mudo" style={{ marginTop: 10 }}>Ordenado do maior para o menor GMD. Em vermelho, animais 10% ou mais abaixo da meta. Toque no brinco para ver a curva e mandar o relatório do animal.</p>
+      <p className="mudo" style={{ marginTop: 10 }}>Ordenado do maior para o menor GMD. Em vermelho, animais 10% ou mais abaixo da meta. Toque no brinco para ver a curva e mandar o relatório do animal.{comMinimo ? ` “Mín. @” é o preço mínimo da arroba para vender o animal sem prejuízo, pelo peso dele (${rs(minimo!.m.porCabeca, 0)} por cabeça).` : ''}</p>
     </div>
   );
 }

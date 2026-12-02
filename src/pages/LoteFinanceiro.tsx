@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, desfazerSaida, registrarCompraLote, registrarSaida, type Lote } from '../db';
 import { analisarLotes, useTudo } from '../hooks';
-import { calcularVenda, NOMES_CATEGORIA } from '../financeiro';
+import { calcularVenda, NOMES_CATEGORIA, precoMinimoVenda, type PrecoMinimo } from '../financeiro';
 import { fmtData, fmtNum, fmtPct, hojeISO } from '../calc';
-import { CampoData, CampoNumero, CampoTexto, num, Opcoes, useAviso } from '../components/ui';
+import { CampoData, CampoNumero, CampoTexto, Indicador, num, Opcoes, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 
@@ -18,6 +18,8 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
   const compra = useLiveQuery(() => db.lancamentos.where('[origem+refId]').equals(['compra_lote', lote.id!]).first(), [lote.id]);
   if (!analise || !t) return null;
   const d = analise.dre;
+  const minimo = precoMinimoVenda(d, t.rendimento, t.comissaoVenda);
+  const mostraMinimo = !lote.encerrado && minimo.cabecas > 0;
   const linhas = Object.entries(d.custos).sort((a, b) => b[1] - a[1]);
 
   return (
@@ -28,7 +30,9 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
         {!lote.encerrado && <button className="btn sec" onClick={() => setForm(form === 'saida' ? null : 'saida')}>Venda ou morte</button>}
       </div>
       {form === 'compra' && <FormCompra lote={lote} aoTerminar={() => setForm(null)} />}
-      {form === 'saida' && <FormSaida lote={lote} precoArroba={t.precoArroba} rendimento={t.rendimento} comissao={t.comissaoVenda} pesoSugerido={analise.info.resumo.pesoAtual} aoTerminar={() => setForm(null)} />}
+      {form === 'saida' && <FormSaida lote={lote} precoArroba={t.precoArroba} rendimento={t.rendimento} comissao={t.comissaoVenda} pesoSugerido={analise.info.resumo.pesoAtual} minimoCab={mostraMinimo ? minimo.porCabeca : null} aoTerminar={() => setForm(null)} />}
+
+      {mostraMinimo && <CartaoPrecoMinimo m={minimo} precoArroba={t.precoArroba} comissao={t.comissaoVenda} temCompra={!!compra} />}
 
       <h2>Resultado do lote {lote.encerrado ? '' : '(até hoje)'}</h2>
       <div className="grade">
@@ -101,7 +105,7 @@ function FormCompra({ lote, aoTerminar }: { lote: Lote; aoTerminar: () => void }
   );
 }
 
-function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, aoTerminar }: { lote: Lote; precoArroba: number; rendimento: number; comissao: number; pesoSugerido: number | null; aoTerminar: () => void }) {
+function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, minimoCab, aoTerminar }: { lote: Lote; precoArroba: number; rendimento: number; comissao: number; pesoSugerido: number | null; minimoCab: number | null; aoTerminar: () => void }) {
   const aviso = useAviso();
   const [tipo, setTipo] = useState<'venda' | 'morte'>('venda');
   const [modo, setModo] = useState<'arroba' | 'cabeca'>('arroba');
@@ -138,9 +142,85 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, aoTe
           <CampoNumero rotulo="Frete" valor={frete} aoMudar={setFrete} unidade="R$" nome="saidaFrete" />
           <CampoTexto rotulo="Comprador (opcional)" valor={comprador} aoMudar={setComprador} nome="saidaComprador" />
           {v && v.bruto > 0 && <p><b>Líquido: {rs(v.liquido)}</b> <span className="mudo">({rs(v.liquidoCab)} por cabeça{modo === 'arroba' ? `, ${fmtNum(v.arrobasCab, 2)} @/cab` : ''})</span></p>}
+          {v && v.bruto > 0 && minimoCab != null && minimoCab > 0 && dados.cabecas > 0 && (
+            v.brutoCab + 0.005 < minimoCab ? (
+              <div className="alerta ruim" data-testid="vendaAbaixoMinimo"><span className="ic">⚠️</span><div><b>Abaixo do preço mínimo</b>
+                O mínimo é {rs(minimoCab)} por cabeça{modo === 'arroba' && v.arrobasCab > 0 ? ` (${rs(minimoCab / v.arrobasCab)} a @ com ${fmtNum(dados.pesoMedio, 0)} kg)` : ''}.
+                Vendendo assim, faltam {rs((minimoCab - v.brutoCab) * (1 - dados.comissaoPct) * dados.cabecas, 0)} para cobrir o que o lote gastou.</div></div>
+            ) : (
+              <div className="alerta bom" data-testid="vendaAcimaMinimo"><span className="ic">✅</span><div><b>Acima do preço mínimo</b>
+                Sobram {rs((v.brutoCab - minimoCab) * (1 - dados.comissaoPct) * dados.cabecas, 0)} além do que o lote gastou{dados.frete ? ' (antes do frete)' : ''}.</div></div>
+            )
+          )}
         </>
       )}
       <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
     </div>
+  );
+}
+
+/**
+ * Preço mínimo de venda do lote: abaixo dele, vender hoje dá prejuízo.
+ * Mostrado na aba Dinheiro; o Resumo do lote mostra a versão curta (IndicadorPrecoMinimo).
+ */
+function CartaoPrecoMinimo({ m, precoArroba, comissao, temCompra }: { m: PrecoMinimo; precoArroba: number; comissao: number; temCompra: boolean }) {
+  // Diferença no bolso (líquido, depois da comissão) entre vender pela @ de hoje e pelo mínimo
+  const mercadoCab = m.arrobasCab != null ? m.arrobasCab * precoArroba : null;
+  const sobraCab = mercadoCab != null && m.porCabeca != null ? (mercadoCab - m.porCabeca) * (1 - comissao) : null;
+  return (
+    <>
+      <h2>Preço mínimo de venda</h2>
+      <div className="cartao" data-testid="precoMinimo">
+        {m.jaSePagou ? (
+          <div className="alerta bom" style={{ marginBottom: 0 }}><span className="ic">✅</span><div><b>O lote já se pagou</b>As vendas já cobriram tudo o que ele gastou. O que entrar agora é lucro.</div></div>
+        ) : (
+          <>
+            <div className="grade">
+              <div className="indicador"><div className="rotulo">Por arroba</div><div className="valor" data-testid="precoMinimoArroba">{m.porArroba != null ? rs(m.porArroba) : '—'}</div>
+                <div className="mudo" style={{ fontSize: 13 }}>{m.arrobasCab != null ? `${fmtNum(m.arrobasCab, 1)} @/cab (${fmtNum(m.pesoAtual, 0)} kg)` : 'pese o lote para saber'}</div></div>
+              <div className="indicador"><div className="rotulo">Por cabeça</div><div className="valor" data-testid="precoMinimoCabeca">{rs(m.porCabeca, 0)}</div>
+                <div className="mudo" style={{ fontSize: 13 }}>{m.cabecas} cab no lote</div></div>
+            </div>
+            <p style={{ marginTop: 4 }}>Vendendo hoje abaixo disso, o lote dá prejuízo.</p>
+            {sobraCab != null && (
+              <div className={`alerta ${sobraCab >= 0 ? 'bom' : 'ruim'}`} style={{ marginBottom: 8 }}>
+                <span className="ic">{sobraCab >= 0 ? '✅' : '⚠️'}</span>
+                <div><b>Com a @ a {rs(precoArroba, 0)} hoje</b>
+                  {sobraCab >= 0 ? `Sobram ${rs(sobraCab, 0)} por cabeça (${rs(sobraCab * m.cabecas, 0)} no lote).` : `Faltam ${rs(-sobraCab, 0)} por cabeça (${rs(-sobraCab * m.cabecas, 0)} no lote) para empatar.`}</div>
+              </div>
+            )}
+            {!temCompra && <div className="alerta atencao" style={{ marginBottom: 8 }}><span className="ic">💲</span><div><b>Falta a compra</b>Sem o valor da compra, o preço mínimo fica baixo demais.</div></div>}
+            <p className="mudo" style={{ fontSize: 14 }}>
+              Conta tudo o que o lote gastou até hoje (compra, trato, vacinas, mão de obra, custos da fazenda e o custo de oportunidade){m.aCobrir > 0 ? `, menos o que já foi vendido: ${rs(m.aCobrir, 0)} para voltar` : ''}.
+              {comissao > 0 ? ` Já inclui a comissão de ${fmtNum(comissao * 100, 1)}%.` : ''} O frete da venda não entra.
+              {m.porArrobaSemOportunidade != null && m.porArroba != null && m.porArrobaSemOportunidade < m.porArroba - 0.005 ? ` Sem o custo de oportunidade, o mínimo cai para ${rs(m.porArrobaSemOportunidade)} a @.` : ''}
+            </p>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Preço mínimo do lote, calculado com todos os gastos (para o Resumo do lote e a lista de animais). */
+export function usePrecoMinimo(loteId: number): { m: PrecoMinimo; rendimento: number } | null | undefined {
+  const t = useTudo();
+  return useMemo(() => {
+    if (!t) return undefined;
+    const a = analisarLotes(t).find((x) => x.info.lote.id === loteId);
+    if (!a || a.info.lote.encerrado) return null;
+    const m = precoMinimoVenda(a.dre, t.rendimento, t.comissaoVenda);
+    return m.cabecas > 0 ? { m, rendimento: t.rendimento } : null;
+  }, [t, loteId]);
+}
+
+/** Versão curta para o Resumo do lote. */
+export function IndicadorPrecoMinimo({ minimo }: { minimo: { m: PrecoMinimo } | null | undefined }) {
+  if (!minimo) return null;
+  const { m } = minimo;
+  if (m.jaSePagou) return <Indicador rotulo="Preço mínimo de venda" valor="Já se pagou" sub="as vendas cobriram os gastos" />;
+  return (
+    <Indicador rotulo="Preço mínimo de venda" valor={<span data-testid="resumoPrecoMinimo">{m.porArroba != null ? `${rs(m.porArroba)}/@` : rs(m.porCabeca, 0)}</span>}
+      sub={m.porArroba != null ? `${rs(m.porCabeca, 0)} por cabeça` : 'por cabeça (pese o lote para ver por @)'} />
   );
 }
