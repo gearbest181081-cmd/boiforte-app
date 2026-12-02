@@ -54,3 +54,55 @@ export function enquadrar(contorno: Ponto[], largura = 420): Enquadre | null {
   };
   return { z, caixa, ladrilhos, contorno: caminho, retangulo };
 }
+
+export interface EnquadreVarios {
+  z: number;
+  caixa: { x: number; y: number; w: number; h: number };
+  ladrilhos: { x: number; y: number; url: string }[];
+  /** Caminho SVG de cada contorno, na mesma ordem. */
+  caminhos: string[];
+  /** Ponto (lat/lon) → pixel do mundo no zoom do enquadre (para pôr nomes e marcas). */
+  pixel: (p: Ponto) => { x: number; y: number };
+}
+
+/**
+ * Enquadra vários piquetes juntos (o módulo inteiro) para caber em ~largura px.
+ * Mesmo jeito do enquadrar, mas olhando todos os pontos; no máximo 36 ladrilhos (o zoom baixa se precisar).
+ */
+export function enquadrarVarios(contornos: Ponto[][], largura = 640): EnquadreVarios | null {
+  const validos = contornos.filter((c) => c && c.length >= 3);
+  if (!validos.length) return null;
+  const todos = validos.flat();
+  let z = 18;
+  let caixa = { x: 0, y: 0, w: 0, h: 0 };
+  for (; z > 3; z--) {
+    const px = todos.map((p) => paraPixel(p, z));
+    const x0 = Math.min(...px.map((q) => q.x)), x1 = Math.max(...px.map((q) => q.x));
+    const y0 = Math.min(...px.map((q) => q.y)), y1 = Math.max(...px.map((q) => q.y));
+    const m = Math.max(16, Math.max(x1 - x0, y1 - y0) * 0.06);
+    caixa = { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
+    const nLadrilhos = (Math.floor((caixa.x + caixa.w) / 256) - Math.floor(caixa.x / 256) + 1) * (Math.floor((caixa.y + caixa.h) / 256) - Math.floor(caixa.y / 256) + 1);
+    if (Math.max(caixa.w, caixa.h) <= largura && nLadrilhos <= 36) break;
+  }
+  const ladrilhos: EnquadreVarios['ladrilhos'] = [];
+  for (let tx = Math.floor(caixa.x / 256); tx <= Math.floor((caixa.x + caixa.w) / 256); tx++) {
+    for (let ty = Math.floor(caixa.y / 256); ty <= Math.floor((caixa.y + caixa.h) / 256); ty++) ladrilhos.push({ x: tx, y: ty, url: urlLadrilho(z, tx, ty) });
+  }
+  const pixel = (p: Ponto) => paraPixel(p, z);
+  const caminhos = contornos.map((c) => (c && c.length >= 3
+    ? c.map((p, i) => { const q = pixel(p); return `${i ? 'L' : 'M'}${q.x.toFixed(1)},${q.y.toFixed(1)}`; }).join(' ') + ' Z'
+    : ''));
+  return { z, caixa, ladrilhos, caminhos, pixel };
+}
+
+/** Ponto de dentro do polígono para pôr o nome (centro da área; se cair fora, o ponto médio do contorno). */
+export function centroDoContorno(c: Ponto[]): Ponto {
+  let a = 0, x = 0, y = 0;
+  for (let i = 0; i < c.length; i++) {
+    const p = c[i], q = c[(i + 1) % c.length];
+    const f = p.lon * q.lat - q.lon * p.lat;
+    a += f; x += (p.lon + q.lon) * f; y += (p.lat + q.lat) * f;
+  }
+  if (Math.abs(a) < 1e-14) return { lat: c.reduce((s, p) => s + p.lat, 0) / c.length, lon: c.reduce((s, p) => s + p.lon, 0) / c.length };
+  return { lon: x / (3 * a), lat: y / (3 * a) };
+}

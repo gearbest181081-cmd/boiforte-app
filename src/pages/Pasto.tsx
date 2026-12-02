@@ -85,6 +85,7 @@ export function Pasto() {
         {resumo && resumo.length > 0 && (
           <div className="botoes">
             <Link to="/pasto/mover" className="btn" data-testid="moverGado">🐂 Mudar o gado de piquete</Link>
+            <Link to="/pasto/mapa" className="btn sec" data-testid="verMapa">🗺️ Pasto no mapa</Link>
             <button type="button" className="btn sec" data-testid="verNdvi" onClick={() => secaoNdvi.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>🛰️ Ver NDVI</button>
           </div>
         )}
@@ -155,6 +156,8 @@ function CartaoModulo({ r }: { r: ResumoModulo }) {
           {r.proximo.diasDescanso != null ? ` (descansou ${r.proximo.diasDescanso} dias${r.proximo.situacao === 'descansando' && m.diasDescanso ? `; faltam ${m.diasDescanso - r.proximo.diasDescanso} para o descanso planejado` : ''})` : ''}
         </p>
       )}
+      {rot && r.rotacao?.frase && <p data-testid="rotacaoModulo"><b>🔄 Rotação:</b> {r.rotacao.frase}</p>}
+      {rot && <Link to={`/pasto/mapa?modulo=${m.id}`} className="btn sec pequeno" data-testid="mapaModulo">🗺️ Ver no mapa com a rotação</Link>}
       <Avisos lista={r.alertas} />
       {r.estados.map((e) => {
         const nd = r.ndvi.get(e.piquete.id!);

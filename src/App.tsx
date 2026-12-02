@@ -27,6 +27,7 @@ import { AnimalCriaForm, DesmamaCria, EventoCria, GrupoCria, PesagemCria } from 
 import { AnimalCria } from './pages/CriaAnimal';
 import { CriaSimular } from './pages/CriaSimular';
 import { MoverGado, Pasto, PiqueteDetalhe } from './pages/Pasto';
+import { PastoMapa } from './pages/PastoMapa';
 import { SincAutomatica } from './nuvem/useNuvem';
 import { RoloNoTopo } from './navegacao';
 import { SessaoProvider } from './nuvem/sessao';
@@ -88,6 +89,7 @@ export function App() {
               <Route path="/pasto" element={<Pasto />} />
               <Route path="/pasto/piquete/:id" element={<PiqueteDetalhe />} />
               <Route path="/pasto/mover" element={<MoverGado />} />
+              <Route path="/pasto/mapa" element={<PastoMapa />} />
               <Route path="*" element={<Inicio />} />
             </Routes>
             <nav className="baixo" aria-label="Menu principal">
