@@ -146,6 +146,12 @@ function ordenarAlertas(a) {
 
 // src/nutricao.ts
 var EXTRAS = ["fb", "cobre", "manganes"];
+var FASES_FORMULA = {
+  cria: { nome: "Cria", curto: "Cria", descricao: "Vacas, bezerros ao p\xE9 e creep" },
+  rip: { nome: "RIP (recria)", curto: "RIP", descricao: "Recria: da desmama at\xE9 ~13@" },
+  tip: { nome: "TIP (termina\xE7\xE3o)", curto: "TIP", descricao: "Termina\xE7\xE3o: engorda para o abate" }
+};
+var LISTA_FASES_FORMULA = Object.keys(FASES_FORMULA);
 var PADRAO_POR_NOME = () => new Map(INGREDIENTES_PADRAO.map((i) => [i.nome, i]));
 var padraoPorNome = null;
 function valorExtra(ing, k) {
