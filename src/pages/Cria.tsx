@@ -40,7 +40,7 @@ export function Cria() {
     <>
       <Topo titulo="Cria" />
       <main>
-        <p className="mudo">Vacas, touros e bezerros até a desmama. Aqui se trabalha com <b>grupo de manejo</b>; os lotes ficam para Recria, RIP, TIP e Confinamento.</p>
+        <p className="mudo">Vacas, touros e bezerros até a desmama. Aqui se trabalha com <b>grupo de manejo</b>; os lotes ficam para RIP, TIP e Confinamento.</p>
         <div className="grade" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
           <Indicador rotulo="Matrizes" valor={conta('matriz')} />
           <Indicador rotulo="Novilhas" valor={conta('novilha')} />
@@ -244,7 +244,7 @@ function AbaDesmama({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
             {x.itens.some((i) => i.destino === 'reposicao') ? ` · ${x.itens.filter((i) => i.destino === 'reposicao').length} ficaram para reposição` : ''}
           </p>
           <div className="botoes" style={{ margin: 0 }}>
-            {x.loteId && <Link to={`/lotes/${x.loteId}`} className="btn pequeno">Ver lote de {x.fase === 'rip' ? 'RIP' : 'Recria'}</Link>}
+            {x.loteId && <Link to={`/lotes/${x.loteId}`} className="btn pequeno">Ver lote de RIP</Link>}
             {x.loteFemeasId && <Link to={`/lotes/${x.loteFemeasId}`} className="btn pequeno sec">Lote das fêmeas</Link>}
             {pode && <button className="btn perigo pequeno" onClick={() => desfazer(x.id!)}>Desfazer</button>}
           </div>

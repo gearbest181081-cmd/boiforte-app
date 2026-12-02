@@ -169,7 +169,7 @@ export function montarPassaporte(d: DadosPassaporte, opcoes: { comPesos?: boolea
   if (!nascidoAqui && chegada) fatos.push({ data: chegada, texto: `Chegou na ${prop ? aFazenda(prop.nome) : 'fazenda'}${gtaEntrada ? ` com a GTA ${numeroGta(gtaEntrada)}${gtaEntrada.outroNome ? `, vindo de ${outroLadoGta(gtaEntrada)}` : ''}` : ' (compra)'}${chegadaComo === 'cadastro' ? ' (data do cadastro no app)' : ''}` });
   if (a.sisbovData) fatos.push({ data: a.sisbovData, texto: `Entrou na BND do SISBOV${a.sisbov ? ` (${fmtSisbov(a.sisbov)})` : ''}` });
   if (desmama && itemDesmama) fatos.push({ data: desmama.data, texto: `Desmamado com ${fmtNum(itemDesmama.peso, 0)} kg${lote && (desmama.loteId === lote.id || desmama.loteFemeasId === lote.id) ? `, foi para o lote ${lote.nome}` : ''}` });
-  if (lote) for (const m of lote.fases ?? []) if (!entradaLote || m.data >= entradaLote) fatos.push({ data: m.data, texto: `Lote ${lote.nome} passou de ${FASES[m.de]} para ${FASES[m.para]}` });
+  if (lote) for (const m of lote.fases ?? []) if ((!entradaLote || m.data >= entradaLote) && m.de !== m.para) fatos.push({ data: m.data, texto: `Lote ${lote.nome} passou de ${FASES[m.de]} para ${FASES[m.para]}` });
   for (const g of gtas) if (g !== gtaEntrada) fatos.push({ data: g.emissao, texto: `GTA de saída ${numeroGta(g)}${g.outroNome ? ` para ${outroLadoGta(g)}` : ''}` });
   if (a.saida) fatos.push({ data: a.saida, texto: `Saiu do rebanho${a.motivoSaida ? ` (${a.motivoSaida})` : ''}` });
   fatos.sort((x, y) => x.data.localeCompare(y.data));

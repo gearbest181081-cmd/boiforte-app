@@ -7,7 +7,7 @@ import { diasEntre, hojeISO, ordenar, pesoEstimado, type PontoPeso } from './cal
 import type { FaseFormula, TipoFormula } from './nutricao';
 
 /** GMD de referência por fase (tabela de referência da planilha, ajustável). */
-export const GMD_SUGERIDO: Record<Fase, number> = { cria: 0.7, recria: 0.6, rip: 0.8, engorda_pasto: 0.75, tip: 0.95, confinamento: 1.35 };
+export const GMD_SUGERIDO: Record<Fase, number> = { cria: 0.7, rip: 0.8, tip: 0.95, confinamento: 1.35 };
 
 /**
  * A Cria não tem peso alvo de saída: o gado de cria é vendido por outros critérios (pedido do Luiz).
@@ -15,21 +15,21 @@ export const GMD_SUGERIDO: Record<Fase, number> = { cria: 0.7, recria: 0.6, rip:
  */
 export type FaseComPesoAlvo = Exclude<Fase, 'cria'>;
 export const usaPesoAlvo = (fase: Fase): fase is FaseComPesoAlvo => fase !== 'cria';
-export const PESO_ALVO_SUGERIDO: Record<FaseComPesoAlvo, number> = { recria: 360, rip: 390, engorda_pasto: 510, tip: 540, confinamento: 540 };
+export const PESO_ALVO_SUGERIDO: Record<FaseComPesoAlvo, number> = { rip: 390, tip: 540, confinamento: 540 };
 /** Peso alvo que vale para o lote. Na Cria é sempre nenhum, mesmo que um lote antigo tenha um guardado. */
 export function pesoAlvoDoLote(lote: { fase: Fase; pesoAlvo?: number | null }): number | null {
   return usaPesoAlvo(lote.fase) && lote.pesoAlvo ? lote.pesoAlvo : null;
 }
 
 /** Para onde o lote costuma ir depois de cada fase (é só a sugestão; a pessoa escolhe). */
-export const PROXIMA_FASE: Record<Fase, Fase> = { cria: 'recria', recria: 'tip', rip: 'tip', engorda_pasto: 'tip', tip: 'confinamento', confinamento: 'tip' };
+export const PROXIMA_FASE: Record<Fase, Fase> = { cria: 'rip', rip: 'tip', tip: 'confinamento', confinamento: 'tip' };
 
 /** Tipo de fórmula que combina com a fase (para sugerir a dieta nova). */
 export const DIETA_DA_FASE: Partial<Record<Fase, TipoFormula>> = { cria: 'creep', rip: 'rip', tip: 'tip', confinamento: 'confinamento' };
 
 /** Fase da fórmula (Cria, RIP ou TIP) que serve para o lote em cada fase. */
 export function faseDaFormulaParaLote(f: Fase): FaseFormula {
-  return f === 'cria' ? 'cria' : f === 'recria' || f === 'rip' ? 'rip' : 'tip';
+  return f === 'cria' ? 'cria' : f === 'rip' ? 'rip' : 'tip';
 }
 
 export const nomeCurtoFase = (f: Fase) => (FASES[f] ?? f).split(' (')[0];

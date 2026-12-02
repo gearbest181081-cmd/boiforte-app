@@ -154,7 +154,7 @@ describe('entrada e saída de piquete (celular)', () => {
     const mod = await db.modulos.add({ propriedadeId: pid, nome: 'M', sistema: 'rotacionado', diasOcupacao: 5, diasDescanso: 30, capacidadeUA: 2, criadoEm: 0 });
     pq1 = await db.piquetes.add({ moduloId: mod, nome: 'P1', areaHa: 10, capim: 'Mombaça', criadoEm: 0 });
     pq2 = await db.piquetes.add({ moduloId: mod, nome: 'P2', areaHa: 10, criadoEm: 0 });
-    const base = { propriedadeId: pid, fase: 'recria' as const, sexo: 'macho' as const, controle: 'lote' as const, qtdCabecas: 30, dataEntrada: '2026-10-01', criadoEm: 0 };
+    const base = { propriedadeId: pid, fase: 'rip' as const, sexo: 'macho' as const, controle: 'lote' as const, qtdCabecas: 30, dataEntrada: '2026-10-01', criadoEm: 0 };
     l1 = await db.lotes.add({ ...base, nome: 'L1' });
     l2 = await db.lotes.add({ ...base, nome: 'L2' });
   });

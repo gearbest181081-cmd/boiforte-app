@@ -30,7 +30,18 @@ const GID: Regra = { t: 'gid' };
 export const RE_GID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CRIADO = NUM(0, 4102444800000, false, true);
 
-export const FASES_V = ['cria', 'recria', 'rip', 'engorda_pasto', 'tip', 'confinamento'] as const;
+export const FASES_V = ['cria', 'rip', 'tip', 'confinamento'] as const;
+/**
+ * Fases que saíram (pedido do Luiz, 2026-12-02: eram o mesmo que RIP e TIP) e a que fica no lugar.
+ * O app troca ao gravar (validarRegistro), então o que vem da nuvem, de cópia antiga ou de planilha já entra certo.
+ * O servidor continua aceitando as duas (FASES_ACEITAS_V) para não recusar o envio de um celular com o app antigo.
+ */
+export const FASE_ANTIGA: Readonly<Record<string, (typeof FASES_V)[number]>> = { recria: 'rip', engorda_pasto: 'tip' };
+const FASES_ACEITAS_V = [...FASES_V, ...Object.keys(FASE_ANTIGA)];
+/** Fase de hoje: troca recria → rip e engorda a pasto → tip; as outras ficam como estão. */
+export function faseDeHoje<T>(f: T): T | (typeof FASES_V)[number] {
+  return typeof f === 'string' && f in FASE_ANTIGA ? FASE_ANTIGA[f] : f;
+}
 export const CATEGORIAS_ANOTACAO_V = ['cerca', 'agua', 'cocho', 'pasto', 'animal', 'estrutura', 'outro'] as const;
 export const MAX_FOTOS_ANOTACAO = 4;
 export const CATEGORIAS_CRIA_V = ['matriz', 'novilha', 'touro', 'bezerro'] as const;
@@ -67,11 +78,11 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
     contorno: { t: 'lista', max: MAX_PONTOS, item: { lat: NUM(-90, 90, true), lon: NUM(-180, 180, true) } }, criadoEm: CRIADO,
   },
   lotes: {
-    id: ID(false), propriedadeId: ID(), piqueteId: ID(false), nome: TXT(80, true), fase: ENUM(FASES_V), sexo: ENUM(['macho', 'femea', 'misto']),
+    id: ID(false), propriedadeId: ID(), piqueteId: ID(false), nome: TXT(80, true), fase: ENUM(FASES_ACEITAS_V), sexo: ENUM(['macho', 'femea', 'misto']),
     controle: ENUM(['lote', 'individual']), qtdCabecas: NUM(0, 1_000_000, true, true), dataEntrada: DATA(), pesoAlvo: NUM(0, 2000), gmdMeta: NUM(0, 5),
     formulaId: ID(false), consumoPctPV: NUM(0, 0.05), encerrado: BOOL, dataSaida: DATA(false), obs: TXT(1000),
     // histórico de fases (ex.: RIP → TIP). A dieta vai pelo nome (texto) para o histórico não quebrar se a fórmula for apagada.
-    fases: { t: 'lista', max: 30, item: { data: DATA(), de: ENUM(FASES_V), para: ENUM(FASES_V), pesoMedio: NUM(1, 2000), dieta: TXT(80) } },
+    fases: { t: 'lista', max: 30, item: { data: DATA(), de: ENUM(FASES_ACEITAS_V), para: ENUM(FASES_ACEITAS_V), pesoMedio: NUM(1, 2000), dieta: TXT(80) } },
     criadoEm: CRIADO,
   },
   // Animal da Recria/Engorda (loteId) ou da Cria (grupoId). Na desmama o mesmo registro passa do grupo para o lote.
@@ -97,6 +108,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
     id: ID(false), nome: TXT(80, true), tipo: ENUM(TIPOS_FORMULA_V), fase: ENUM(FASES_FORMULA_V, false), unidade: ENUM(['pct', 'kg']), modo: ENUM(['direto', 'batida']),
     consumoPctPV: NUM(0, 0.05, true), itens: { t: 'lista', max: 60, item: { ingredienteId: ID(), qtd: NUM(0, 1_000_000, true) } },
     custoEstoque: NUM(0, 100_000), diasAlerta: NUM(0, 365, false, true), obs: TXT(1000), criadoEm: CRIADO,
+    maoDeObraTon: NUM(0, 100_000), // R$ por tonelada pago para bater a ração: entra no R$/kg (o vaqueiro não recebe)
   },
   movimentos: {
     id: ID(false), ingredienteId: ID(false), formulaId: ID(false), data: DATA(), tipo: ENUM(['entrada', 'saida', 'ajuste']),
@@ -159,7 +171,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
   pesosCria: { id: ID(false), animalId: ID(), data: DATA(), peso: NUM(5, 2000, true), obs: TXT(120), criadoEm: CRIADO },
   desmamas: {
     id: ID(false), data: DATA(), ano: NUM(1990, 2100, true, true), versao: NUM(1, 1000, true, true), grupoId: ID(false), loteId: ID(false), loteFemeasId: ID(false),
-    fase: ENUM(['recria', 'rip']),
+    fase: ENUM(['rip', 'recria']), // recria: só de desmama antiga, vira rip ao gravar
     itens: { t: 'lista', max: 5000, item: { animalId: ID(), peso: NUM(20, 600, true), sexo: ENUM(['macho', 'femea']), idadeDias: NUM(0, 730, true, true), destino: ENUM(['lote', 'reposicao']), grupoId: ID(false) } },
     cabecas: NUM(1, 5000, true, true), kgTotal: NUM(1, 3_000_000, true), pesoMedio: NUM(20, 600, true), p205Medio: NUM(20, 600), obs: TXT(300), criadoEm: CRIADO,
   },
@@ -264,7 +276,22 @@ export const ROTULOS: Record<string, string> = {
 export function validarRegistro(tabela: string, obj: unknown): Record<string, unknown> {
   const esquema = ESQUEMAS[tabela];
   if (!esquema) throw new ErroValidacao(`Tabela desconhecida: ${tabela}`);
-  return limpar(esquema, obj, ROTULOS[tabela] ?? tabela);
+  return limpar(esquema, trocarFasesAntigas(tabela, obj), ROTULOS[tabela] ?? tabela);
+}
+
+/** Lote ou desmama com fase que saiu (recria, engorda a pasto): grava já com a fase que ficou no lugar. */
+export function trocarFasesAntigas(tabela: string, obj: unknown): unknown {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+  const o = obj as Record<string, unknown>;
+  if (tabela === 'desmamas') return o.fase === 'recria' ? { ...o, fase: 'rip' } : o;
+  if (tabela !== 'lotes') return o;
+  const out: Record<string, unknown> = { ...o, fase: faseDeHoje(o.fase) };
+  if (Array.isArray(o.fases)) {
+    out.fases = o.fases.map((m) => (m && typeof m === 'object' && !Array.isArray(m)
+      ? { ...m, de: faseDeHoje((m as Record<string, unknown>).de), para: faseDeHoje((m as Record<string, unknown>).para) } : m));
+  }
+  if (!('fase' in o)) delete out.fase;
+  return out;
 }
 
 /** Limite de tamanho de um arquivo de cópia (evita travar o celular com arquivo gigante). */

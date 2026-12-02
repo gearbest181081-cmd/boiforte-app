@@ -64,7 +64,7 @@ describe('passaporte do boi', () => {
   it('bezerro nascido na fazenda: vacinas do grupo até a desmama e do lote depois dela', () => {
     const bez: AnimalId = { id: 200, loteId: 10, grupoId: null, brinco: 'B1', sexo: 'macho', ativo: true, criadoEm: 0, maeId: 300, nascimento: '2026-01-10', categoria: 'bezerro' };
     const mae: AnimalId = { id: 300, brinco: 'V9', sexo: 'femea', ativo: true, criadoEm: 0, grupoId: 3, categoria: 'matriz' };
-    const desmama: Desmama = { id: 1, data: '2026-09-01', ano: 2026, versao: 1, grupoId: 3, loteId: 10, fase: 'recria', cabecas: 1, kgTotal: 200, pesoMedio: 200,
+    const desmama: Desmama = { id: 1, data: '2026-09-01', ano: 2026, versao: 1, grupoId: 3, loteId: 10, fase: 'rip', cabecas: 1, kgTotal: 200, pesoMedio: 200,
       itens: [{ animalId: 200, peso: 200, sexo: 'macho', idadeDias: 234, destino: 'lote', grupoId: 3 }], criadoEm: 0 };
     const san = [
       vac({ grupoId: 3, data: '2026-03-01', produto: 'Aftosa', tipo: 'vacina', carenciaDias: 0 }), // no grupo, antes da desmama: conta

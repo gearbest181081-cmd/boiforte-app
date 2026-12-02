@@ -5,7 +5,7 @@ import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pon
 import { montarInfo } from '../hooks';
 import { arrobas, diasEntre, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, resumo } from '../calc';
 import { precoMinimoArrobaAnimal } from '../financeiro';
-import { calcularFormula, custoArrobaNutricao } from '../nutricao';
+import { calcularFormula, custoArrobaNutricao, custoKgDaFormula } from '../nutricao';
 import { contaTrato } from '../trato';
 import { rs } from './Nutricao';
 import { GraficoCrescimento } from '../components/Grafico';
@@ -63,7 +63,7 @@ export function LoteDetalhe() {
   const abas: Aba[] = ['resumo', 'pesagens', ...(lote.controle === 'individual' ? ['animais' as const] : []), ...(papel !== 'vaqueiro' ? ['dinheiro' as const] : []), 'saude'];
   const aba: Aba = abas.includes(abaPedida as Aba) ? (abaPedida as Aba) : 'resumo';
   // RIP (ou recria) pronta para a TIP: o botão aparece em destaque quando o lote chega perto do peso alvo.
-  const pertoDoAlvo = (lote.fase === 'rip' || lote.fase === 'recria') && !!lote.pesoAlvo && r.pesoAtual != null && r.pesoAtual >= lote.pesoAlvo * 0.95;
+  const pertoDoAlvo = lote.fase === 'rip' && !!lote.pesoAlvo && r.pesoAtual != null && r.pesoAtual >= lote.pesoAlvo * 0.95;
 
   const apagarPesagem = async (pid: number) => {
     if (!window.confirm(`Apagar esta pesagem? ${VAI_PARA_LIXEIRA}`)) return;
@@ -146,7 +146,7 @@ export function LoteDetalhe() {
             {lote.obs && <div className="cartao"><b>Observações</b><p>{lote.obs}</p></div>}
             <h2>Outras opções do lote</h2>
             <div className="botoes" style={{ marginTop: 0 }}>
-              {podeMudarFase && <Link to={`/lotes/${lote.id}/fase`} className="btn sec pequeno">{lote.fase === 'rip' || lote.fase === 'recria' ? 'Passar para TIP' : 'Mudar de fase'}</Link>}
+              {podeMudarFase && <Link to={`/lotes/${lote.id}/fase`} className="btn sec pequeno">{lote.fase === 'rip' ? 'Passar para TIP' : 'Mudar de fase'}</Link>}
               <Link to={`/lotes/${lote.id}/editar`} className="btn sec pequeno">Editar lote</Link>
               <button className="btn sec pequeno" onClick={encerrar}>{lote.encerrado ? 'Reabrir lote' : 'Encerrar lote'}</button>
               <button className="btn perigo pequeno" onClick={apagar}>Apagar</button>
@@ -259,7 +259,7 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
   const conta = contaTrato({ pontos, data: hojeISO(), gmdMeta: lote.gmdMeta, cabecas: lote.qtdCabecas, consumoLote: lote.consumoPctPV, consumoFormula: formula?.consumoPctPV, tipo: formula?.tipo, resultado: r });
   const consumo = conta.consumoPctPV;
   const kgCab = conta.kgCab;
-  const custoKg = formula?.modo === 'batida' ? formula.custoEstoque ?? r?.custoKg ?? 0 : r?.custoKg ?? 0;
+  const custoKg = formula ? custoKgDaFormula(formula, r) : 0;
   const diariaPrev = kgCab * custoKg;
   const diaria = diariaReal ?? (formula ? diariaPrev : null);
   const custoArroba = diaria != null ? custoArrobaNutricao(diaria, gmdRef, config.rendimento) : null;

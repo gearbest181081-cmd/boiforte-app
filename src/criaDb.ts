@@ -125,7 +125,7 @@ export async function pesarCria(data: string, itens: { animalId: number; peso: n
 }
 
 export interface PedidoDesmama {
-  data: string; grupoId?: number | null; fase: 'recria' | 'rip'; propriedadeId: number;
+  data: string; grupoId?: number | null; propriedadeId: number;
   itens: ItemDesmama[];
   separarSexos: boolean; // um lote de machos e outro de fêmeas
   nomeLote: string; grupoReposicaoId?: number | null; // para onde vão as fêmeas retidas como novilhas
@@ -153,11 +153,11 @@ export async function desmamar(p: PedidoDesmama): Promise<{ desmamaId: number; l
     const grupos: { fase: Fase; nome: string; sexo: 'macho' | 'femea' | 'misto'; itens: ItemDesmama[] }[] = [];
     if (p.separarSexos) {
       const m = paraLote.filter((i) => i.sexo === 'macho'), f = paraLote.filter((i) => i.sexo === 'femea');
-      if (m.length) grupos.push({ fase: p.fase, nome: `${p.nomeLote} machos`, sexo: 'macho', itens: m });
-      if (f.length) grupos.push({ fase: p.fase, nome: `${p.nomeLote} fêmeas`, sexo: 'femea', itens: f });
+      if (m.length) grupos.push({ fase: 'rip', nome: `${p.nomeLote} machos`, sexo: 'macho', itens: m });
+      if (f.length) grupos.push({ fase: 'rip', nome: `${p.nomeLote} fêmeas`, sexo: 'femea', itens: f });
     } else if (paraLote.length) {
       const sexos = new Set(paraLote.map((i) => i.sexo));
-      grupos.push({ fase: p.fase, nome: p.nomeLote, sexo: sexos.size === 1 ? [...sexos][0] : 'misto', itens: paraLote });
+      grupos.push({ fase: 'rip', nome: p.nomeLote, sexo: sexos.size === 1 ? [...sexos][0] : 'misto', itens: paraLote });
     }
     const loteIds: number[] = [];
     for (const g of grupos) {
@@ -181,7 +181,7 @@ export async function desmamar(p: PedidoDesmama): Promise<{ desmamaId: number; l
     const r = resumoPacote(p.itens, (id) => animais.find((a) => a!.id === id)?.pesoNascer ?? undefined);
     const desmamaId = await db.desmamas.add({
       data: p.data, ano, versao: proximaVersao(await db.desmamas.toArray(), ano), grupoId: p.grupoId ?? null,
-      loteId: loteIds[0] ?? null, loteFemeasId: loteIds[1] ?? null, fase: p.fase, itens,
+      loteId: loteIds[0] ?? null, loteFemeasId: loteIds[1] ?? null, fase: 'rip', itens,
       cabecas: r.cabecas, kgTotal: Math.round(r.kgTotal * 10) / 10, pesoMedio: Math.round(r.pesoMedio * 10) / 10,
       p205Medio: r.p205Medio == null ? null : Math.round(r.p205Medio * 10) / 10, obs: p.obs, criadoEm: Date.now(),
     } as Desmama);

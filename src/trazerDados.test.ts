@@ -19,7 +19,7 @@ beforeEach(async () => {
   propId = await db.propriedades.add({ nome: 'Fazenda Teste', criadoEm: 0 });
 });
 const op = (o: Partial<Opcoes> = {}): Opcoes => ({
-  hoje: HOJE, propriedadeId: propId, dataPadrao: HOJE, loteDestino: null, nomeLoteNovo: '', faseNova: 'recria', sexoNovo: 'macho',
+  hoje: HOJE, propriedadeId: propId, dataPadrao: HOJE, loteDestino: null, nomeLoteNovo: '', faseNova: 'rip', sexoNovo: 'macho',
   grupoDestino: null, nomeGrupoNovo: '', ...o,
 });
 
@@ -70,7 +70,10 @@ describe('valores do jeito brasileiro', () => {
     expect(lerSexo('novilhas')).toBe('femea');
     expect(lerSexo('x')).toBeNull();
     expect(lerFase('RIP')).toBe('rip');
-    expect(lerFase('Terminação')).toBe('engorda_pasto');
+    expect(lerFase('Terminação')).toBe('tip');
+    // fases que saíram do app: a planilha antiga entra na equivalente
+    expect(lerFase('Recria')).toBe('rip');
+    expect(lerFase('Engorda a pasto')).toBe('tip');
     expect(lerFase('confinado')).toBe('confinamento');
     expect(lerCategoriaCria('Vaca parida')).toEqual({ categoria: 'matriz', sexo: 'femea' });
     expect(lerCategoriaCria('Bezerra')).toEqual({ categoria: 'bezerro', sexo: 'femea' });
@@ -174,7 +177,7 @@ describe('adivinha o que é a planilha', () => {
 
 describe('prévia e gravação', () => {
   it('lotes: cria com pesagem de entrada e compra; recusa repetido, sem cabeças e lote que já existe', async () => {
-    await db.lotes.add({ propriedadeId: propId, nome: 'Velho', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-01-01', criadoEm: 0 });
+    await db.lotes.add({ propriedadeId: propId, nome: 'Velho', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-01-01', criadoEm: 0 });
     const r = await preparar([['Lote', 'Cabeças', 'Fase', 'Data entrada', 'Peso entrada', 'Preço por cabeça', 'GMD'],
       ['Macho 1º lote', 30, 'Recria', '28/09/2026', 260, 3260, 850],
       ['velho', 5, 'Recria', '01/10/2026', 200, '', ''],
@@ -187,7 +190,7 @@ describe('prévia e gravação', () => {
     expect(fraseResumo(r.previa.resumo)).toBe('1 lote novo, 1 pesagem e 1 compra de gado');
     const imp = await gravarPlano(r.previa.plano, propId);
     const l = (await db.lotes.filter((x) => x.nome === 'Macho 1º lote').first())!;
-    expect(l).toMatchObject({ qtdCabecas: 30, dataEntrada: '2026-09-28', fase: 'recria', gmdMeta: 0.85 });
+    expect(l).toMatchObject({ qtdCabecas: 30, dataEntrada: '2026-09-28', fase: 'rip', gmdMeta: 0.85 });
     expect((await db.pesagens.where('loteId').equals(l.id!).first())).toMatchObject({ pesoMedio: 260, qtdPesada: 30, obs: 'Entrada' });
     expect((await db.lancamentos.where('loteId').equals(l.id!).first())).toMatchObject({ valor: 97800, origem: 'compra_lote', compraQtd: 30, compraPreco: 3260 });
     // Desfazer: tudo para a lixeira, e volta pela lixeira.
@@ -213,8 +216,8 @@ describe('prévia e gravação', () => {
   });
 
   it('pesos por brinco num lote que já existe: usa os animais dele e aumenta as cabeças; recusa brinco de outro lote', async () => {
-    const a = await db.lotes.add({ propriedadeId: propId, nome: 'A', fase: 'recria', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 });
-    const b = await db.lotes.add({ propriedadeId: propId, nome: 'B', fase: 'recria', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 });
+    const a = await db.lotes.add({ propriedadeId: propId, nome: 'A', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 });
+    const b = await db.lotes.add({ propriedadeId: propId, nome: 'B', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 });
     await db.animais.add({ loteId: a, brinco: '1', ativo: true, criadoEm: 0 });
     await db.animais.add({ loteId: b, brinco: '9', ativo: true, criadoEm: 0 });
     const r = await preparar([['Brinco', 'Peso'], ['1', 300], ['2', 310], ['9', 320]], { loteDestino: a, dataPadrao: '2026-11-01' });
@@ -234,7 +237,7 @@ describe('prévia e gravação', () => {
   });
 
   it('linha recusada não cria lote novo', async () => {
-    await db.lotes.add({ propriedadeId: propId, nome: 'Outro', fase: 'recria', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 }).then((id) => db.animais.add({ loteId: id, brinco: '1', ativo: true, criadoEm: 0 }));
+    await db.lotes.add({ propriedadeId: propId, nome: 'Outro', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 }).then((id) => db.animais.add({ loteId: id, brinco: '1', ativo: true, criadoEm: 0 }));
     const r = await preparar([['Brinco', 'Lote', 'Peso'], ['1', 'Novo', 300]], { dataPadrao: '2026-11-01' });
     expect(r.previa.linhas[0].motivo).toBe('Esse brinco já está no lote Outro');
     expect(r.previa.plano.lotes).toEqual([]);
@@ -280,7 +283,7 @@ describe('prévia e gravação', () => {
   });
 
   it('dinheiro: entrada/saída, categoria pela descrição, lote pelo nome e repetido fica de fora', async () => {
-    const l = await db.lotes.add({ propriedadeId: propId, nome: 'Garrotes', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-01-01', criadoEm: 0 });
+    const l = await db.lotes.add({ propriedadeId: propId, nome: 'Garrotes', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-01-01', criadoEm: 0 });
     const linhas: Cel[][] = [['Data', 'Histórico', 'Entrada', 'Saída', 'Lote', 'Saldo'],
       ['05/11/2026', 'Diesel do trator', '', '850,00', '', '1000'],
       ['06/11/2026', 'Vacina aftosa', '', 'R$ 420,00', 'garrotes', ''],

@@ -24,7 +24,7 @@ describe('rastreabilidade no servidor', () => {
   const prop = (n: number, extra: Record<string, unknown> = {}) => ({ tabela: 'propriedades', gid: uuid(n), op: 'put', dados: { nome: 'Fazenda ' + n, criadoEm: 0, ...extra } });
   const lote = (n: number, p: number) => ({
     tabela: 'lotes', gid: uuid(n), op: 'put',
-    dados: { propriedadeId: uuid(p), nome: 'Lote ' + n, fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', criadoEm: 0 },
+    dados: { propriedadeId: uuid(p), nome: 'Lote ' + n, fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', criadoEm: 0 },
   });
 
   beforeAll(async () => {

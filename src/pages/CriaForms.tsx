@@ -474,7 +474,6 @@ export function DesmamaCria() {
   const [data, setData] = useState(hoje);
   const [grupo, setGrupo] = useState('');
   const [sel, setSel] = useState<Record<number, { peso: string; destino: 'lote' | 'reposicao' }>>({});
-  const [fase, setFase] = useState<'recria' | 'rip'>('recria');
   const [separar, setSeparar] = useState(false);
   const [nome, setNome] = useState(`Desmama ${hoje.slice(0, 4)}`);
   const [grupoRep, setGrupoRep] = useState('');
@@ -495,10 +494,10 @@ export function DesmamaCria() {
   };
   const salvar = async () => {
     if (!props.length) return aviso('Cadastre a fazenda primeiro.', true);
-    if (!window.confirm(`Desmamar ${itens.length} bezerro(s)? Vai criar o lote de ${fase === 'rip' ? 'RIP' : 'Recria'}.`)) return;
+    if (!window.confirm(`Desmamar ${itens.length} bezerro(s)? Vai criar o lote de RIP.`)) return;
     try {
       const res = await desmamar({
-        data, grupoId: grupo ? Number(grupo) : null, fase, propriedadeId: props[0].id!, itens, separarSexos: separar, nomeLote: nome.trim() || `Desmama ${data.slice(0, 4)}`,
+        data, grupoId: grupo ? Number(grupo) : null, propriedadeId: props[0].id!, itens, separarSexos: separar, nomeLote: nome.trim() || `Desmama ${data.slice(0, 4)}`,
         grupoReposicaoId: grupoRep ? Number(grupoRep) : null, piqueteId: piq ? Number(piq) : null,
       });
       aviso('Desmama feita. O pacote ficou guardado e o lote foi criado.');
@@ -510,7 +509,7 @@ export function DesmamaCria() {
     <>
       <Topo titulo="Desmama" />
       <main>
-        <div className="dica">A desmama guarda um <b>pacote</b> com o peso, sexo e idade de cada bezerro (numerado no ano: versão 1, 2…) e cria o lote de Recria ou RIP com o <b>peso médio ponderado</b>. Cada bezerro continua com o brinco, a mãe e o pai.</div>
+        <div className="dica">A desmama guarda um <b>pacote</b> com o peso, sexo e idade de cada bezerro (numerado no ano: versão 1, 2…) e cria o lote de RIP (recria) com o <b>peso médio ponderado</b>. Cada bezerro continua com o brinco, a mãe e o pai.</div>
         <div className="cartao">
           <CampoData rotulo="Data da desmama" valor={data} aoMudar={setData} nome="desData" />
           <CampoEscolha rotulo="Bezerros do grupo" nome="desGrupo" valor={grupo} aoMudar={setGrupo}>
@@ -547,9 +546,6 @@ export function DesmamaCria() {
               <Indicador rotulo="Peso médio" valor={fmtKg(r.pesoMedio, 1)} sub="ponderado" />
               <Indicador rotulo="P205 médio" valor={fmtKg(r.p205Medio, 1)} />
             </div>
-            <CampoEscolha rotulo="Vai para" nome="desFase" valor={fase} aoMudar={(v) => setFase(v as 'recria' | 'rip')}>
-              <option value="recria">Recria</option><option value="rip">RIP (recria intensiva a pasto)</option>
-            </CampoEscolha>
             <CampoTexto rotulo="Nome do lote" valor={nome} aoMudar={setNome} nome="desNome" />
             <label className="marcar"><input type="checkbox" checked={separar} onChange={(e) => setSeparar(e.target.checked)} /> Separar machos e fêmeas em dois lotes</label>
             <CampoEscolha rotulo="Piquete do lote" nome="desPiquete" valor={piq} aoMudar={setPiq}>

@@ -27,7 +27,7 @@ async function fazenda() {
   const mod = await db.modulos.add({ propriedadeId: pid, nome: 'Módulo 1', criadoEm: 0 });
   const p1 = await db.piquetes.add({ moduloId: mod, nome: 'P1', areaHa: 5, criadoEm: 0 });
   const p2 = await db.piquetes.add({ moduloId: mod, nome: 'P2', areaHa: 5, criadoEm: 0 });
-  const lote = await criarLote({ propriedadeId: pid, nome: 'Nelore 1', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 40, dataEntrada: '2026-10-01', formulaId }, 250);
+  const lote = await criarLote({ propriedadeId: pid, nome: 'Nelore 1', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 40, dataEntrada: '2026-10-01', formulaId }, 250);
   await db.pesagens.add({ loteId: lote, data: '2026-11-01', tipo: 'media', pesoMedio: 280, qtdPesada: 40, criadoEm: 0 });
   await salvarEventoSanitario({ loteId: lote, data: '2026-10-05', feito: true, tipo: 'vacina', produto: 'Aftosa', custo: 120 });
   await registrarFornecimento({ loteId: lote, data: '2026-11-10', kgFornecido: 80, kgPrevisto: 80, cabecas: 40, pesoRef: 280 });
@@ -167,7 +167,7 @@ describe('lixeira no celular', () => {
     const f = await fazenda();
     await entrarNoPiquete({ tipo: 'lote', ocupanteId: f.lote, piqueteId: f.p1, data: '2026-11-01', cabecas: 40 });
     const pacote = await excluirLote(f.lote);
-    const outro = await criarLote({ propriedadeId: f.pid, nome: 'Nelore 2', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 20, dataEntrada: '2026-11-15' });
+    const outro = await criarLote({ propriedadeId: f.pid, nome: 'Nelore 2', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 20, dataEntrada: '2026-11-15' });
     await entrarNoPiquete({ tipo: 'lote', ocupanteId: outro, piqueteId: f.p1, data: '2026-11-15', cabecas: 20 });
     const r = await restaurar(pacote!);
     expect(r.avisos).toEqual([

@@ -41,7 +41,7 @@ export function TrazerDados() {
   const [gravando, setGravando] = useState(false);
   const [feito, setFeito] = useState<Importacao | null>(null);
   const [op, setOp] = useState<Omit<Opcoes, 'hoje' | 'propriedadeId'>>({
-    dataPadrao: hoje, loteDestino: null, nomeLoteNovo: '', faseNova: 'recria', sexoNovo: 'macho', grupoDestino: null, nomeGrupoNovo: '',
+    dataPadrao: hoje, loteDestino: null, nomeLoteNovo: '', faseNova: 'rip', sexoNovo: 'macho', grupoDestino: null, nomeGrupoNovo: '',
   });
   const [propId, setPropId] = useState(0);
   useEffect(() => { if (props?.length && !propId) setPropId(props[0].id!); }, [props, propId]);

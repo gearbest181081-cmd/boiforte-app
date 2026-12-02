@@ -22,8 +22,8 @@ export function LoteForm() {
   const props = useLiveQuery(() => db.propriedades.toArray());
   const formulas = useLiveQuery(() => db.formulas.toArray());
   const [f, setF] = useState({
-    nome: '', propriedadeId: 0, piqueteId: 0, fase: 'recria' as Fase, sexo: 'macho' as Sexo, controle: 'lote' as Controle,
-    qtd: '', data: hojeISO(), pesoEntrada: '', pesoAlvo: String(PESO_ALVO_SUGERIDO.recria), gmdMeta: String(GMD_SUGERIDO.recria).replace('.', ','), obs: '', formulaId: 0, consumo: '',
+    nome: '', propriedadeId: 0, piqueteId: 0, fase: 'rip' as Fase, sexo: 'macho' as Sexo, controle: 'lote' as Controle,
+    qtd: '', data: hojeISO(), pesoEntrada: '', pesoAlvo: String(PESO_ALVO_SUGERIDO.rip), gmdMeta: String(GMD_SUGERIDO.rip).replace('.', ','), obs: '', formulaId: 0, consumo: '',
   });
   const set = (k: keyof typeof f) => (v: any) => setF((x) => ({ ...x, [k]: v }));
   // compra que veio da nota fiscal (só no lote novo)
@@ -34,7 +34,7 @@ export function LoteForm() {
   const aplicarNota = async (d: DadosNota, via: ViaNota) => {
     const br = (v: number | null) => (v == null ? '' : String(v).replace('.', ','));
     setF((x) => {
-      const fase = d.recria && x.fase !== 'recria' && x.fase !== 'rip' ? 'recria' : x.fase;
+      const fase: Fase = d.recria && x.fase !== 'rip' ? 'rip' : x.fase; // nota de bezerro/garrote: lote de recria (RIP)
       const obsNota = resumoParaObs(d);
       return {
         ...x, fase,

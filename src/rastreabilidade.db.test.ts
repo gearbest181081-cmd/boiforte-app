@@ -17,7 +17,7 @@ describe('rastreabilidade no banco do celular', () => {
 
   it('GTA fica guardada quando o lote é apagado, some com a fazenda e vai na cópia', async () => {
     const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
-    const lid = await criarLote({ propriedadeId: pid, nome: 'L', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-09-01' });
+    const lid = await criarLote({ propriedadeId: pid, nome: 'L', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-09-01' });
     const gid = await db.gtas.add({ propriedadeId: pid, loteId: lid, sentido: 'entrada', numero: '99', emissao: '2026-09-01', machos: 10, femeas: 0, criadoEm: 0 });
     await expect(db.gtas.add({ propriedadeId: pid, sentido: 'subida' as never, numero: '1', emissao: '2026-09-01', machos: 1, femeas: 0, criadoEm: 0 })).rejects.toThrow();
     const bk = await exportarBackup();

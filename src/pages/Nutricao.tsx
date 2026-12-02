@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, garantirIngredientesPadrao } from '../db';
-import { avaliarFormula, calcularFormula, FASES_FORMULA, perfilDe, TIPOS } from '../nutricao';
+import { avaliarFormula, calcularFormula, FASES_FORMULA, maoDeObraKg, perfilDe, TIPOS } from '../nutricao';
 import { fmtNum } from '../calc';
 import { AvisoNutricao, Opcoes, Topo } from '../components/ui';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
@@ -44,7 +44,7 @@ export function Nutricao() {
               const base = perfilDe(f.tipo, f.fase).base === 'ms' ? r.ms : r.mn;
               return (
                 <Link key={f.id} to={`/nutricao/formula/${f.id}`} className="cartao">
-                  <div className="linha-lote"><h3>{f.nome}</h3>{veDinheiro && <b>{rs(r.custoKg)}/kg</b>}</div>
+                  <div className="linha-lote"><h3>{f.nome}</h3>{veDinheiro && <b>{rs(r.custoKg + maoDeObraKg(f.maoDeObraTon))}/kg</b>}</div>
                   <div style={{ marginBottom: 6 }}>
                     {f.fase && <span className="etiqueta" data-testid="etiquetaFase">{FASES_FORMULA[f.fase].curto}</span>}
                     <span className="etiqueta">{TIPOS[f.tipo].nome.split(' (')[0]}</span>

@@ -5,7 +5,7 @@ import { hojeISO, pesoEstimado, diasEntre } from './calc';
 import { FASES, pontosDoLote, SEXOS, type Movimento } from './db';
 import { analisarLotes, montarEscala, type Tudo } from './hooks';
 import { montarInfo } from './hooks';
-import { TIPOS } from './nutricao';
+import { custoKgDaFormula, TIPOS } from './nutricao';
 import { ativoCria, cabecas, CATEGORIAS_CRIA } from './cria';
 import { situacao } from './estoque';
 import { MAX_DADOS, MAX_PERGUNTA, type TrocaConsultor } from '../supabase/functions/_shared/consultor';
@@ -56,7 +56,7 @@ export function montarDadosFazenda(t: Tudo, veDinheiro: boolean, hoje = hojeISO(
       const nut = e.resultado ? `, ${n1(e.resultado.mn.pb)}% de PB e ${n1(e.resultado.mn.ndt)}% de NDT` : '';
       partes.push(`come "${e.formula.nome}" (${TIPOS[e.formula.tipo]?.nome ?? e.formula.tipo}${nut}) a ${n1(e.consumoPctPV * 100, 2)}% do peso vivo`);
       if (e.kgCab > 0) partes.push(`trato de hoje ${n1(e.kgCab, 2)} kg por cabeça, ${n1(e.kgTotal, 0)} kg no lote`);
-      if (veDinheiro && e.resultado && e.resultado.custoKg > 0) partes.push(`ração a ${reais(e.formula.modo === 'batida' ? e.formula.custoEstoque ?? e.resultado.custoKg : e.resultado.custoKg)}/kg`);
+      if (veDinheiro && e.resultado && e.resultado.custoKg > 0) partes.push(`ração a ${reais(custoKgDaFormula(e.formula, e.resultado))}/kg`);
     } else partes.push('sem ração ou suplemento cadastrado');
     const d = dre.get(l.id);
     if (d) {

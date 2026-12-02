@@ -79,7 +79,7 @@ describe('relatório com o exemplo', () => {
   });
   it('avisa quando o custo da @ sobe 5% ou mais no mês', async () => {
     const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
-    const id = await criarLote({ propriedadeId: pid, nome: 'Lote 6', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-07-01' }, 200);
+    const id = await criarLote({ propriedadeId: pid, nome: 'Lote 6', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-07-01' }, 200);
     await db.pesagens.bulkAdd([
       { loteId: id, data: '2026-08-30', tipo: 'media', pesoMedio: 245, qtdPesada: 30, criadoEm: 0 },
       { loteId: id, data: '2026-10-29', tipo: 'media', pesoMedio: 290, qtdPesada: 30, criadoEm: 0 },

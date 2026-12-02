@@ -21,7 +21,7 @@ describe('anotação das alterações para a nuvem', () => {
 
   it('apagar guarda o gid do registro (para apagar na nuvem também)', async () => {
     const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
-    const lote = await criarLote({ propriedadeId: pid, nome: 'L', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-09-01' }, 200);
+    const lote = await criarLote({ propriedadeId: pid, nome: 'L', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-09-01' }, 200);
     const pes = await db.pesagens.where('loteId').equals(lote).first();
     await db.pesagens.where('loteId').equals(lote).delete(); // apagar por consulta (deleteRange/where)
     const p = (await pend()).find((x) => x.tabela === 'pesagens')!;
@@ -50,7 +50,7 @@ describe('anotação das alterações para a nuvem', () => {
 
   it('compra do lote guarda os números para o servidor refazer a conta', async () => {
     const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
-    const lote = await criarLote({ propriedadeId: pid, nome: 'L', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01' }, 200);
+    const lote = await criarLote({ propriedadeId: pid, nome: 'L', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01' }, 200);
     await registrarCompraLote(lote, { data: '2026-09-01', precoCab: 3260, comissaoPct: 0.02, frete: 850, nfGta: 0 });
     const l = await db.lancamentos.toCollection().first();
     expect(l).toMatchObject({ compraQtd: 30, compraPreco: 3260, compraComissao: 0.02, compraFrete: 850, compraNf: 0 });

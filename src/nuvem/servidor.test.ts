@@ -41,7 +41,7 @@ describe('servidor', () => {
   const prop = (n: number, nome = 'Fazenda') => ({ tabela: 'propriedades', gid: uuid(n), op: 'put', dados: { nome, criadoEm: 0 } });
   const lote = (n: number, p: number, extra: Record<string, unknown> = {}) => ({
     tabela: 'lotes', gid: uuid(n), op: 'put',
-    dados: { propriedadeId: uuid(p), nome: 'Lote ' + n, fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', criadoEm: 0, ...extra },
+    dados: { propriedadeId: uuid(p), nome: 'Lote ' + n, fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', criadoEm: 0, ...extra },
   });
 
   beforeAll(async () => {
@@ -301,7 +301,7 @@ describe('servidor: correções da auditoria', () => {
       ing(2, 1.5), ing(3, 4),
       put('formulas', 4, { nome: 'Proteinado', tipo: 'proteinado', unidade: 'kg', modo: 'direto', consumoPctPV: 0.002, itens: [{ ingredienteId: uuid(2), qtd: 3 }, { ingredienteId: uuid(3), qtd: 1 }] }),
       put('formulas', 5, { nome: 'Batida', tipo: 'tip', unidade: 'kg', modo: 'batida', consumoPctPV: 0.015, itens: [{ ingredienteId: uuid(2), qtd: 1 }], custoEstoque: 2 }),
-      put('lotes', 6, { propriedadeId: uuid(1), nome: 'Recria', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', formulaId: uuid(4) }),
+      put('lotes', 6, { propriedadeId: uuid(1), nome: 'Recria', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', formulaId: uuid(4) }),
       put('batidas', 7, { formulaId: uuid(5), data: '2026-10-01', kg: 100, custoTotal: 150, itens: [{ ingredienteId: uuid(2), kg: 100, custo: 150 }] }),
       put('movimentos', 8, { ingredienteId: uuid(2), data: '2026-10-01', tipo: 'entrada', kg: 1000, valor: 1500, origem: 'compra' }),
       { tabela: 'config', gid: 'precoArroba', op: 'put', dados: { chave: 'precoArroba', valor: 320 } },

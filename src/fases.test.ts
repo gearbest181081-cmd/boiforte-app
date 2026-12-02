@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
+import Dexie from 'dexie';
 import { BoiForteDB, usarBanco, db, criarLote, type Lote, type Pesagem } from './db';
 import { mudarFase, pesoAlvoDoLote, PESO_ALVO_SUGERIDO, trechosDeFase, usaPesoAlvo } from './fases';
 import { montarInfo } from './hooks';
@@ -92,10 +93,10 @@ describe('validação do histórico', () => {
 describe('Cria sem peso alvo', () => {
   it('só a Cria fica sem peso alvo, e um peso guardado antes num lote de Cria não vale', () => {
     expect(usaPesoAlvo('cria')).toBe(false);
-    for (const f of ['recria', 'rip', 'engorda_pasto', 'tip', 'confinamento'] as const) expect(usaPesoAlvo(f)).toBe(true);
+    for (const f of ['rip', 'tip', 'confinamento'] as const) expect(usaPesoAlvo(f)).toBe(true);
     expect('cria' in PESO_ALVO_SUGERIDO).toBe(false);
     expect(pesoAlvoDoLote({ fase: 'cria', pesoAlvo: 210 })).toBeNull();
-    expect(pesoAlvoDoLote({ fase: 'recria', pesoAlvo: 360 })).toBe(360);
+    expect(pesoAlvoDoLote({ fase: 'rip', pesoAlvo: 360 })).toBe(360);
     expect(pesoAlvoDoLote({ fase: 'tip', pesoAlvo: null })).toBeNull();
   });
 
@@ -103,7 +104,7 @@ describe('Cria sem peso alvo', () => {
     const { id } = await loteRip();
     await mudarFase(id, { data: '2026-04-01', para: 'cria', formulaId: null, pesoAlvo: 390, gmdMeta: 0.7 });
     expect((await db.lotes.get(id))!.pesoAlvo).toBeNull();
-    await mudarFase(id, { data: '2026-05-01', para: 'recria', formulaId: null, pesoAlvo: 360, gmdMeta: 0.6 });
+    await mudarFase(id, { data: '2026-05-01', para: 'tip', formulaId: null, pesoAlvo: 360, gmdMeta: 0.6 });
     expect((await db.lotes.get(id))!.pesoAlvo).toBe(360);
   });
 
@@ -117,8 +118,50 @@ describe('Cria sem peso alvo', () => {
     expect(cria.projecao).toBeNull();
     expect(cria.alertas.map((a) => a.titulo).join(' | ')).not.toMatch(/peso alvo/);
     // o mesmo lote na Recria continua com a previsão e o aviso
-    const recria = montarInfo({ ...lote, fase: 'recria' }, pes, '2026-04-02');
+    const recria = montarInfo({ ...lote, fase: 'rip' }, pes, '2026-04-02');
     expect(recria.projecao?.jaAtingiu).toBe(true);
     expect(recria.alertas.some((a) => /atingiu o peso alvo/.test(a.titulo))).toBe(true);
+  });
+});
+
+describe('fases que saíram: Recria e Engorda a pasto', () => {
+  const base = { propriedadeId: 1, nome: 'L', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-01-01', criadoEm: 0 };
+  it('gravar um lote antigo (nuvem, cópia, planilha) já troca para RIP e TIP, com o histórico', () => {
+    const l = validarRegistro('lotes', { ...base, fase: 'engorda_pasto', fases: [{ data: '2026-02-01', de: 'recria', para: 'engorda_pasto', pesoMedio: 300, dieta: 'Proteinado' }] });
+    expect(l.fase).toBe('tip');
+    expect(l.fases).toEqual([{ data: '2026-02-01', de: 'rip', para: 'tip', pesoMedio: 300, dieta: 'Proteinado' }]);
+    expect(validarRegistro('lotes', { ...base, fase: 'recria' }).fase).toBe('rip');
+    expect(validarRegistro('lotes', { ...base, fase: 'confinamento' }).fase).toBe('confinamento');
+    expect(() => validarRegistro('lotes', { ...base, fase: 'xyz' })).toThrow();
+  });
+
+  it('o lote salvo pelo app nunca fica com a fase antiga', async () => {
+    const id = await db.lotes.add({ ...base, fase: 'recria' } as unknown as Lote);
+    expect((await db.lotes.get(id))!.fase).toBe('rip');
+    await db.lotes.update(id, { fase: 'engorda_pasto' } as unknown as Partial<Lote>);
+    expect((await db.lotes.get(id))!.fase).toBe('tip');
+  });
+
+  it('ao atualizar o app, os lotes e desmamas do celular passam para a fase equivalente, sem ir para a nuvem', async () => {
+    const nome = 'fases-antigas-' + n++;
+    // banco como estava na versão 11, gravado direto (sem as regras do app novo)
+    const velho = new Dexie(nome);
+    velho.version(11).stores({ lotes: '++id, propriedadeId, piqueteId, encerrado, formulaId, &gid', desmamas: '++id, &gid, data', pendentes: '[tabela+chave], tabela' });
+    await velho.open();
+    await velho.table('lotes').add({ ...base, gid: '11111111-1111-4111-8111-111111111111', fase: 'recria', pesoAlvo: 360, fases: [{ data: '2026-02-01', de: 'cria', para: 'recria' }] });
+    await velho.table('lotes').add({ ...base, gid: '22222222-2222-4222-8222-222222222222', fase: 'engorda_pasto' });
+    await velho.table('lotes').add({ ...base, gid: '33333333-3333-4333-8333-333333333333', fase: 'confinamento' });
+    await velho.table('desmamas').add({ gid: '44444444-4444-4444-8444-444444444444', data: '2026-02-01', ano: 2026, versao: 1, fase: 'recria', itens: [], cabecas: 1, kgTotal: 200, pesoMedio: 200, criadoEm: 0 });
+    velho.close();
+
+    const novo = new BoiForteDB(nome);
+    await novo.open();
+    const lotes = await novo.lotes.orderBy('id').toArray();
+    expect(lotes.map((l) => l.fase)).toEqual(['rip', 'tip', 'confinamento']);
+    expect(lotes[0].fases).toEqual([{ data: '2026-02-01', de: 'cria', para: 'rip' }]);
+    expect(lotes[0].pesoAlvo).toBe(360); // o resto do lote fica igual
+    expect((await novo.desmamas.toArray())[0].fase).toBe('rip');
+    expect(await novo.pendentes.count()).toBe(0);
+    novo.close();
   });
 });
