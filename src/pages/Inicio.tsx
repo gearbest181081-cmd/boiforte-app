@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Atalhos, BotaoExemplo } from '../components/MenuFuncoes';
+import { podeVer } from '../menu';
 import { paraDoAviso } from '../navegacao';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, FASES, garantirLembretesPadrao } from '../db';
@@ -119,6 +120,12 @@ export function Inicio() {
 
         <h2>Lotes</h2>
         {infos.length === 0 && <p className="mudo">Nenhum lote ainda. Toque em “Novo lote”.</p>}
+        {infos.length === 0 && !criaCab && podeVer('gerencia', papel) && (
+          <Link to="/trazer" className="alerta bom" style={{ textDecoration: 'none' }} data-testid="cartaoTrazer">
+            <span className="ic">📥</span>
+            <div><b>Já tem o controle numa planilha ou caderno?</b>Traga a planilha do Excel ou a foto da ficha de papel. O app mostra tudo para conferir antes de gravar.</div>
+          </Link>
+        )}
         {infos.map((i) => <CartaoLote key={i.lote.id} info={i} />)}
       </main>
     </>

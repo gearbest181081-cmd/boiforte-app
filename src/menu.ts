@@ -111,6 +111,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'juros comissao oportunidade aplicado aplicacao taxa banco' },
 
   // ---------- Conta, equipe e dados ----------
+  { id: 'trazer', icone: '📥', titulo: 'Trazer dados', descricao: 'Traga sua planilha do Excel, CSV ou a foto da ficha de papel para o app', para: '/trazer', secao: 'dados', acesso: 'gerencia',
+    palavras: 'trazer importar importacao planilha excel csv ficha papel caderno migrar passar dados controle antigo outro sistema arquivo' },
   { id: 'nuvem', icone: '☁️', titulo: 'Nuvem e equipe', descricao: 'Guardar os dados fora do celular e chamar a equipe para o app', para: '/nuvem', secao: 'dados',
     palavras: 'nuvem equipe internet sincronizar convite codigo acesso funcionario vaqueiro gerente consultor conta entrar' },
   { id: 'conta', icone: '👤', titulo: 'Minha conta', descricao: 'Trocar a senha ou sair da conta', para: '/nuvem', acao: 'perfil', secao: 'dados',

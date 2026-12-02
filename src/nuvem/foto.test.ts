@@ -55,6 +55,22 @@ describe('leitura por foto (regras do servidor)', () => {
     expect(limparLeitura('balanca_lote', 'lixo')).toMatchObject({ legivel: false });
   });
 
+  it('ficha de papel: tabela limpa, com limite de linhas e colunas', () => {
+    const fazenda = '10000000-0000-4000-8000-000000000001';
+    expect(validarPedido({ tipo: 'ficha', imagem: img, mime: 'image/jpeg', fazenda }).tipo).toBe('ficha');
+    const r = limparLeitura('ficha', {
+      legivel: true, colunas: ['Brinco', ' Peso <b> ', 7], linhas: [['101', '312,5', null], [null, null, null], ['102', 298, 'ok'], 'lixo'],
+      data_geral: '10/03/26', lote_geral: 'Pasto 2', observacao: null,
+    });
+    expect(r).toEqual({ legivel: true, colunas: ['Brinco', 'Peso b', 'Coluna 3'], linhas: [['101', '312,5', null], ['102', '298', 'ok']], dataGeral: '10/03/26', loteGeral: 'Pasto 2', observacao: null });
+    const grande = limparLeitura('ficha', { legivel: true, colunas: Array.from({ length: 30 }, (_, i) => `C${i}`), linhas: Array.from({ length: 500 }, () => Array(30).fill('1')) }) as { colunas: string[]; linhas: unknown[][] };
+    expect(grande.colunas.length).toBe(15);
+    expect(grande.linhas.length).toBe(300);
+    expect(grande.linhas[0].length).toBe(15);
+    expect(limparLeitura('ficha', { legivel: true, colunas: [], linhas: [] })).toMatchObject({ legivel: false });
+    expect(limparLeitura('ficha', 'lixo')).toMatchObject({ legivel: false, colunas: [], linhas: [] });
+  });
+
   it('segredo confere só quando é igual', () => {
     expect(segredoConfere('abc123', 'abc123')).toBe(true);
     expect(segredoConfere('abc123', 'abc124')).toBe(false);
