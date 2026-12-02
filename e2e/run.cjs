@@ -1115,6 +1115,70 @@ function confere(cond, msg) {
       await ctx4.close();
     }
 
+    console.log('23. Importar Nova Compra: PDF da nota fiscal preenche o Novo Lote e a compra');
+    {
+      const ctx4 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctx4.route(/supabase\.co/, (r) => r.abort());
+      const p4 = await ctx4.newPage();
+      p4.on('pageerror', (e) => erros.push(e.message));
+      p4.on('dialog', (d) => d.accept());
+      await p4.goto(URL);
+      if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'nota@exemplo.com')); await p4.reload(); }
+      await p4.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p4.getByText('Fêmea — 4º lote').waitFor();
+      const notas = path.join(__dirname, '..', 'src', '__notas__');
+      await p4.goto(URL + '#/lotes/novo');
+      await p4.getByRole('button', { name: /Importar Nova Compra/ }).waitFor();
+      await p4.screenshot({ fullPage: true, path: path.join(FOTOS, '30-importar-nova-compra.png') });
+      await p4.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-saida-cabeca.pdf'));
+      await p4.getByTestId('resumoNota').waitFor({ timeout: 20000 });
+      confere(await p4.locator('input[name=nome]').inputValue() === 'Compra NF 4521 - Agropecuaria Boa Vista', 'nome do lote sugerido pela nota');
+      confere(await p4.locator('input[name=qtd]').inputValue() === '60', '60 cabeças da nota');
+      confere(await p4.locator('input[name=pesoEntrada]').inputValue() === '247', 'peso médio 247 kg (peso do transporte ÷ cabeças)');
+      confere(await p4.locator('input[type=date]').first().inputValue() === '2026-11-15', 'data de entrada = data da saída da nota');
+      confere(await p4.locator('input[name=notaPreco]').inputValue() === '2700', 'preço por cabeça R$ 2.700');
+      confere(await p4.locator('input[name=notaFrete]').inputValue() === '3500', 'frete R$ 3.500');
+      confere((await p4.getByRole('radio', { name: 'Macho' }).getAttribute('aria-checked')) === 'true' || await p4.getByRole('radio', { name: 'Macho' }).isChecked(), 'sexo macho pela descrição');
+      confere((await p4.locator('textarea[name=loteObs], [name=loteObs]').first().inputValue()).includes('GTA: 123456 série E'), 'GTA e vendedor nas observações');
+      confere(!(await p4.getByTestId('notaFaltando').count()), 'achou tudo o que precisa na nota');
+      await p4.screenshot({ fullPage: true, path: path.join(FOTOS, '31-nota-lida.png') });
+      await p4.getByRole('button', { name: 'Salvar lote' }).click();
+      await p4.getByRole('heading', { name: 'Compra NF 4521 - Agropecuaria Boa Vista' }).waitFor();
+      const compra = await p4.evaluate(async () => {
+        const req = indexedDB.open('boiforte');
+        const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
+        return new Promise((ok) => { const r = db.transaction('lancamentos').objectStore('lancamentos').getAll(); r.onsuccess = () => ok(r.result.filter((l) => l.origem === 'compra_lote').map((l) => l.valor)); });
+      });
+      confere(compra.includes(165500), `compra lançada no dinheiro do lote: 60 × 2.700 + 3.500 = R$ 165.500 (${compra.join(', ')})`);
+      // mesma nota de novo: avisa que já foi usada
+      await p4.goto(URL + '#/lotes/novo');
+      await p4.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota.xml'));
+      await p4.getByTestId('notaRepetida').waitFor();
+      confere(true, 'XML da mesma nota: avisa que ela já virou lote');
+      await p4.screenshot({ fullPage: true, path: path.join(FOTOS, '32-nota-repetida.png') });
+      // nota por kg (machos e fêmeas)
+      // sai e volta para a tela abrir limpa (ir para o mesmo endereço não recria a tela)
+      await p4.goto(URL + '#/lotes');
+      await p4.goto(URL + '#/lotes/novo');
+      await p4.getByTestId('arquivoNota').waitFor({ state: 'attached' });
+      confere(!(await p4.getByTestId('resumoNota').count()), 'Novo Lote abre sem a nota anterior');
+      await p4.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-entrada-kg.pdf'));
+      // espera a leitura (sem waitForFunction: a política de segurança do app bloqueia eval)
+      let kg = [];
+      for (let t = 0; t < 80; t++) {
+        kg = [await p4.locator('input[name=qtd]').inputValue(), await p4.locator('input[name=pesoEntrada]').inputValue()];
+        if (kg[0] === '30' && kg[1] === '200') break;
+        await p4.waitForTimeout(250);
+      }
+      const erroKg = await p4.getByTestId('erroNota').count() ? await p4.getByTestId('erroNota').innerText() : '';
+      confere(kg[0] === '30' && kg[1] === '200', `nota em kg: 30 cabeças da descrição e 200 kg de média (${kg.join(' cab, ')} kg${erroKg ? ' · ' + erroKg : ''})`);
+      // foto/PDF escaneado sem a nuvem: explica que precisa da IA do plano Pro
+      await p4.getByTestId('arquivoNota').setInputFiles({ name: 'nota.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('/9j/4AAQSkZJRgABAQ', 'base64') });
+      await p4.getByTestId('notaPrecisaIA').or(p4.getByTestId('erroNota')).first().waitFor();
+      confere(true, 'foto da nota sem a nuvem: explica que a leitura usa a IA');
+    }
+
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));
   } catch (e) {
     console.log('ERRO: ' + e.message);
