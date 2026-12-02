@@ -6,6 +6,7 @@ import { db, naLixeira, pontosDoLote, type ExtMidia, type Midia, type Modulo, ty
 import { diasEntre, fmtData, fmtNum, hojeISO, pesoEstimado, somaDias } from './calc';
 import type { Alerta } from './alertas';
 import { ErroValidacao, MAX_MIDIAS, RE_GID } from './validar';
+import { planoRotacao, type PlanoRotacao } from './rotacao';
 
 /** 1 UA (unidade animal) = 450 kg de peso vivo. */
 export const KG_UA = 450;
@@ -499,6 +500,8 @@ export interface ResumoModulo {
   ideal: number | null;
   proximo: EstadoPiquete | null;
   ndvi: Map<number, AnaliseNdvi>;
+  /** Sugestão de rotação pelo descanso e pelo satélite (null no contínuo). */
+  rotacao: PlanoRotacao | null;
   alertas: Alerta[];
 }
 
@@ -523,7 +526,20 @@ export function resumirModulo(modulo: Modulo, piquetes: Piquete[], ocupacoes: Oc
   if (lotacao.nivel === 'alta') alertas.unshift({ nivel: 'ruim', titulo: `${modulo.nome}: lotação alta`, texto: `${lotacao.motivo} Tire animais, alugue pasto ou dê mais suplemento.` });
   else if (lotacao.nivel === 'atencao') alertas.unshift({ nivel: 'atencao', titulo: `${modulo.nome}: lotação perto do limite`, texto: lotacao.motivo });
   const atual = new Map([...analise].filter(([, a]) => a.atual).map(([id, a]) => [id, a.atual!.ndvi]));
-  return { modulo, estados, lotacao, ideal: ocupacaoIdeal(modulo.diasDescanso, meus.length), proximo: modulo.sistema === 'continuo' ? null : sugerirProximo(estados, atual), ndvi: analise, alertas };
+  const ideal = ocupacaoIdeal(modulo.diasDescanso, meus.length);
+  const rotacao = planoRotacao({ modulo, estados, analises: analise, series, ocupacoes: ocs, ideal, hoje });
+  // O satélite viu o capim acabar antes do prazo: avisa para mudar o gado (e para onde).
+  for (const s of rotacao?.comGado ?? []) {
+    if (s.quedaVerde == null) continue;
+    const destino = rotacao!.fila[0];
+    alertas.push({
+      nivel: 'atencao', titulo: `${s.nome}: hora de mudar o gado`, para: `/pasto/mapa?modulo=${modulo.id}`,
+      texto: `O verde do capim caiu ${Math.round(s.quedaVerde * 100)}% desde a entrada, pelo satélite.${destino ? ` O próximo piquete sugerido é o ${destino.nome}.` : ''}`,
+    });
+  }
+  const fila = rotacao?.fila[0] ? estados.find((e) => e.piquete.id === rotacao.fila[0].piqueteId) ?? null : null;
+  const proximo = modulo.sistema === 'continuo' ? null : fila ?? sugerirProximo(estados, atual);
+  return { modulo, estados, lotacao, ideal, proximo, ndvi: analise, rotacao, alertas };
 }
 
 /** Todos os módulos com a situação e os avisos (para o Início, a tela do Pasto e a Cria). */

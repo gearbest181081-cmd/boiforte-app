@@ -634,6 +634,13 @@ function confere(cond, msg) {
     confere(/Próximo piquete: Piquete 3/.test(pastoTxt), 'sugere o piquete que descansou');
     confere(/Área: 50 ha · piquetes: 50 ha · todo dividido/.test(pastoTxt), 'Pasto mostra a área do módulo e quanto os piquetes usam');
     await foto('23-pasto');
+    confere(/Rotação: Tire o lote Fêmea — 4º lote do Piquete 2 em 1 dia/.test(pastoTxt), 'Pasto sugere a rotação (quem sai e quando)');
+    await page.getByTestId('moduloPasto').filter({ hasText: 'Retiro 1' }).getByTestId('mapaModulo').click();
+    await page.getByTestId('fraseRotacao').waitFor();
+    confere(/Nenhum piquete deste módulo tem contorno ainda/.test(await page.locator('main').innerText()), 'Pasto no mapa explica que falta o contorno dos piquetes');
+    confere((await page.getByTestId('sugestaoPiquete').count()) === 3, 'Pasto no mapa lista o que fazer em cada piquete');
+    await page.goto(URL + '#/pasto');
+    await page.getByTestId('moduloPasto').first().waitFor();
     await page.getByTestId('moverGado').click();
     await page.locator('select[name=moverQuem]').selectOption({ label: 'Lote Macho — 1º lote' });
     const destinos = await page.locator('select[name=moverPara] option').allInnerTexts();
@@ -823,7 +830,7 @@ function confere(cond, msg) {
       const formulaId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('formulas').objectStore('formulas').getAll(); t.onsuccess = () => ok(t.result[0]?.id ?? 'nova'); }; }));
       const propId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
       const telas = ['/lotes', '/lotes/novo', `/lotes/${loteId}`, `/lotes/${loteId}/editar`, `/lotes/${loteId}/relatorio`, '/pesar', `/pesar/${loteId}`, '/fazenda', '/mais', '/nutricao',
-        `/nutricao/formula/${formulaId}`, '/nutricao/formula/nova', '/nutricao/ingrediente/novo', '/estoque', '/trato', '/financeiro', '/sanidade', '/simular', '/relatorios', '/nuvem', '/funcionarios', '/funcionarios/novo', '/anotacoes', '/anotacoes/nova', '/pasto', '/pasto/mover',
+        `/nutricao/formula/${formulaId}`, '/nutricao/formula/nova', '/nutricao/ingrediente/novo', '/estoque', '/trato', '/financeiro', '/sanidade', '/simular', '/relatorios', '/nuvem', '/funcionarios', '/funcionarios/novo', '/anotacoes', '/anotacoes/nova', '/pasto', '/pasto/mover', '/pasto/mapa',
         '/cria', '/cria/grupo/novo', '/cria/animal/novo', '/cria/evento/cobertura', '/cria/evento/diagnostico', '/cria/evento/parto', '/cria/pesar', '/cria/desmama', '/cria/simular',
         `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira'];
       const semVoltar = [], semMic = [];

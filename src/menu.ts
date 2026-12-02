@@ -71,6 +71,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'cria vaca matriz touro prenhez prenha parto pariu nascimento bezerro bezerra desmama inseminacao iatf monta estacao ipm toque' },
   { id: 'pasto', icone: '🌱', titulo: 'Pasto e piquetes', curto: 'Pasto', descricao: 'Lotação, descanso dos piquetes e satélite (NDVI)', para: '/pasto', secao: 'rebanho',
     palavras: 'pasto piquete capim lotacao ua hectare ndvi satelite descanso verde modulo' },
+  { id: 'pastoMapa', icone: '🗺️', titulo: 'Pasto no mapa', curto: 'Pasto no mapa', descricao: 'Verde de cada piquete pelo satélite e qual piquete usar agora', para: '/pasto/mapa', secao: 'rebanho',
+    palavras: 'mapa pasto piquete ndvi satelite verde rotacao rodizio rodar descanso proximo entrar sair escala capim' },
   { id: 'sanidade', icone: '🩺', titulo: 'Sanidade', curto: 'Sanidade', descricao: 'Vacinas marcadas, carência para abate e prazos do ano', para: '/sanidade', secao: 'rebanho',
     palavras: 'sanidade calendario carencia vacina agenda brucelose aftosa declaracao rebanho prazo lembrete' },
   { id: 'rastreabilidade', icone: '📍', titulo: 'Rastreabilidade', descricao: 'CAR, ITR, CCIR, GTA, PNIB e a localização da fazenda para vender à Europa', para: '/rastreabilidade', secao: 'rebanho',
