@@ -199,8 +199,8 @@ export function lerDanfe(trechos: Trecho[]): NotaBruta {
   if (!docEmit && chave) docEmit = chave.slice(6, 20);
 
   // nome do emitente: no canhoto ("RECEBEMOS DE ... OS PRODUTOS") ou embaixo de "IDENTIFICAÇÃO DO EMITENTE"
-  let nomeEmit = /RECEBEMOS DE (.+?) OS PRODUTOS/.exec(S)?.[1] ?? null;
-  if (nomeEmit) nomeEmit = /RECEBEMOS DE (.+?) OS PRODUTOS/i.exec(tudo.normalize('NFC'))?.[1] ?? nomeEmit;
+  // (alguns DANFE escrevem "RECEBEMOS DE FULANO PRODUTOS...", sem o "OS")
+  let nomeEmit = /RECEBEMOS DE (.+?) (?:OS )?(?:PRODUTOS|MERCADORIAS)/i.exec(tudo.normalize('NFC'))?.[1]?.trim() ?? null;
   if (!nomeEmit) nomeEmit = abaixo(linhas, /IDENTIFICACAO DO EMITENTE/, undefined, 40);
   // cidade do emitente: na caixa do emitente, algo como "CAMPO GRANDE - MS"
   let munEmit: string | null = null, ufEmit: string | null = null;
@@ -242,7 +242,7 @@ export function lerDanfe(trechos: Trecho[]): NotaBruta {
     itens,
     frete: numBR(abaixo(linhas, /^(VALOR DO FRETE|V\.? ?FRETE|FRETE)$/)),
     valorNota: numBR(abaixo(linhas, /^(VALOR TOTAL DA NOTA|V\.? ?TOTAL DA NOTA|VALOR TOTAL DA NF|V\.? ?TOTAL NF)/)),
-    valorProdutos: numBR(abaixo(linhas, /^(VALOR TOTAL DOS PRODUTOS|V\.? ?TOTAL (DOS )?PRODUTOS|VALOR DOS PRODUTOS)/)),
+    valorProdutos: numBR(abaixo(linhas, /^(VALOR TOTAL D[OE]S? PRODUTOS|V\.? ?TOTAL (D[OE]S? )?PRODUTOS|VALOR DOS PRODUTOS)/)),
     volumes: transp ? numBR(abaixo(linhas, /^(QUANTIDADE|QTDE|QTD)$/, transp)) : null,
     especie: transp ? abaixo(linhas, /^ESPECIE$/, transp) : null,
     pesoLiquido: transp ? numBR(abaixo(linhas, /^PESO LIQUIDO$/, transp)) : null,
@@ -359,7 +359,8 @@ export function interpretarNota(n: NotaBruta): DadosNota {
   const macho = /\bMACHOS?\b|\bBOIS?\b|GARROTES?\b|\bTOUROS?\b|BEZERROS?\b|NOVILHOS?\b|MAMOTES?\b/.test(descs);
   const femea = /FEMEAS?\b|\bVACAS?\b|NOVILHAS?\b|BEZERRAS?\b|MATRIZ(ES)?\b/.test(descs);
   const sexo: Sexo | null = macho && femea ? 'misto' : macho ? 'macho' : femea ? 'femea' : null;
-  const recria = /BEZERR|GARROT|DESMAM|NOVILH|RECRIA|MAMOTE/.test(descs);
+  // idade da GTA/nota: "0 A 12 MESES", "13 A 24 MESES" = animal de recria
+  const recria = /BEZERR|GARROT|DESMAM|NOVILH|RECRIA|MAMOTE|\b(0|00|ATE) A? ?12 MESES|\b13 A 24 MESES/.test(descs);
 
   // quem vendeu: na nota de entrada é o "remetente"; na de saída, o emitente
   const vend = n.entrada ? n.destinatario : n.emitente;

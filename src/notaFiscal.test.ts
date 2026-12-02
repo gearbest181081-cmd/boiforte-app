@@ -88,3 +88,17 @@ describe('nota lida pela IA', () => {
     expect(d.gta).toEqual(['556677 série B']);
   });
 });
+
+describe('nota escaneada de leilão (como chega do celular), lida pela IA', () => {
+  it('fêmeas de 0 a 12 meses por unidade, GTA nas observações, sem peso', () => {
+    const d = interpretarNota(notaDaIA({
+      legivel: true, numero: '007.849.531', serie: '890', dataEmissao: '01/10/2026', dataSaida: '01/10/2026', fornecedor: 'FULANO DE TAL', documento: '111.444.777-35',
+      municipio: 'Gurupi', uf: 'TO', itens: [{ descricao: 'BOVINO FÊMEA 0 À 12 MESES COMUM', unidade: 'UN', quantidade: 40, valorUnit: 2563.02, valorTotal: 102520.8 }],
+      frete: 0, valorNota: 102520.8, volumes: null, pesoLiquido: null, pesoBruto: null,
+      informacoes: 'OBS GTA N 111222 SERIE H ANIMAIS RETIRADOS DO RECINTO DO LEILÃO',
+    }));
+    expect(d).toMatchObject({ numero: '7849531', cabecas: 40, precoCab: 2563.02, sexo: 'femea', recria: true, frete: null, data: '2026-10-01', pesoMedio: null });
+    expect(d.gta).toEqual(['111222 série H']);
+    expect(d.faltando).toEqual(['peso médio']);
+  });
+});
