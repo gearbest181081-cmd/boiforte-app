@@ -133,6 +133,8 @@ export interface Tudo {
   lotes: Lote[]; pesagens: Pesagem[]; formulas: Formula[]; ingredientes: Ingrediente[]; fornecimentos: Fornecimento[];
   lancamentos: Lancamento[]; custosFixos: CustoFixo[]; vendas: Venda[]; sanidade: EventoSanitario[]; lembretes: Lembrete[];
   movimentos: { data: string; valor?: number; tipo: string; origem: string }[]; animais: Animal[]; funcionarios: Funcionario[]; grupos: Grupo[];
+  /** só a mão de obra de bater a ração é usada aqui (sai do caixa no dia da batida) */
+  batidas?: { data: string; maoDeObra?: number }[];
   precoArroba: number; rendimento: number; oportunidadeMes: number; comissaoVenda: number;
 }
 
@@ -143,7 +145,16 @@ export async function carregarTudo(): Promise<Tudo> {
     db.funcionarios.toArray(), lerConfigMercado(), lerConfigFin(),
   ]);
   const grupos = await db.grupos.toArray();
-  return { lotes, pesagens, formulas, ingredientes, fornecimentos, lancamentos, custosFixos, vendas, sanidade, lembretes, movimentos, animais, funcionarios, grupos, ...m, ...f };
+  const batidas = await db.batidas.toArray();
+  return { lotes, pesagens, formulas, ingredientes, fornecimentos, lancamentos, custosFixos, vendas, sanidade, lembretes, movimentos, animais, funcionarios, grupos, batidas, ...m, ...f };
+}
+
+/** O que saiu do caixa com ração: compra de insumo e a mão de obra paga para bater. */
+export function saidasComRacao(t: Pick<Tudo, 'movimentos' | 'batidas'>): { data: string; valor: number }[] {
+  return [
+    ...t.movimentos.filter((m) => m.origem === 'compra' && m.valor).map((m) => ({ data: m.data, valor: m.valor! })),
+    ...(t.batidas ?? []).filter((b) => b.maoDeObra).map((b) => ({ data: b.data, valor: b.maoDeObra! })),
+  ];
 }
 
 export function useTudo(): Tudo | undefined {

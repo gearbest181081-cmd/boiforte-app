@@ -58,7 +58,7 @@ export function Estoque() {
                 <tbody>
                   {batidas.map((b) => (
                     <tr key={b.id}>
-                      <td>{fmtData(b.data)}</td><td>{b.nome}</td><td className="n">{fmtNum(b.kg, 0)}</td>{veDinheiro && <td className="n">{fmtNum(b.custoTotal / b.kg, 3)}</td>}
+                      <td>{fmtData(b.data)}</td><td>{b.nome}{veDinheiro && b.maoDeObra ? <div className="mudo" style={{ fontSize: 13 }}>mão de obra {rs(b.maoDeObra)}</div> : null}</td><td className="n">{fmtNum(b.kg, 0)}</td>{veDinheiro && <td className="n">{fmtNum(b.custoTotal / b.kg, 3)}</td>}
                       <td>{lanca && <button className="remover" aria-label="Desfazer batida" onClick={async () => { if (window.confirm(`Desfazer esta ração? Os insumos voltam para o estoque (e a compra lançada junto sai). ${VAI_PARA_LIXEIRA}`)) await apagarComDesfazer(() => desfazerBatida(b.id!), 'Ração desfeita.'); }}>×</button>}</td>
                     </tr>
                   ))}
@@ -87,6 +87,7 @@ function FormEntradaFormula({ aoTerminar }: { aoTerminar: () => void }) {
   const [comprado, setComprado] = useState<Record<number, boolean>>({});
   const [precos, setPrecos] = useState<Record<number, string>>({});
   const [ocupado, setOcupado] = useState(false);
+  const [mao, setMao] = useState<MaoDeObra>({ modo: 'total', valor: '' });
   const f: Formula | undefined = dados?.formulas.find((x) => x.id === id);
   const saldos = useLiveQuery(async () => {
     if (!f) return {};
@@ -108,13 +109,15 @@ function FormEntradaFormula({ aoTerminar }: { aoTerminar: () => void }) {
     const precoKg = !comprou ? ing?.preco ?? 0 : digitado == null ? ing?.preco ?? 0 : modoValor === 'kg' ? digitado : kgI > 0 ? digitado / kgI : 0;
     return { i, ing, kgI, comprou, precoKg, custo: kgI * precoKg, saldo: saldos?.[i.ingredienteId] ?? 0 };
   });
-  const custoTotal = linhas.reduce((s, l) => s + l.custo, 0);
+  const custoInsumos = linhas.reduce((s, l) => s + l.custo, 0);
+  const maoDeObra = valorMaoDeObra(mao, kgRacao);
+  const custoTotal = custoInsumos + maoDeObra;
   const salvar = async () => {
     if (!f) return aviso('Escolha a fórmula.', true);
     if (!(kgRacao > 0)) return aviso('Informe quantos kg de ração foram feitos.', true);
     setOcupado(true);
     try {
-      const res = await entradaPelaFormula(f.id!, data, kgRacao, linhas.map((l) => ({ ingredienteId: l.i.ingredienteId, comprado: l.comprou, precoKg: l.precoKg })));
+      const res = await entradaPelaFormula(f.id!, data, kgRacao, linhas.map((l) => ({ ingredienteId: l.i.ingredienteId, comprado: l.comprou, precoKg: l.precoKg })), maoDeObra);
       aviso(`Entraram ${fmtNum(kgRacao, 0)} kg de ${f.nome}. A ração ficou a ${rs(res.custoEstoque, 3)} o kg.${res.virouBatida ? ' O trato agora tira desta ração pronta.' : ''}`);
       aoTerminar();
     } catch (e) { aviso((e as Error).message, true); }
@@ -154,12 +157,13 @@ function FormEntradaFormula({ aoTerminar }: { aoTerminar: () => void }) {
               )}
             </div>
           ))}
+          <CampoMaoDeObra m={mao} aoMudar={setMao} kgRacao={kgRacao} />
           <div className="trato-total">
             <div className="mudo">Custo da ração</div>
             <b>{rs(kgRacao > 0 ? custoTotal / kgRacao : null, 3)} / kg</b>
-            <div className="mudo">{rs(custoTotal)} no total por {fmtNum(kgRacao, 0)} kg</div>
+            <div className="mudo">{maoDeObra > 0 ? `Insumos ${rs(custoInsumos)} + mão de obra ${rs(maoDeObra)} = ` : ''}{rs(custoTotal)} por {fmtNum(kgRacao, 0)} kg</div>
           </div>
-          <p className="mudo">Ao confirmar: entra a compra de cada insumo (com o preço que você pagou), os insumos saem para a ração e a ração pronta entra no estoque.</p>
+          <p className="mudo">Ao confirmar: entra a compra de cada insumo (com o preço que você pagou), os insumos saem para a ração e a ração pronta entra no estoque. A mão de obra entra no preço do kg e sai do caixa da fazenda.</p>
         </>
       )}
       <div className="botoes">
@@ -255,15 +259,17 @@ function FormCompra({ aoTerminar }: { aoTerminar: () => void }) {
 
 function FormBatida({ aoTerminar }: { aoTerminar: () => void }) {
   const aviso = useAviso();
+  const veDinheiro = useVeDinheiro();
   const formulas = useLiveQuery(() => db.formulas.filter((f) => f.modo === 'batida').toArray());
   // Bater com o que já tem no depósito (sem compra). Para lançar a compra junto, use "Entrada pela fórmula".
   const [id, setId] = useState(0);
   const [data, setData] = useState(hojeISO());
   const [kg, setKg] = useState('1000');
+  const [mao, setMao] = useState<MaoDeObra>({ modo: 'total', valor: '' });
   const salvar = async () => {
     if (!id) return aviso('Escolha a mistura.', true);
     try {
-      await registrarBatida(id, data, num(kg) ?? 0);
+      await registrarBatida(id, data, num(kg) ?? 0, valorMaoDeObra(mao, num(kg) ?? 0));
       aviso('Batida lançada: ingredientes saíram e a mistura entrou no estoque.');
       aoTerminar();
     } catch (e) { aviso((e as Error).message, true); }
@@ -280,7 +286,28 @@ function FormBatida({ aoTerminar }: { aoTerminar: () => void }) {
       </CampoEscolha>
       <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="batidaData" />
       <CampoNumero rotulo="Quantos kg foram batidos" valor={kg} aoMudar={setKg} unidade="kg" nome="batidaKg" />
+      {veDinheiro && <CampoMaoDeObra m={mao} aoMudar={setMao} kgRacao={num(kg) ?? 0} />}
       <div className="botoes"><button className="btn" onClick={salvar}>Lançar batida</button><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
+    </div>
+  );
+}
+
+/** Mão de obra paga para bater a ração: valor total ou por tonelada. Vazio = a própria fazenda bateu. */
+type MaoDeObra = { modo: 'total' | 'ton'; valor: string };
+function valorMaoDeObra(m: MaoDeObra, kgRacao: number): number {
+  const v = num(m.valor) ?? 0;
+  return m.modo === 'total' ? v : (v * kgRacao) / 1000;
+}
+function CampoMaoDeObra({ m, aoMudar, kgRacao }: { m: MaoDeObra; aoMudar: (m: MaoDeObra) => void; kgRacao: number }) {
+  const total = valorMaoDeObra(m, kgRacao);
+  return (
+    <div data-testid="maoDeObra">
+      <h3 style={{ marginTop: 14 }}>Mão de obra para bater</h3>
+      <p className="mudo" style={{ marginTop: 0 }}>Pagou alguém para bater a ração? Ponha aqui que entra no preço do kg. Se foi o pessoal da fazenda, deixe em branco.</p>
+      <div className="campo"><Opcoes valor={m.modo} aoMudar={(modo) => aoMudar({ ...m, modo })} opcoes={[{ valor: 'total', rotulo: 'Valor total' }, { valor: 'ton', rotulo: 'Por tonelada' }]} /></div>
+      <CampoNumero rotulo={m.modo === 'total' ? 'Quanto pagou para bater' : 'Quanto paga por tonelada'} unidade="R$" nome="maoDeObra" valor={m.valor}
+        aoMudar={(valor) => aoMudar({ ...m, valor })} rotuloAcessivel="Mão de obra para bater" />
+      {m.modo === 'ton' && total > 0 && <p className="mudo">{rs(total)} por {fmtNum(kgRacao, 0)} kg</p>}
     </div>
   );
 }

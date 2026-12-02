@@ -212,7 +212,15 @@ export interface Movimento {
   obs?: string;
   criadoEm: number;
 }
-export interface Batida { id?: number; gid?: string; formulaId: number; data: string; kg: number; custoTotal: number; itens: { ingredienteId: number; kg: number; custo: number }[]; criadoEm: number }
+export interface Batida {
+  id?: number; gid?: string; formulaId: number; data: string; kg: number;
+  /** insumos + mão de obra */
+  custoTotal: number;
+  itens: { ingredienteId: number; kg: number; custo: number }[];
+  /** R$ pago para alguém bater a ração (vazio = a própria fazenda bateu) */
+  maoDeObra?: number;
+  criadoEm: number;
+}
 export interface Fornecimento {
   id?: number;
   gid?: string;
@@ -824,7 +832,9 @@ export const OBS_ENTRADA_FORMULA = 'Entrada pela fórmula';
  * Bate a mistura dentro de uma transação já aberta: tira os ingredientes do estoque, põe a mistura no estoque
  * e refaz o R$/kg da ração (preço médio). `precoPago` = insumos comprados agora (vale o preço pago, não o do cadastro).
  */
-async function baterMistura(f: Formula, data: string, kg: number, criadoEm: number, precoPago = new Map<number, number>()) {
+async function baterMistura(f: Formula, data: string, kg: number, criadoEm: number, precoPago = new Map<number, number>(), maoDeObra = 0) {
+  if (!Number.isFinite(maoDeObra) || maoDeObra < 0 || maoDeObra > 100_000_000) throw new ErroValidacao('Valor da mão de obra inválido.');
+  const mo = Math.round(maoDeObra * 100) / 100;
   const ings = await ingredientesDaFormula(f);
   const r = calcularFormula(f.itens, ings);
   if (r.ingredientesFaltando.length) throw new ErroValidacao('A fórmula tem ingrediente que não existe mais.');
@@ -835,8 +845,8 @@ async function baterMistura(f: Formula, data: string, kg: number, criadoEm: numb
     const preco = precoPago.get(i.ingredienteId) ?? precos.get(i.ingredienteId) ?? 0;
     return { ingredienteId: i.ingredienteId, kg: kgI, custo: kgI * preco };
   });
-  const custoTotal = itens.reduce((s, i) => s + i.custo, 0);
-  const batidaId = await db.batidas.add({ formulaId: f.id!, data, kg, custoTotal, itens, criadoEm });
+  const custoTotal = itens.reduce((s, i) => s + i.custo, 0) + mo;
+  const batidaId = await db.batidas.add({ formulaId: f.id!, data, kg, custoTotal, itens, ...(mo > 0 ? { maoDeObra: mo } : {}), criadoEm });
   for (const i of itens) await db.movimentos.add({ ingredienteId: i.ingredienteId, data, tipo: 'saida', kg: i.kg, origem: 'batida', refId: batidaId, criadoEm });
   const s = await saldoMistura(f.id!);
   const novoCusto = precoMedioAposCompra(s, f.custoEstoque ?? r.custoKg, kg, custoTotal / kg);
@@ -846,12 +856,12 @@ async function baterMistura(f: Formula, data: string, kg: number, criadoEm: numb
 }
 
 /** Bate X kg de uma mistura com o que já tem no depósito: tira os ingredientes do estoque e põe a mistura no estoque. */
-export async function registrarBatida(formulaId: number, data: string, kg: number) {
+export async function registrarBatida(formulaId: number, data: string, kg: number, maoDeObra = 0) {
   if (!(kg > 0)) throw new ErroValidacao('Informe quantos kg foram batidos.');
   return db.transaction('rw', [db.formulas, db.ingredientes, db.movimentos, db.batidas], async () => {
     const f = await db.formulas.get(formulaId);
     if (!f) throw new ErroValidacao('Fórmula não encontrada.');
-    return (await baterMistura(f, data, kg, Date.now())).batidaId;
+    return (await baterMistura(f, data, kg, Date.now(), undefined, maoDeObra)).batidaId;
   });
 }
 
@@ -864,7 +874,7 @@ export interface InsumoDaEntrada { ingredienteId: number; comprado: boolean; pre
  * mistura e a ração pronta entra no estoque com o R$/kg refeito. O estoque que conta passa a ser o da ração.
  * A fórmula que era "direto no cocho" vira "bato antes", senão o trato tiraria os insumos de novo.
  */
-export async function entradaPelaFormula(formulaId: number, data: string, kg: number, insumos: InsumoDaEntrada[]) {
+export async function entradaPelaFormula(formulaId: number, data: string, kg: number, insumos: InsumoDaEntrada[], maoDeObra = 0) {
   if (!(kg > 0) || kg > 10_000_000) throw new ErroValidacao('Informe quantos kg de ração foram feitos.');
   return db.transaction('rw', [db.formulas, db.ingredientes, db.movimentos, db.batidas], async () => {
     const f = await db.formulas.get(formulaId);
@@ -889,7 +899,7 @@ export async function entradaPelaFormula(formulaId: number, data: string, kg: nu
     }
     const virouBatida = f.modo !== 'batida';
     if (virouBatida) await db.formulas.update(f.id!, { modo: 'batida' });
-    const res = await baterMistura({ ...f, modo: 'batida' }, data, kg, criadoEm, precoPago);
+    const res = await baterMistura({ ...f, modo: 'batida' }, data, kg, criadoEm, precoPago, maoDeObra);
     return { ...res, virouBatida };
   });
 }

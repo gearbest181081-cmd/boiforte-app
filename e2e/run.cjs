@@ -388,6 +388,9 @@ function confere(cond, msg) {
     await page.getByLabel('Preço de Núcleo TIP (preencha pelo rótulo)', { exact: true }).fill('4');
     // 575 × 1,30 + 275 × 2,50 + 150 × 4 = 2.035,00 → R$ 2,035/kg
     confere((await page.getByTestId('formEntradaFormula').innerText()).includes('2,035'), 'entrada pela fórmula mostra o custo da ração (R$ 2,035/kg)');
+    await page.locator('input[name=maoDeObra]').fill('100');
+    // + R$ 100 de mão de obra para bater = 2.135,00 → R$ 2,135/kg
+    confere((await page.getByTestId('formEntradaFormula').innerText()).includes('2,135'), 'mão de obra para bater entra no preço do kg (R$ 2,135/kg)');
     await foto('12a-entrada-formula');
     await page.getByRole('button', { name: 'Confirmar entrada' }).click();
     await page.getByTestId('formEntradaFormula').waitFor({ state: 'detached' });

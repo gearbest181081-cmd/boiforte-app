@@ -125,3 +125,25 @@ describe('custo médio do estoque', () => {
     ])).toBeCloseTo(3, 6);
   });
 });
+
+describe('mão de obra para bater', () => {
+  it('entra no R$/kg da ração e no caixa', async () => {
+    const { milho, soja, nucleo, formulaId } = await montar('batida');
+    const precos = [{ ingredienteId: milho, comprado: true, precoKg: 1 }, { ingredienteId: soja, comprado: true, precoKg: 1 }, { ingredienteId: nucleo, comprado: true, precoKg: 1 }];
+    const res = await entradaPelaFormula(formulaId, '2026-12-01', 1000, precos, 80);
+    expect(res.custoTotal).toBeCloseTo(1080, 6);
+    expect((await db.formulas.get(formulaId))!.custoEstoque).toBeCloseTo(1.08, 6);
+    const b = (await db.batidas.get(res.batidaId))!;
+    expect(b.maoDeObra).toBe(80);
+    const { saidasComRacao, carregarTudo } = await import('./hooks');
+    const saidas = saidasComRacao(await carregarTudo());
+    expect(saidas.reduce((s, x) => s + x.valor, 0)).toBeCloseTo(1080, 6); // 1.000 de insumos + 80 de mão de obra
+    // batida comum também aceita
+    const id2 = await registrarBatida(formulaId, '2026-12-02', 1000, 50);
+    expect((await db.batidas.get(id2))!.custoTotal).toBeCloseTo(1050, 6);
+    await expect(registrarBatida(formulaId, '2026-12-02', 1000, -5)).rejects.toThrow('mão de obra');
+    // desfazer refaz o R$/kg sem a batida desfeita
+    await desfazerBatida(id2);
+    expect((await db.formulas.get(formulaId))!.custoEstoque).toBeCloseTo(1.08, 6);
+  });
+});

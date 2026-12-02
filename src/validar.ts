@@ -101,6 +101,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
   },
   batidas: {
     id: ID(false), formulaId: ID(), data: DATA(), kg: NUM(0.001, 10_000_000, true), custoTotal: NUM(0, 100_000_000, true),
+    maoDeObra: NUM(0, 100_000_000), // R$ pago para alguém bater a ração: entra no custoTotal e no R$/kg da ração
     itens: { t: 'lista', max: 60, item: { ingredienteId: ID(), kg: NUM(0, 10_000_000, true), custo: NUM(0, 100_000_000, true) } }, criadoEm: CRIADO,
   },
   fornecimentos: {
