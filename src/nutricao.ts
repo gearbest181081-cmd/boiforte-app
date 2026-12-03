@@ -5,10 +5,15 @@ import { avaliarNutrientes, fmtValor, textoFaixa } from './faixas';
 export interface Nutrientes { ms: number; pb: number; ndt: number; ca: number; p: number }
 export type CategoriaIngrediente = 'ingrediente' | 'nucleo' | 'sal_mineral' | 'sal_adensado' | 'proteinado' | 'proteico_energetico' | 'racao';
 /** ureia: é a própria ureia. ureiaTeor: % de ureia contida (núcleo, sal adensado, proteinado...). */
-/** Nutrientes que nem todo rótulo traz: fibra bruta (%), cobre e manganês (mg/kg). Vazio = não informado. */
-export interface NutrientesExtras { fb?: number; cobre?: number; manganes?: number }
+/**
+ * Nutrientes que nem todo rótulo traz: fibra bruta (%), cobre e manganês (mg/kg), sódio (%) e monensina (mg/kg).
+ * Vazio = não informado. Monensina é aditivo: vazio vale zero (só tem quando o rótulo diz).
+ */
+export interface NutrientesExtras { fb?: number; cobre?: number; manganes?: number; sodio?: number; monensina?: number }
 export type ChaveExtra = keyof NutrientesExtras;
-export const EXTRAS: ChaveExtra[] = ['fb', 'cobre', 'manganes'];
+export const EXTRAS: ChaveExtra[] = ['fb', 'cobre', 'manganes', 'sodio', 'monensina'];
+/** Aditivos: o ingrediente que não informa não tem (zero), em vez de "falta o dado". */
+export const ADITIVOS: ChaveExtra[] = ['monensina'];
 export interface IngredienteNut extends Nutrientes, NutrientesExtras { id?: number; nome: string; preco: number; ureia?: boolean; ureiaTeor?: number; categoria?: CategoriaIngrediente; consumo?: string }
 export interface ItemFormula { ingredienteId: number; qtd: number }
 
@@ -121,7 +126,8 @@ export function valorExtra(ing: IngredienteNut, k: ChaveExtra): number | undefin
   const v = ing[k];
   if (v != null && Number.isFinite(v)) return v;
   padraoPorNome ??= PADRAO_POR_NOME();
-  return padraoPorNome.get(ing.nome)?.[k];
+  const padrao = padraoPorNome.get(ing.nome)?.[k];
+  return padrao ?? (ADITIVOS.includes(k) ? 0 : undefined);
 }
 
 export function calcularFormula(itens: ItemFormula[], ingredientes: IngredienteNut[]): ResultadoFormula {
@@ -216,11 +222,14 @@ export function avaliarFormula(tipo: TipoFormula, r: ResultadoFormula, consumoPc
   // Cálcio, fósforo, cobre, manganês e fibra: só viram alerta quando o desvio é crítico.
   // (O que está só um pouco fora aparece marcado no próprio resultado.)
   for (const a of avaliarNutrientes(tipo, r, consumoPctPV, fase)) {
-    if (!a.critico || !['ca', 'p', 'cobre', 'manganes', 'fb'].includes(a.chave)) continue;
+    if (!a.critico || !['ca', 'p', 'cobre', 'manganes', 'fb', 'sodio', 'monensina'].includes(a.chave)) continue;
     const muito = a.status === 'muito_abaixo' ? 'muito baixo' : 'muito alto';
     out.push({ nivel: 'ruim', texto: `${a.rotulo} ${muito}: ${fmtValor(a.valor!, a.unidade)}${a.base === 'ms' ? ' na matéria seca' : ''} (faixa ${textoFaixa(a.faixa!)}).`, risco: a.risco });
   }
   if (!out.length && tipo !== 'outro') out.push({ nivel: 'bom', texto: 'Fórmula dentro das faixas de referência.' });
+  if (r.extras.monensina?.mn > 0) {
+    out.push({ nivel: 'atencao', texto: 'Tem monensina: não deixe cavalo, burro, mula nem cachorro comer.', risco: 'Monensina mata equídeos e cães mesmo em pouca quantidade. Use cocho onde só o gado alcança.' });
+  }
   return out;
 }
 
@@ -236,6 +245,51 @@ export function kgCabDia(pesoKg: number, consumoPctPV: number): number {
 export function custoArrobaNutricao(diariaRS: number, gmd: number | null, rendimento = 0.5): number | null {
   if (gmd == null || gmd <= 0) return null;
   return diariaRS / ((gmd * rendimento) / 15);
+}
+
+/**
+ * Rendimento do ganho (RG): quanto de cada kg ganho vira carcaça. Na terminação o animal ganha mais carcaça do que
+ * a média do corpo (o RG passa do rendimento de carcaça de ~50-54%). Pontos de partida para Nelore e cruzados:
+ * confinamento ~60%, TIP ~56% (o capim enche mais o trato digestivo). O produtor ajusta pelos abates dele.
+ */
+export const RENDIMENTO_GANHO_PADRAO = { confinamento: 0.6, tip: 0.56 } as const;
+/** Eficiência biológica comum no confinamento (kg de MS por @ produzida). Quanto menor, melhor. */
+export const EB_REFERENCIA_CONFINAMENTO = { min: 130, max: 160 } as const;
+
+/** Terminação (TIP ou confinamento): é aí que a fórmula mostra o rendimento do ganho e a eficiência biológica. */
+export function eTerminacao(tipo: TipoFormula, fase?: FaseFormula | null): boolean {
+  return tipo === 'confinamento' || tipo === 'tip' || fase === 'tip';
+}
+export function rendimentoGanhoPadrao(tipo: TipoFormula): number {
+  return tipo === 'confinamento' ? RENDIMENTO_GANHO_PADRAO.confinamento : RENDIMENTO_GANHO_PADRAO.tip;
+}
+
+export interface Desempenho {
+  ganhoCarcacaKg: number; // kg de carcaça por cabeça por dia
+  arrobasMes: number; // @ de carcaça por cabeça em 30 dias
+  kgMsDia: number; // kg de matéria seca da fórmula por cabeça por dia
+  kgProdutoDia: number; // kg da fórmula como vai para o cocho
+  eficienciaBiologica: number; // kg de MS da fórmula por @ produzida
+  kgProdutoPorArroba: number; // kg da fórmula (como vai para o cocho) por @ produzida
+}
+
+/**
+ * Rendimento do ganho e eficiência biológica (pedido do Luiz, para TIP e confinamento).
+ * @ produzidas por dia = GMD × RG ÷ 15. Eficiência biológica = kg de MS comidos ÷ @ produzidas.
+ * kgDia é o consumo da fórmula por cabeça: no confinamento (base 'ms') já em MS; nos outros, como sai do saco.
+ * Na TIP o capim não entra na conta (não dá para pesar): é a eficiência só do que vai no cocho.
+ */
+export function desempenhoEsperado(p: { gmd: number | null; rendimentoGanho: number | null; kgDia: number; base: 'mn' | 'ms'; msPct: number }): Desempenho | null {
+  const { gmd, rendimentoGanho: rg, kgDia, base, msPct } = p;
+  if (gmd == null || !(gmd > 0) || rg == null || !(rg > 0) || !(kgDia > 0) || !(msPct > 0)) return null;
+  const ganhoCarcacaKg = gmd * rg;
+  const arrobasDia = ganhoCarcacaKg / 15;
+  const kgMsDia = base === 'ms' ? kgDia : kgDia * (msPct / 100);
+  const kgProdutoDia = base === 'ms' ? kgDia / (msPct / 100) : kgDia;
+  return {
+    ganhoCarcacaKg, arrobasMes: arrobasDia * 30, kgMsDia, kgProdutoDia,
+    eficienciaBiologica: kgMsDia / arrobasDia, kgProdutoPorArroba: kgProdutoDia / arrobasDia,
+  };
 }
 
 /**
@@ -263,21 +317,22 @@ export function batida(r: ResultadoFormula, kgBatida: number): { ingredienteId: 
 
 /**
  * Ingredientes de partida (valores médios de tabela, na matéria natural). O produtor ajusta preço e composição.
- * Fibra bruta, cobre e manganês: médias aproximadas das tabelas de composição de alimentos (CQBAL/UFV e NASEM 2016).
+ * Fibra bruta, cobre, manganês e sódio: médias aproximadas das tabelas de composição de alimentos (CQBAL/UFV e NASEM 2016).
+ * Sal comum tem 39% de sódio (NaCl). Nenhum ingrediente simples tem monensina.
  * Núcleo e sal mineral ficam sem esses valores de propósito: variam muito e devem ser copiados do rótulo.
  */
 export const INGREDIENTES_PADRAO: Omit<IngredienteNut, 'id'>[] = [
-  { nome: 'Milho grão moído', ms: 88, pb: 8, ndt: 78, ca: 0.03, p: 0.25, preco: 1.2, fb: 2.2, cobre: 3, manganes: 7 },
-  { nome: 'Farelo de soja', ms: 89, pb: 45, ndt: 73, ca: 0.3, p: 0.58, preco: 2.67, fb: 6, cobre: 15, manganes: 35 },
-  { nome: 'Sorgo grão moído', ms: 88, pb: 9, ndt: 72, ca: 0.03, p: 0.29, preco: 1.0, fb: 2.5, cobre: 5, manganes: 15 },
-  { nome: 'Farelo de algodão 38%', ms: 90, pb: 38, ndt: 62, ca: 0.2, p: 1.0, preco: 1.9, fb: 12, cobre: 17, manganes: 20 },
-  { nome: 'Caroço de algodão', ms: 91, pb: 21, ndt: 76, ca: 0.14, p: 0.55, preco: 1.3, fb: 22, cobre: 8, manganes: 13 },
-  { nome: 'DDG de milho', ms: 90, pb: 30, ndt: 77, ca: 0.05, p: 0.8, preco: 1.6, fb: 7.5, cobre: 6, manganes: 18 },
-  { nome: 'Polpa cítrica', ms: 88, pb: 6, ndt: 70, ca: 1.6, p: 0.1, preco: 1.1, fb: 12, cobre: 6, manganes: 7 },
-  { nome: 'Silagem de milho', ms: 32, pb: 2.4, ndt: 21, ca: 0.08, p: 0.07, preco: 0.25, fb: 7, cobre: 1.5, manganes: 9 },
-  { nome: 'Ureia pecuária', ms: 98, pb: 281, ndt: 0, ca: 0, p: 0, preco: 4.5, ureia: true, fb: 0, cobre: 0, manganes: 0 },
-  { nome: 'Calcário calcítico', ms: 100, pb: 0, ndt: 0, ca: 37, p: 0, preco: 0.4, fb: 0, cobre: 0, manganes: 0 },
-  { nome: 'Sal comum (cloreto de sódio)', ms: 100, pb: 0, ndt: 0, ca: 0, p: 0, preco: 1.0, fb: 0, cobre: 0, manganes: 0 },
+  { nome: 'Milho grão moído', ms: 88, pb: 8, ndt: 78, ca: 0.03, p: 0.25, preco: 1.2, fb: 2.2, cobre: 3, manganes: 7, sodio: 0.02, monensina: 0 },
+  { nome: 'Farelo de soja', ms: 89, pb: 45, ndt: 73, ca: 0.3, p: 0.58, preco: 2.67, fb: 6, cobre: 15, manganes: 35, sodio: 0.03, monensina: 0 },
+  { nome: 'Sorgo grão moído', ms: 88, pb: 9, ndt: 72, ca: 0.03, p: 0.29, preco: 1.0, fb: 2.5, cobre: 5, manganes: 15, sodio: 0.02, monensina: 0 },
+  { nome: 'Farelo de algodão 38%', ms: 90, pb: 38, ndt: 62, ca: 0.2, p: 1.0, preco: 1.9, fb: 12, cobre: 17, manganes: 20, sodio: 0.05, monensina: 0 },
+  { nome: 'Caroço de algodão', ms: 91, pb: 21, ndt: 76, ca: 0.14, p: 0.55, preco: 1.3, fb: 22, cobre: 8, manganes: 13, sodio: 0.03, monensina: 0 },
+  { nome: 'DDG de milho', ms: 90, pb: 30, ndt: 77, ca: 0.05, p: 0.8, preco: 1.6, fb: 7.5, cobre: 6, manganes: 18, sodio: 0.15, monensina: 0 },
+  { nome: 'Polpa cítrica', ms: 88, pb: 6, ndt: 70, ca: 1.6, p: 0.1, preco: 1.1, fb: 12, cobre: 6, manganes: 7, sodio: 0.08, monensina: 0 },
+  { nome: 'Silagem de milho', ms: 32, pb: 2.4, ndt: 21, ca: 0.08, p: 0.07, preco: 0.25, fb: 7, cobre: 1.5, manganes: 9, sodio: 0.005, monensina: 0 },
+  { nome: 'Ureia pecuária', ms: 98, pb: 281, ndt: 0, ca: 0, p: 0, preco: 4.5, ureia: true, fb: 0, cobre: 0, manganes: 0, sodio: 0, monensina: 0 },
+  { nome: 'Calcário calcítico', ms: 100, pb: 0, ndt: 0, ca: 37, p: 0, preco: 0.4, fb: 0, cobre: 0, manganes: 0, sodio: 0.05, monensina: 0 },
+  { nome: 'Sal comum (cloreto de sódio)', ms: 100, pb: 0, ndt: 0, ca: 0, p: 0, preco: 1.0, fb: 0, cobre: 0, manganes: 0, sodio: 39, monensina: 0 },
   { nome: 'Núcleo TIP (preencha pelo rótulo)', ms: 95, pb: 30, ndt: 20, ca: 8, p: 2.5, preco: 3.0 },
   { nome: 'Sal mineral 80 (preencha pelo rótulo)', ms: 99, pb: 0, ndt: 0, ca: 15, p: 8, preco: 3.2 },
 ];

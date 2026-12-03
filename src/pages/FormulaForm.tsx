@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirFormula, garantirIngredientesPadrao, lerConfig, salvarFormulaComPrecos } from '../db';
-import { avaliarFormula, batida, calcularFormula, custoArrobaNutricao, faseProvavel, FASES_FORMULA, kgCabDia, LISTA_FASES_FORMULA, maoDeObraKg, perfilDe, TIPOS, TIPOS_DA_FASE, type FaseFormula, type TipoFormula } from '../nutricao';
+import { avaliarFormula, batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, EB_REFERENCIA_CONFINAMENTO, eTerminacao, faseProvavel, FASES_FORMULA, kgCabDia, LISTA_FASES_FORMULA, maoDeObraKg, perfilDe, rendimentoGanhoPadrao, TIPOS, TIPOS_DA_FASE, type FaseFormula, type TipoFormula } from '../nutricao';
 import { DIAS_ESCALA, referenciaDaFase, riscosDaFase } from '../sugestoesFormula';
 import { EscalaDaFormula, SugestoesFormula } from '../components/SugestoesFormula';
 import { fmtNum } from '../calc';
@@ -53,6 +53,9 @@ export function FormulaForm() {
   const [precos, setPrecos] = useState<Record<number, string>>({});
   // Mão de obra para bater a ração, em R$ por tonelada (vazio = a própria fazenda bate).
   const [maoTon, setMaoTon] = useState('');
+  // Rendimento do ganho (%), só na TIP e no confinamento. Enquanto a pessoa não mexe, segue o padrão do tipo.
+  const [rg, setRg] = useState(br(rendimentoGanhoPadrao(tipoInicial) * 100, 1));
+  const [rgMexido, setRgMexido] = useState(false);
 
   useEffect(() => {
     if (!editando) return;
@@ -66,6 +69,7 @@ export function FormulaForm() {
       if (fs) setDiasEscala(String(DIAS_ESCALA[fs]));
       setConsumo(br(f.consumoPctPV * 100, 3));
       setMaoTon(f.maoDeObraTon ? br(f.maoDeObraTon) : '');
+      setRg(br((f.rendimentoGanho ?? rendimentoGanhoPadrao(f.tipo)) * 100, 1)); setRgMexido(f.rendimentoGanho != null);
       setLinhas(f.itens.map((i) => ({ ingredienteId: i.ingredienteId, qtd: br(i.qtd, 4) })));
     });
   }, [editando, id]);
@@ -92,15 +96,20 @@ export function FormulaForm() {
   const diaria = kgDia * custoKg;
   const custoArroba = custoArrobaNutricao(diaria, num(gmdRef), config?.rendimento);
   const somaPct = unidade === 'pct' ? itens.reduce((s, i) => s + i.qtd, 0) : null;
+  const terminacao = eTerminacao(tipo, faseOk);
+  const rgFrac = (num(rg) ?? 0) / 100;
+  const desempenho = terminacao ? desempenhoEsperado({ gmd: num(gmdRef), rendimentoGanho: rgFrac, kgDia, base: perfil.base, msPct: r.mn.ms }) : null;
+  const custoArrobaRg = desempenho ? diaria / (desempenho.ganhoCarcacaKg / 15) : null;
+  const ajustaRg = (t: TipoFormula) => { if (!rgMexido) setRg(br(rendimentoGanhoPadrao(t) * 100, 1)); };
 
   const trocarTipo = (t: TipoFormula) => {
-    setTipo(t); setConsumo(br(TIPOS[t].consumoPctPV * 100, 3));
+    setTipo(t); setConsumo(br(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t);
     const ref = referenciaDaFase(faseOk, t); setPesoRef(br(ref.peso, 0)); setGmdRef(br(ref.gmd));
   };
   const trocarFase = (f: FaseFormula) => {
     setFase(f);
     const t = TIPOS_DA_FASE[f].includes(tipo) ? tipo : TIPOS_DA_FASE[f][0];
-    if (t !== tipo) { setTipo(t); setConsumo(br(TIPOS[t].consumoPctPV * 100, 3)); }
+    if (t !== tipo) { setTipo(t); setConsumo(br(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t); }
     const ref = referenciaDaFase(f, t); setPesoRef(br(ref.peso, 0)); setGmdRef(br(ref.gmd));
     setDiasEscala(String(DIAS_ESCALA[f]));
   };
@@ -117,8 +126,10 @@ export function FormulaForm() {
     if (new Set(ids).size !== ids.length) return aviso('Tem ingrediente repetido. Junte numa linha só.', true);
     const mo = num(maoTon);
     if (maoTon.trim() && (mo == null || mo < 0 || mo > 100_000)) return aviso('Confira a mão de obra: valor em reais por tonelada batida.', true);
+    if (terminacao && rgMexido && !(rgFrac >= 0.3 && rgFrac <= 0.9)) return aviso('Confira o rendimento do ganho: fica entre 30% e 90% (comum 55% a 65%).', true);
     for (const i of mudados) { const p = num(precos[i]); if (p == null || p < 0 || p > 100_000) return aviso(`Confira o preço de ${ingredientes?.find((g) => g.id === i)?.nome ?? 'um insumo'}.`, true); }
-    const dados = { nome: nome.trim(), tipo, fase, unidade, modo, consumoPctPV: consumoFrac, itens: itens.filter((i) => i.qtd > 0), obs: obs.trim() || undefined, maoDeObraTon: mo && mo > 0 ? mo : undefined };
+    const dados = { nome: nome.trim(), tipo, fase, unidade, modo, consumoPctPV: consumoFrac, itens: itens.filter((i) => i.qtd > 0), obs: obs.trim() || undefined, maoDeObraTon: mo && mo > 0 ? mo : undefined,
+      rendimentoGanho: terminacao && rgMexido ? Math.round(rgFrac * 1000) / 1000 : undefined };
     try {
       await salvarFormulaComPrecos(editando ? Number(id) : null, dados, mudados.map((i) => ({ ingredienteId: i, preco: num(precos[i])! })));
       aviso(mudados.length ? `Fórmula salva. Preço de ${mudados.length} insumo${mudados.length === 1 ? '' : 's'} atualizado: vale também para as outras fórmulas com ${mudados.length === 1 ? 'ele' : 'eles'}.` : 'Fórmula salva na biblioteca.');
@@ -127,7 +138,8 @@ export function FormulaForm() {
   };
   const duplicar = async () => {
     const mo = num(maoTon);
-    const novo = await db.formulas.add({ nome: `${nome} (cópia)`.slice(0, 80), tipo, fase: fase || undefined, unidade, modo, consumoPctPV: consumoFrac, itens: itens.filter((i) => i.qtd > 0), obs: obs || undefined, maoDeObraTon: mo && mo > 0 && mo <= 100_000 ? mo : undefined, criadoEm: Date.now() });
+    const novo = await db.formulas.add({ nome: `${nome} (cópia)`.slice(0, 80), tipo, fase: fase || undefined, unidade, modo, consumoPctPV: consumoFrac, itens: itens.filter((i) => i.qtd > 0), obs: obs || undefined, maoDeObraTon: mo && mo > 0 && mo <= 100_000 ? mo : undefined,
+      rendimentoGanho: terminacao && rgMexido && rgFrac >= 0.3 && rgFrac <= 0.9 ? Math.round(rgFrac * 1000) / 1000 : undefined, criadoEm: Date.now() });
     aviso('Cópia criada.');
     nav(`/nutricao/formula/${novo}`, { replace: true });
   };
@@ -230,7 +242,8 @@ export function FormulaForm() {
             <div><div className="mudo">Consumo por cabeça</div><b>{fmtNum(kgDia, 3)} kg/dia</b></div>
             {veDinheiro && <>
             <div><div className="mudo">Diária por cabeça</div><b data-testid="diaria">{rs(diaria)}</b></div>
-            <div><div className="mudo">Custo da @ produzida (só nutrição)</div><b data-testid="custoArroba">{rs(custoArroba)}</b></div>
+            <div><div className="mudo">Custo da @ produzida (só nutrição)</div><b data-testid="custoArroba">{rs(custoArroba)}</b>
+              {terminacao && <div className="mudo" style={{ fontSize: 13 }}>pelo rendimento de {fmtNum((config?.rendimento ?? 0.5) * 100, 1)}% das Configurações</div>}</div>
             <div><div className="mudo">Preço da @ ({rs(config?.precoArroba, 0)})</div>
               <b style={{ color: custoArroba != null && config && custoArroba > config.precoArroba ? 'var(--alerta)' : 'var(--ok)' }}>
                 {custoArroba == null || !config ? '—' : custoArroba > config.precoArroba ? 'Nutrição custa mais que a @' : `Sobra ${rs(config.precoArroba - custoArroba)} por @`}
@@ -239,6 +252,30 @@ export function FormulaForm() {
             </>}
           </div>
         </div>
+
+        {terminacao && (
+          <div className="cartao" data-testid="desempenho">
+            <h3 style={{ marginTop: 0 }}>Rendimento de ganho e eficiência biológica</h3>
+            <div className="grade">
+              <CampoNumero rotulo="Rendimento do ganho" valor={rg} aoMudar={(v) => { setRg(v); setRgMexido(true); }} unidade="%" nome="rendimentoGanho"
+                dica={`Quanto do peso ganho vira carcaça. Comum ${tipo === 'confinamento' ? '58% a 65% no confinamento' : '54% a 60% na TIP'}.`} />
+              <div><div className="mudo">Ganho de peso esperado</div><b>{fmtNum(num(gmdRef), 3)} kg/dia</b><div className="mudo" style={{ fontSize: 13 }}>o GMD de cima</div></div>
+            </div>
+            {desempenho ? (
+              <div className="grade" style={{ marginTop: 8 }}>
+                <div><div className="mudo">Ganho de carcaça</div><b data-testid="ganhoCarcaca">{fmtNum(desempenho.ganhoCarcacaKg, 3)} kg/dia</b></div>
+                <div><div className="mudo">@ produzidas por cabeça</div><b data-testid="arrobasMes">{fmtNum(desempenho.arrobasMes, 2)} @ por mês</b></div>
+                <div><div className="mudo">Eficiência biológica</div><b data-testid="eficienciaBiologica">{fmtNum(desempenho.eficienciaBiologica, 0)} kg de MS por @</b>
+                  <div className="mudo" style={{ fontSize: 13 }}>= {fmtNum(desempenho.kgProdutoPorArroba, 0)} kg da {tipo === 'confinamento' ? 'dieta' : 'ração'} por @{tipo === 'confinamento' ? ` · comum ${EB_REFERENCIA_CONFINAMENTO.min} a ${EB_REFERENCIA_CONFINAMENTO.max}` : ''}</div></div>
+                {veDinheiro && <div><div className="mudo">Custo da @ pelo rendimento do ganho</div><b data-testid="custoArrobaRg">{rs(custoArrobaRg)}</b><div className="mudo" style={{ fontSize: 13 }}>só nutrição</div></div>}
+              </div>
+            ) : <p className="mudo" style={{ marginBottom: 0 }}>Ponha os ingredientes, o peso e o GMD esperado para ver a conta.</p>}
+            <p className="mudo" style={{ fontSize: 14, marginBottom: 0 }}>
+              Eficiência biológica é quanto de comida (matéria seca) o animal precisa para fazer 1 @ de carcaça: <b>quanto menor, melhor</b>.
+              {tipo === 'confinamento' ? '' : ' Na TIP conta só o que vai no cocho; o capim não entra.'}
+            </p>
+          </div>
+        )}
 
         <EscalaDaFormula tipo={tipo} fase={faseOk} consumoPctPV={consumoFrac} ureiaPct={r.ureiaPct} custoKg={custoKg} veDinheiro={veDinheiro}
           peso={num(pesoRef) ?? 0} gmd={num(gmdRef) ?? 0} cabecas={cabecas} setCabecas={setCabecas} dias={diasEscala} setDias={setDiasEscala}

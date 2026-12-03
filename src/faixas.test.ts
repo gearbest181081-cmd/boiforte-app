@@ -43,7 +43,7 @@ describe('avaliação dos nutrientes da fórmula', () => {
     expect(r.extras.fb.mn).toBeCloseTo(3.515, 6);
     expect(r.extras.cobre.mn).toBeCloseTo(0.575 * 3 + 0.275 * 15 + 0.15 * 400, 6);
     const a = avaliarNutrientes('rip', r, 0.007);
-    expect(a.map((x) => x.chave)).toEqual(['pb', 'ndt', 'ca', 'p', 'caP', 'fb', 'cobre', 'manganes']);
+    expect(a.map((x) => x.chave)).toEqual(['pb', 'ndt', 'ca', 'p', 'caP', 'fb', 'cobre', 'manganes', 'sodio', 'monensina']);
     expect(por(a, 'fb').status).toBe('dentro');
     expect(por(a, 'cobre').status).toBe('acima'); // 66 mg/kg contra faixa de 20 a 53: acima, mas não tóxico
     expect(por(a, 'cobre').critico).toBe(false);
@@ -66,5 +66,40 @@ describe('avaliação dos nutrientes da fórmula', () => {
     const cu = al.find((x) => x.texto.startsWith('Cobre'));
     expect(cu?.nivel).toBe('ruim');
     expect(cu?.risco).toContain('intoxicar');
+  });
+});
+
+describe('sódio e monensina', () => {
+  it('sódio: o sal comum entra na conta; suplemento a pasto só tem mínimo (sal a mais segura o consumo)', () => {
+    const sal = ing(11, 'Sal comum');
+    const r = calcularFormula([{ ingredienteId: 1, qtd: 99 }, { ingredienteId: 11, qtd: 1 }], [milho, sal]);
+    expect(r.extras.sodio.mn).toBeCloseTo(0.99 * 0.02 + 0.39, 3);
+    const fSal = faixasDoTipo('sal_mineral', 0.0005);
+    // (0,08 − 0,01) × 0,023 ÷ 0,0005 = 3,22%
+    expect(fSal.sodio).toMatchObject({ min: 3.2, unidade: '%' });
+    expect(fSal.sodio!.max).toBeUndefined();
+    const fConf = faixasDoTipo('confinamento', 0.023);
+    expect(fConf.sodio).toMatchObject({ min: 0.08, max: 0.3 });
+  });
+  it('sódio muito baixo vira alerta vermelho', () => {
+    const sm = ing(9, 'Sal mineral 80', { sodio: 0.5 });
+    const al = avaliarFormula('sal_mineral', calcularFormula([{ ingredienteId: 9, qtd: 100 }], [sm]), 0.0005);
+    expect(al.find((a) => a.texto.startsWith('Sódio'))).toMatchObject({ nivel: 'ruim' });
+  });
+  it('monensina: sem monensina não é problema; dose pelo consumo do produto', () => {
+    const r0 = calcularFormula(rip, [milho, soja, nucleo]);
+    const a0 = por(avaliarNutrientes('tip', r0, 0.015), 'monensina');
+    expect(a0).toMatchObject({ valor: 0, status: 'sem_faixa', critico: false });
+    // TIP 1,5% PV: 0,25 a 0,5 mg/kg PV ÷ 0,015 = 17 a 33 mg/kg
+    expect(faixasDoTipo('tip', 0.015).monensina).toMatchObject({ min: 17, max: 33, opcional: true });
+    // proteinado 0,1% PV: 250 a 500 mg/kg
+    expect(faixasDoTipo('proteinado', 0.001).monensina).toMatchObject({ min: 250, max: 500 });
+    expect(faixasDoTipo('confinamento', 0.023).monensina).toMatchObject({ min: 20, max: 40, critMax: 50 });
+    const comMon = calcularFormula(rip, [milho, soja, { ...nucleo, monensina: 200 }]); // 15% × 200 = 30 mg/kg
+    expect(por(avaliarNutrientes('tip', comMon, 0.015), 'monensina')).toMatchObject({ valor: 30, status: 'dentro' });
+    const al = avaliarFormula('tip', comMon, 0.015);
+    expect(al.some((a) => a.texto.includes('cavalo'))).toBe(true);
+    const demais = calcularFormula(rip, [milho, soja, { ...nucleo, monensina: 800 }]); // 120 mg/kg
+    expect(por(avaliarNutrientes('tip', demais, 0.015), 'monensina')).toMatchObject({ status: 'muito_acima', critico: true });
   });
 });

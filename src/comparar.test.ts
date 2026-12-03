@@ -38,7 +38,7 @@ describe('comparar produtos', () => {
   it('campo vazio no rótulo fica "sem dado" e não conta como problema', () => {
     const semNdt = produtoAvulso('Sem NDT', 'proteinado', 0.001, { ...base, pb: 40, ndt: 0, ca: 0, p: 0, preco: 3.6 }, ['ndt', 'ca', 'p']);
     const l = compararProdutos([semNdt, semNdt], 300, 1).linhas[0];
-    expect(l.avaliacao.filter((a) => a.status === 'sem_dado').map((a) => a.chave)).toEqual(['ndt', 'ca', 'p', 'caP']);
+    expect(l.avaliacao.filter((a) => a.status === 'sem_dado').map((a) => a.chave)).toEqual(['ndt', 'ca', 'p', 'caP', 'sodio']); // monensina vazia = não tem (não é "sem dado")
     expect(l.criticos).toBe(0);
   });
   it('um produto só não tem vencedor', () => {

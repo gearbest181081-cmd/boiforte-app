@@ -204,6 +204,8 @@ export interface Formula {
   custoEstoque?: number; // R$/kg médio da mistura batida em estoque
   /** R$ pago por tonelada para alguém bater a ração (vazio = a própria fazenda bate). Entra no R$/kg. */
   maoDeObraTon?: number;
+  /** Rendimento do ganho (fração: 0,6 = 60%) usado na TIP e no confinamento. Vazio = o padrão do tipo. */
+  rendimentoGanho?: number;
   diasAlerta?: number;
   obs?: string;
   criadoEm: number;
@@ -1037,7 +1039,7 @@ export async function salvarFormulaComPrecos(id: number | null, dados: Omit<Form
     }
     if (id != null) {
       if (!(await db.formulas.get(id))) throw new ErroValidacao('Fórmula não encontrada.');
-      await db.formulas.update(id, { ...dados, maoDeObraTon: dados.maoDeObraTon }); // sem mão de obra: apaga a antiga
+      await db.formulas.update(id, { ...dados, maoDeObraTon: dados.maoDeObraTon, rendimentoGanho: dados.rendimentoGanho }); // sem mão de obra / RG: apaga o antigo
       return id;
     }
     return (await db.formulas.add({ ...dados, criadoEm: Date.now() })) as number;

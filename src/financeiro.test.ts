@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cabecaDias, cabecasNoDia, calcularVenda, custoCompra, custoMensalFuncionario, drePeriodo, dreLote, fluxoCaixa, folhaAtiva, folhaComoFixos, NOMES_CATEGORIA, precoMinimoArrobaAnimal, precoMinimoVenda, ratear, variacao, type LoteFin, type VendaFin } from './financeiro';
+import { cabecaDias, cabecasNoDia, calcularVenda, custoCompra, custoMensalFuncionario, drePeriodo, dreLote, fluxoCaixa, folhaAtiva, folhaComoFixos, NOMES_CATEGORIA, precoMinimoArrobaAnimal, precoMinimoVenda, quantoSaiPorCabeca, ratear, variacao, type LoteFin, type VendaFin } from './financeiro';
 
 describe('compra e venda (planilha)', () => {
   it('custo de compra do Macho 1º lote: 30 × 3.260 × 1,02 + 850 = R$ 100.606', () => {
@@ -187,5 +187,38 @@ describe('funcionários: salário no custo da fazenda e da @', () => {
     expect(semFolha.custoArrobaProduzida).toBe(0);
     expect(comFolha.custos.folha).toBeCloseTo(rat.get(1)!, 6);
     expect(comFolha.custoArrobaProduzida).toBeCloseTo(rat.get(1)! / comFolha.arrobasProduzidas, 6);
+  });
+});
+
+describe('quanto está saindo por cabeça (Resumo do lote)', () => {
+  const pontos = [{ data: '2026-09-28', peso: 200 }, { data: '2026-11-27', peso: 245 }];
+  const base = {
+    lote: { id: 1, nome: 'M', dataEntrada: '2026-09-28', qtdCabecas: 30 }, pontos, gmdMeta: 0.75, saidas: [] as VendaFin[],
+    lancamentos: [
+      { data: '2026-09-28', tipo: 'despesa' as const, categoria: 'compra_animais' as const, valor: 100606, loteId: 1 },
+      { data: '2026-10-01', tipo: 'despesa' as const, categoria: 'sanidade' as const, valor: 915, loteId: 1 },
+      { data: '2026-10-05', tipo: 'despesa' as const, categoria: 'mao_obra' as const, valor: 1220, loteId: 1 },
+    ],
+    fornecimentos: [{ loteId: 1, data: '2026-10-10', custo: 3000 }], rateio: 1830, rateioFolha: 610, precoArroba: 320, rendimento: 0.5, taxaOportunidadeMes: 0.01, ate: '2026-11-27',
+  };
+  it('cabeça-dias: 30 cabeças × 61 dias (entrada e hoje contam)', () => {
+    expect(dreLote(base).cabecaDias).toBe(30 * 61);
+  });
+  it('geral = nutrição + mão de obra (lançada + salários) + demais gastos; sem a compra', () => {
+    const d = dreLote(base);
+    const q = quantoSaiPorCabeca({ dre: d, diariaNutricao: 6, gmd: 0.9, rendimento: 0.5 });
+    expect(q.totais.maoDeObra).toBeCloseTo(1220 + 610, 6);
+    expect(q.totais.demais).toBeCloseTo(915 + 1830, 6);
+    expect(q.diaria.maoDeObra).toBeCloseTo(1830 / 1830, 6);
+    expect(q.diaria.demais).toBeCloseTo(2745 / 1830, 6);
+    expect(q.diaria.geral).toBeCloseTo(6 + 1 + 1.5, 6);
+    // 0,9 kg/dia × 50% ÷ 15 = 0,03 @/dia
+    expect(q.arroba.nutricao).toBeCloseTo(6 / 0.03, 6);
+    expect(q.arroba.geral).toBeCloseTo(8.5 / 0.03, 6);
+  });
+  it('sem diária da nutrição usa o trato lançado ÷ cabeça-dias; sem GMD não dá a @', () => {
+    const q = quantoSaiPorCabeca({ dre: dreLote(base), diariaNutricao: null, gmd: null, rendimento: 0.5 });
+    expect(q.diaria.nutricao).toBeCloseTo(3000 / 1830, 6);
+    expect(q.arroba).toEqual({ nutricao: null, geral: null });
   });
 });

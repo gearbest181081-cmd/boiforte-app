@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, desfazerSaida, registrarCompraLote, registrarSaida, type Lote } from '../db';
-import { analisarLotes, useTudo } from '../hooks';
+import { analisarLotes, useTudo, type AnaliseLote, type Tudo } from '../hooks';
 import { calcularVenda, NOMES_CATEGORIA, precoMinimoVenda, type PrecoMinimo } from '../financeiro';
 import { fmtData, fmtNum, fmtPct, hojeISO } from '../calc';
 import { CampoData, CampoNumero, CampoTexto, Indicador, num, Opcoes, useAviso } from '../components/ui';
@@ -39,7 +39,7 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
         <div className="indicador"><div className="rotulo">Resultado</div><div className="valor" data-testid="resultadoLote" style={{ color: d.resultado < 0 ? 'var(--alerta)' : 'var(--ok)' }}>{rs(d.resultado, 0)}</div><div className="mudo" style={{ fontSize: 13 }}>margem {fmtPct(d.margemCusto)} sobre o custo</div></div>
         <div className="indicador"><div className="rotulo">Custo da @ produzida</div><div className="valor">{rs(d.custoArrobaProduzida)}</div><div className="mudo" style={{ fontSize: 13 }}>{fmtNum(d.arrobasProduzidas, 1)} @ produzidas · @ a {rs(t.precoArroba, 0)}</div></div>
         <div className="indicador"><div className="rotulo">Custo por cabeça</div><div className="valor">{rs(d.custoCabeca, 0)}</div><div className="mudo" style={{ fontSize: 13 }}>{d.cabecasEntrada} cab · {d.dias} dias</div></div>
-        <div className="indicador"><div className="rotulo">Diária por cabeça</div><div className="valor">{rs(d.dias && d.cabecasEntrada ? (d.custoTotal - (d.custos.compra_animais ?? 0)) / d.dias / Math.max(1, (d.cabecasEntrada + d.cabecasAtuais) / 2) : null)}</div><div className="mudo" style={{ fontSize: 13 }}>tudo menos a compra</div></div>
+        <div className="indicador"><div className="rotulo">Diária por cabeça</div><div className="valor">{rs(d.cabecaDias > 0 ? (d.custoTotal - (d.custos.compra_animais ?? 0)) / d.cabecaDias : null)}</div><div className="mudo" style={{ fontSize: 13 }}>tudo menos a compra</div></div>
       </div>
 
       <h2>DRE do lote</h2>
@@ -203,15 +203,26 @@ function CartaoPrecoMinimo({ m, precoArroba, comissao, temCompra }: { m: PrecoMi
 }
 
 /** Preço mínimo do lote, calculado com todos os gastos (para o Resumo do lote e a lista de animais). */
-export function usePrecoMinimo(loteId: number): { m: PrecoMinimo; rendimento: number } | null | undefined {
+/** Análise (DRE com rateio) de um lote, para o Resumo: uma conta só serve o preço mínimo e o "quanto está saindo". */
+export function useAnaliseDoLote(loteId: number): { a: AnaliseLote; t: Tudo } | null | undefined {
   const t = useTudo();
   return useMemo(() => {
     if (!t) return undefined;
     const a = analisarLotes(t).find((x) => x.info.lote.id === loteId);
-    if (!a || a.info.lote.encerrado) return null;
-    const m = precoMinimoVenda(a.dre, t.rendimento, t.comissaoVenda);
-    return m.cabecas > 0 ? { m, rendimento: t.rendimento } : null;
+    return a ? { a, t } : null;
   }, [t, loteId]);
+}
+
+/** Preço mínimo de venda a partir da análise do lote (null: encerrado ou sem cabeças). */
+export function precoMinimoDe(an: { a: AnaliseLote; t: Tudo } | null | undefined): { m: PrecoMinimo; rendimento: number } | null | undefined {
+  if (an === undefined) return undefined;
+  if (!an || an.a.info.lote.encerrado) return null;
+  const m = precoMinimoVenda(an.a.dre, an.t.rendimento, an.t.comissaoVenda);
+  return m.cabecas > 0 ? { m, rendimento: an.t.rendimento } : null;
+}
+
+export function usePrecoMinimo(loteId: number): { m: PrecoMinimo; rendimento: number } | null | undefined {
+  return precoMinimoDe(useAnaliseDoLote(loteId));
 }
 
 /** Versão curta para o Resumo do lote. */

@@ -145,7 +145,8 @@ function ordenarAlertas(a) {
 }
 
 // src/nutricao.ts
-var EXTRAS = ["fb", "cobre", "manganes"];
+var EXTRAS = ["fb", "cobre", "manganes", "sodio", "monensina"];
+var ADITIVOS = ["monensina"];
 var FASES_FORMULA = {
   cria: { nome: "Cria", curto: "Cria", descricao: "Vacas, bezerros ao p\xE9 e creep" },
   rip: { nome: "RIP (recria)", curto: "RIP", descricao: "Recria: da desmama at\xE9 ~13@" },
@@ -158,7 +159,8 @@ function valorExtra(ing, k) {
   const v = ing[k];
   if (v != null && Number.isFinite(v)) return v;
   padraoPorNome ??= PADRAO_POR_NOME();
-  return padraoPorNome.get(ing.nome)?.[k];
+  const padrao = padraoPorNome.get(ing.nome)?.[k];
+  return padrao ?? (ADITIVOS.includes(k) ? 0 : void 0);
 }
 function calcularFormula(itens, ingredientes) {
   const mapa = new Map(ingredientes.map((i) => [i.id, i]));
@@ -217,17 +219,17 @@ function custoKgDaFormula(f, r) {
   return (r?.custoKg ?? 0) + maoDeObraKg(f.maoDeObraTon);
 }
 var INGREDIENTES_PADRAO = [
-  { nome: "Milho gr\xE3o mo\xEDdo", ms: 88, pb: 8, ndt: 78, ca: 0.03, p: 0.25, preco: 1.2, fb: 2.2, cobre: 3, manganes: 7 },
-  { nome: "Farelo de soja", ms: 89, pb: 45, ndt: 73, ca: 0.3, p: 0.58, preco: 2.67, fb: 6, cobre: 15, manganes: 35 },
-  { nome: "Sorgo gr\xE3o mo\xEDdo", ms: 88, pb: 9, ndt: 72, ca: 0.03, p: 0.29, preco: 1, fb: 2.5, cobre: 5, manganes: 15 },
-  { nome: "Farelo de algod\xE3o 38%", ms: 90, pb: 38, ndt: 62, ca: 0.2, p: 1, preco: 1.9, fb: 12, cobre: 17, manganes: 20 },
-  { nome: "Caro\xE7o de algod\xE3o", ms: 91, pb: 21, ndt: 76, ca: 0.14, p: 0.55, preco: 1.3, fb: 22, cobre: 8, manganes: 13 },
-  { nome: "DDG de milho", ms: 90, pb: 30, ndt: 77, ca: 0.05, p: 0.8, preco: 1.6, fb: 7.5, cobre: 6, manganes: 18 },
-  { nome: "Polpa c\xEDtrica", ms: 88, pb: 6, ndt: 70, ca: 1.6, p: 0.1, preco: 1.1, fb: 12, cobre: 6, manganes: 7 },
-  { nome: "Silagem de milho", ms: 32, pb: 2.4, ndt: 21, ca: 0.08, p: 0.07, preco: 0.25, fb: 7, cobre: 1.5, manganes: 9 },
-  { nome: "Ureia pecu\xE1ria", ms: 98, pb: 281, ndt: 0, ca: 0, p: 0, preco: 4.5, ureia: true, fb: 0, cobre: 0, manganes: 0 },
-  { nome: "Calc\xE1rio calc\xEDtico", ms: 100, pb: 0, ndt: 0, ca: 37, p: 0, preco: 0.4, fb: 0, cobre: 0, manganes: 0 },
-  { nome: "Sal comum (cloreto de s\xF3dio)", ms: 100, pb: 0, ndt: 0, ca: 0, p: 0, preco: 1, fb: 0, cobre: 0, manganes: 0 },
+  { nome: "Milho gr\xE3o mo\xEDdo", ms: 88, pb: 8, ndt: 78, ca: 0.03, p: 0.25, preco: 1.2, fb: 2.2, cobre: 3, manganes: 7, sodio: 0.02, monensina: 0 },
+  { nome: "Farelo de soja", ms: 89, pb: 45, ndt: 73, ca: 0.3, p: 0.58, preco: 2.67, fb: 6, cobre: 15, manganes: 35, sodio: 0.03, monensina: 0 },
+  { nome: "Sorgo gr\xE3o mo\xEDdo", ms: 88, pb: 9, ndt: 72, ca: 0.03, p: 0.29, preco: 1, fb: 2.5, cobre: 5, manganes: 15, sodio: 0.02, monensina: 0 },
+  { nome: "Farelo de algod\xE3o 38%", ms: 90, pb: 38, ndt: 62, ca: 0.2, p: 1, preco: 1.9, fb: 12, cobre: 17, manganes: 20, sodio: 0.05, monensina: 0 },
+  { nome: "Caro\xE7o de algod\xE3o", ms: 91, pb: 21, ndt: 76, ca: 0.14, p: 0.55, preco: 1.3, fb: 22, cobre: 8, manganes: 13, sodio: 0.03, monensina: 0 },
+  { nome: "DDG de milho", ms: 90, pb: 30, ndt: 77, ca: 0.05, p: 0.8, preco: 1.6, fb: 7.5, cobre: 6, manganes: 18, sodio: 0.15, monensina: 0 },
+  { nome: "Polpa c\xEDtrica", ms: 88, pb: 6, ndt: 70, ca: 1.6, p: 0.1, preco: 1.1, fb: 12, cobre: 6, manganes: 7, sodio: 0.08, monensina: 0 },
+  { nome: "Silagem de milho", ms: 32, pb: 2.4, ndt: 21, ca: 0.08, p: 0.07, preco: 0.25, fb: 7, cobre: 1.5, manganes: 9, sodio: 5e-3, monensina: 0 },
+  { nome: "Ureia pecu\xE1ria", ms: 98, pb: 281, ndt: 0, ca: 0, p: 0, preco: 4.5, ureia: true, fb: 0, cobre: 0, manganes: 0, sodio: 0, monensina: 0 },
+  { nome: "Calc\xE1rio calc\xEDtico", ms: 100, pb: 0, ndt: 0, ca: 37, p: 0, preco: 0.4, fb: 0, cobre: 0, manganes: 0, sodio: 0.05, monensina: 0 },
+  { nome: "Sal comum (cloreto de s\xF3dio)", ms: 100, pb: 0, ndt: 0, ca: 0, p: 0, preco: 1, fb: 0, cobre: 0, manganes: 0, sodio: 39, monensina: 0 },
   { nome: "N\xFAcleo TIP (preencha pelo r\xF3tulo)", ms: 95, pb: 30, ndt: 20, ca: 8, p: 2.5, preco: 3 },
   { nome: "Sal mineral 80 (preencha pelo r\xF3tulo)", ms: 99, pb: 0, ndt: 0, ca: 15, p: 8, preco: 3.2 }
 ];

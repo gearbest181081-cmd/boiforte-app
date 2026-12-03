@@ -149,6 +149,8 @@ export interface DreLote {
   custoCabeca: number | null;
   pesoEntrada: number | null;
   pesoAtual: number | null;
+  /** Soma das cabeças presentes em cada dia, da entrada até `ate` (base da diária por cabeça). */
+  cabecaDias: number;
 }
 
 export function dreLote(p: {
@@ -194,6 +196,42 @@ export function dreLote(p: {
     custoArrobaProduzida: arrobasProduzidas > 0 ? (custoTotal - compra) / arrobasProduzidas : null,
     custoCabeca: cabecasEntrada ? (custoTotal + oportunidade) / cabecasEntrada : null,
     pesoEntrada, pesoAtual,
+    cabecaDias: cabecaDias(lote, p.saidas, lote.dataEntrada, fimLote),
+  };
+}
+
+// ---------- Quanto está saindo por cabeça (Resumo do lote) ----------
+
+export interface QuantoSai {
+  /** R$ por cabeça por dia. */
+  diaria: { nutricao: number; maoDeObra: number; demais: number; geral: number };
+  /** Custo da @ produzida: só nutrição e geral. null sem GMD. */
+  arroba: { nutricao: number | null; geral: number | null };
+  /** Totais do lote até hoje (R$). */
+  totais: { maoDeObra: number; demais: number };
+}
+
+/**
+ * Quanto o lote está custando por cabeça por dia e por @ produzida (pedido do Luiz): só a nutrição e o geral.
+ * Geral = nutrição + mão de obra (lançada no lote + salários rateados) + demais gastos do lote (sanidade, pasto,
+ * frete, combustível, custos gerais rateados...). Não entra a compra do gado nem o custo de oportunidade.
+ * A diária da nutrição vem da tela (média dos tratos marcados ou a prevista pela fórmula); os outros gastos são
+ * divididos pelas cabeça-dias desde a entrada. A @ produzida segue a mesma conta da nutrição: GMD × rendimento ÷ 15.
+ */
+export function quantoSaiPorCabeca(p: { dre: DreLote; diariaNutricao: number | null; gmd: number | null; rendimento: number }): QuantoSai {
+  const c = p.dre.custos;
+  const maoDeObra = (c.mao_obra ?? 0) + (c.folha ?? 0);
+  const demais = Math.max(0, p.dre.custoTotal - (c.compra_animais ?? 0) - (c.nutricao ?? 0) - maoDeObra);
+  const cd = p.dre.cabecaDias;
+  const porDia = (v: number) => (cd > 0 ? v / cd : 0);
+  const nutricao = p.diariaNutricao ?? porDia(c.nutricao ?? 0);
+  const diaria = { nutricao, maoDeObra: porDia(maoDeObra), demais: porDia(demais), geral: 0 };
+  diaria.geral = diaria.nutricao + diaria.maoDeObra + diaria.demais;
+  const arrobasDia = p.gmd != null && p.gmd > 0 && p.rendimento > 0 ? (p.gmd * p.rendimento) / 15 : null;
+  return {
+    diaria,
+    arroba: { nutricao: arrobasDia ? diaria.nutricao / arrobasDia : null, geral: arrobasDia ? diaria.geral / arrobasDia : null },
+    totais: { maoDeObra, demais },
   };
 }
 

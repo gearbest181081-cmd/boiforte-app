@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { avaliarFormula, batida, calcularFormula, custoArrobaNutricao, kgCabDia, INGREDIENTES_PADRAO, type IngredienteNut } from './nutricao';
+import { avaliarFormula, batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, eTerminacao, kgCabDia, rendimentoGanhoPadrao, INGREDIENTES_PADRAO, type IngredienteNut } from './nutricao';
 
 const ing = (id: number, nome: string): IngredienteNut => ({ id, ...INGREDIENTES_PADRAO.find((i) => i.nome.startsWith(nome))! });
 const milho = ing(1, 'Milho'), soja = ing(2, 'Farelo de soja'), nucleo = ing(3, 'Núcleo TIP'), ureia = ing(4, 'Ureia'), calc = ing(5, 'Calcário');
@@ -73,5 +73,31 @@ describe('diária e custo da arroba', () => {
     // diária de R$ 1,50, GMD 0,75 e rendimento 50% => 0,025 @/dia => R$ 60/@
     expect(custoArrobaNutricao(1.5, 0.75)).toBeCloseTo(60, 9);
     expect(custoArrobaNutricao(1.5, 0)).toBeNull();
+  });
+});
+
+describe('rendimento do ganho e eficiência biológica', () => {
+  it('confinamento: consumo já em MS', () => {
+    // 1,6 kg/dia × 60% = 0,96 kg de carcaça = 0,064 @/dia; 10 kg MS ÷ 0,064 = 156 kg MS/@
+    const d = desempenhoEsperado({ gmd: 1.6, rendimentoGanho: 0.6, kgDia: 10, base: 'ms', msPct: 50 })!;
+    expect(d.ganhoCarcacaKg).toBeCloseTo(0.96);
+    expect(d.arrobasMes).toBeCloseTo(1.92);
+    expect(d.eficienciaBiologica).toBeCloseTo(156.25);
+    expect(d.kgProdutoPorArroba).toBeCloseTo(312.5); // dieta com 50% de MS
+  });
+  it('TIP: consumo da ração como sai do saco, convertido para MS', () => {
+    const d = desempenhoEsperado({ gmd: 1, rendimentoGanho: 0.56, kgDia: 6, base: 'mn', msPct: 88 })!;
+    expect(d.kgMsDia).toBeCloseTo(5.28);
+    expect(d.eficienciaBiologica).toBeCloseTo(5.28 / (0.56 / 15));
+  });
+  it('sem GMD ou sem rendimento não calcula', () => {
+    expect(desempenhoEsperado({ gmd: null, rendimentoGanho: 0.6, kgDia: 10, base: 'ms', msPct: 50 })).toBeNull();
+    expect(desempenhoEsperado({ gmd: 1, rendimentoGanho: 0, kgDia: 10, base: 'ms', msPct: 50 })).toBeNull();
+  });
+  it('só aparece na terminação', () => {
+    expect(eTerminacao('confinamento')).toBe(true);
+    expect(eTerminacao('proteinado', 'tip')).toBe(true);
+    expect(eTerminacao('rip', 'rip')).toBe(false);
+    expect(rendimentoGanhoPadrao('confinamento')).toBe(0.6);
   });
 });

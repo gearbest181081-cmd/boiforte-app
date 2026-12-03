@@ -2,13 +2,15 @@
 // Funções puras, testadas em faixas.test.ts. Referências no fim do arquivo e no README.
 import { perfilDe, type FaseFormula, type ResultadoFormula, type TipoFormula } from './nutricao';
 
-export type ChaveNut = 'pb' | 'ndt' | 'ca' | 'p' | 'caP' | 'fb' | 'cobre' | 'manganes';
+export type ChaveNut = 'pb' | 'ndt' | 'ca' | 'p' | 'caP' | 'fb' | 'cobre' | 'manganes' | 'sodio' | 'monensina';
 export type Unidade = '%' | 'mg/kg' | ':1';
 
 export interface FaixaNut {
   min?: number; max?: number; // faixa adequada
   critMin?: number; critMax?: number; // abaixo/acima disso é crítico (vira alerta vermelho)
   unidade: Unidade;
+  /** Aditivo que só é avaliado quando a fórmula tem (monensina): zero não é "abaixo". */
+  opcional?: boolean;
 }
 
 /** incompleto: algum ingrediente não informa o valor e a conta deu abaixo; não dá para afirmar que falta. */
@@ -43,7 +45,23 @@ export const DIETA_P_CRIA = { min: 0.25, max: 0.4 } as const;
  * fósforo e cobre costumam faltar (Embrapa: 82% das amostras de capim do Centro-Oeste com menos de
  * 4 mg/kg de cobre); manganês costuma sobrar no capim, por isso pouco manganês não é crítico.
  */
-export const PASTO = { ca: 0.3, p: 0.12, cobre: 4, manganes: 10 } as const;
+export const PASTO = { ca: 0.3, p: 0.12, cobre: 4, manganes: 10, sodio: 0.01 } as const;
+
+/**
+ * Sódio (% da matéria seca da dieta). NASEM 2016: exigência de 0,06% a 0,08% de Na na MS; o capim tropical quase
+ * não tem sódio (por isso o gado procura o sal). No confinamento, dietas costumam ter 0,1% a 0,3% de Na (0,25% a
+ * 0,75% de sal comum). Nos suplementos a pasto só cobramos o mínimo: o sal a mais é usado de propósito para segurar
+ * o consumo (proteinado, sal adensado), e o limite aí é ter água à vontade.
+ */
+export const DIETA_SODIO = { min: 0.08, max: 0.3 } as const;
+
+/**
+ * Monensina (ionóforo). Na dieta total do confinamento: 20 a 40 mg/kg da MS (bula: 5,5 a 44 mg/kg MS; o comum no
+ * Brasil é 25 a 35). Para gado a pasto, a bula fala em dose por cabeça: 100 a 200 mg/cab/dia para um boi de ~400 kg,
+ * ou seja 0,25 a 0,5 mg por kg de peso vivo por dia. A concentração no produto sai dessa dose ÷ consumo do produto.
+ * Acima de ~1,2 mg/kg PV/dia (≈ 480 mg/cab/dia, o máximo de bula) o gado come menos e pode intoxicar.
+ */
+export const MONENSINA = { msMin: 20, msMax: 40, msCrit: 50, doseMin: 0.25, doseMax: 0.5, doseCrit: 1.2 } as const;
 
 /**
  * Fibra bruta (% na matéria natural, como no rótulo). Não há exigência oficial de FB; estes são os
@@ -103,12 +121,22 @@ export function faixasDoTipo(tipo: TipoFormula, consumoPctPV: number, fase?: Fas
     out.p = { ...p, critMin: p.min * 0.5, unidade: '%' };
     out.cobre = { min: DIETA.cobre.min, max: DIETA.cobre.max, critMin: DIETA.cobre.min * 0.5, critMax: DIETA.cobre.toleravel, unidade: 'mg/kg' };
     out.manganes = { min: DIETA.manganes.min, max: DIETA.manganes.max, critMax: DIETA.manganes.toleravel, unidade: 'mg/kg' };
+    out.sodio = { ...DIETA_SODIO, critMin: DIETA_SODIO.min * 0.5, unidade: '%' };
+    out.monensina = { min: MONENSINA.msMin, max: MONENSINA.msMax, critMax: MONENSINA.msCrit, unidade: 'mg/kg', opcional: true };
   } else if (SUPLEMENTO_A_PASTO.includes(tipo)) {
     out.ca = faixaMineral(DIETA.ca.min, DIETA.ca.max, PASTO.ca, consumoPctPV);
     const p = fase === 'cria' ? DIETA_P_CRIA : DIETA.p;
     out.p = faixaMineral(p.min, p.max, PASTO.p, consumoPctPV, undefined, 0.5);
     out.cobre = faixaMineral(DIETA.cobre.min, DIETA.cobre.max, PASTO.cobre, consumoPctPV, DIETA.cobre.toleravel, 0.5);
     out.manganes = faixaMineral(DIETA.manganes.min, DIETA.manganes.max, PASTO.manganes, consumoPctPV, DIETA.manganes.toleravel);
+    const na = faixaMineral(DIETA_SODIO.min, DIETA_SODIO.max, PASTO.sodio, consumoPctPV, undefined, 0.5);
+    if (na) out.sodio = { min: na.min, critMin: na.critMin, unidade: '%' }; // só o mínimo: sal a mais segura o consumo
+    if (consumoPctPV > 0) {
+      out.monensina = {
+        min: redondo(MONENSINA.doseMin / consumoPctPV), max: redondo(MONENSINA.doseMax / consumoPctPV),
+        critMax: redondo(MONENSINA.doseCrit / consumoPctPV), unidade: 'mg/kg', opcional: true,
+      };
+    }
   }
   if (FIBRA[tipo]) out.fb = FIBRA[tipo];
   return out;
@@ -117,6 +145,7 @@ export function faixasDoTipo(tipo: TipoFormula, consumoPctPV: number, fase?: Fas
 const NOMES: Record<ChaveNut, [string, string]> = {
   pb: ['PB (proteína)', 'PB'], ndt: ['NDT (energia)', 'NDT'], ca: ['Cálcio (Ca)', 'Ca'], p: ['Fósforo (P)', 'P'], caP: ['Relação Ca:P', 'Ca:P'],
   fb: ['Fibra bruta (FB)', 'Fibra'], cobre: ['Cobre (Cu)', 'Cobre'], manganes: ['Manganês (Mn)', 'Manganês'],
+  sodio: ['Sódio (Na)', 'Sódio'], monensina: ['Monensina', 'Monensina'],
 };
 
 const RISCOS: Record<ChaveNut, { baixo: string; alto: string }> = {
@@ -128,6 +157,8 @@ const RISCOS: Record<ChaveNut, { baixo: string; alto: string }> = {
   fb: { baixo: 'Pouca fibra na dieta de cocho: risco de acidose e timpanismo.', alto: 'Fibra alta tira energia: o produto rende menos ganho por kg.' },
   cobre: { baixo: 'Falta de cobre é comum no capim do Brasil: pelo arrepiado e desbotado, diarreia, baixa imunidade e ganho menor.', alto: 'Cobre acima do limite tolerável pode intoxicar (acúmulo no fígado).' },
   manganes: { baixo: 'Pouco manganês no produto. O capim costuma ter bastante, mas confira o rótulo.', alto: 'Manganês acima do limite tolerável: queda de consumo e de ganho.' },
+  sodio: { baixo: 'Pouco sódio: o capim quase não tem. O gado lambe terra e madeira, come menos e ganha menos. Ponha sal comum.', alto: 'Sódio alto na dieta: garanta água limpa à vontade, senão o gado pode intoxicar com sal.' },
+  monensina: { baixo: 'Monensina abaixo da dose: o efeito no ganho e na economia de ração fica pequeno.', alto: 'Monensina acima da dose: o gado come menos e pode intoxicar. Confira a mistura.' },
 };
 
 function status(v: number, f: FaixaNut): { status: Status; critico: boolean } {
@@ -145,18 +176,19 @@ export function avaliarNutrientes(tipo: TipoFormula, r: ResultadoFormula, consum
   const comp = base === 'ms' ? r.ms : r.mn;
   const valores: [ChaveNut, number | null, number?][] = [
     ['pb', comp.pb], ['ndt', comp.ndt], ['ca', comp.ca], ['p', comp.p], ['caP', r.caP],
-    ...(['fb', 'cobre', 'manganes'] as const).map((k): [ChaveNut, number | null, number] => {
+    ...(['fb', 'cobre', 'manganes', 'sodio', 'monensina'] as const).map((k): [ChaveNut, number | null, number] => {
       const e = r.extras[k];
       return [k, e.informado ? (base === 'ms' ? e.ms : e.mn) : null, e.semDado];
     }),
   ];
   return valores.map(([chave, valor, semDado]) => {
     const faixa = faixas[chave];
-    const unidade: Unidade = chave === 'caP' ? ':1' : chave === 'cobre' || chave === 'manganes' ? 'mg/kg' : '%';
+    const unidade: Unidade = chave === 'caP' ? ':1' : chave === 'cobre' || chave === 'manganes' || chave === 'monensina' ? 'mg/kg' : '%';
     const a: AvaliacaoNut = { chave, rotulo: NOMES[chave][0], curto: NOMES[chave][1], valor, unidade, base, faixa, status: 'sem_faixa', critico: false };
     if (semDado) a.semDado = semDado;
     if (valor == null || r.totalKg <= 0) { a.status = 'sem_dado'; return a; }
     if (!faixa) return a;
+    if (faixa.opcional && valor <= 0) return a; // sem monensina: não é erro, só não usa
     const s = status(valor, faixa);
     if (semDado && (s.status === 'abaixo' || s.status === 'muito_abaixo')) { a.status = 'incompleto'; return a; }
     a.status = s.status; a.critico = s.critico;
@@ -165,7 +197,7 @@ export function avaliarNutrientes(tipo: TipoFormula, r: ResultadoFormula, consum
   });
 }
 
-const casas = (v: number, u: Unidade) => (u === 'mg/kg' ? (v >= 100 ? 0 : 1) : u === ':1' ? 1 : v < 1 ? 2 : 1);
+const casas = (v: number, u: Unidade) => (u === 'mg/kg' ? (v >= 100 ? 0 : 1) : u === ':1' ? 1 : v < 0.1 ? 3 : v < 1 ? 2 : 1);
 const n = (v: number, u: Unidade) => v.toLocaleString('pt-BR', { maximumFractionDigits: casas(v, u) });
 export function fmtValor(v: number, u: Unidade): string {
   return u === ':1' ? `${n(v, u)}:1` : u === '%' ? `${n(v, u)}%` : `${n(v, u)} mg/kg`;
@@ -193,5 +225,7 @@ Referências
 - Rosa, I. V. Suplementação mineral de bovinos sob pastejo. Embrapa Gado de Corte (CNPGC). Teores de cobre e manganês em
   pastagens do Centro-Oeste.
 - Valadares Filho, S. C. et al. BR-CORTE: Exigências nutricionais de zebuínos puros e cruzados, 3ª ed., UFV, 2016 (consumo de MS a pasto).
+- Sódio: NASEM 2016 (exigência 0,06–0,08% Na na MS). Monensina: bula do ionóforo (5,5–44 mg/kg MS no confinamento;
+  50–200 mg/cab/dia a pasto) e o uso comum no Brasil (25–35 mg/kg MS).
 - PB, NDT e Ca:P: faixas de mercado já usadas no app (TIPOS em nutricao.ts). Fibra bruta: máximos comuns em rótulos comerciais.
 */

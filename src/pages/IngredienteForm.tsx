@@ -11,7 +11,8 @@ import type { LeituraRotulo } from '../../supabase/functions/_shared/foto';
 const CAMPOS = [
   ['ms', 'Matéria seca (MS)', '%'], ['pb', 'Proteína bruta (PB)', '%'], ['ndt', 'NDT (energia)', '%'],
   ['ca', 'Cálcio (Ca)', '%'], ['p', 'Fósforo (P)', '%'], ['fb', 'Fibra bruta (FB)', '%'],
-  ['cobre', 'Cobre (Cu)', 'mg/kg'], ['manganes', 'Manganês (Mn)', 'mg/kg'], ['preco', 'Preço', 'R$/kg'],
+  ['cobre', 'Cobre (Cu)', 'mg/kg'], ['manganes', 'Manganês (Mn)', 'mg/kg'], ['sodio', 'Sódio (Na)', '%'], ['monensina', 'Monensina', 'mg/kg'],
+  ['preco', 'Preço', 'R$/kg'],
 ] as const;
 
 export const CATEGORIAS: { valor: CategoriaIngrediente; rotulo: string; pronto?: TipoFormula }[] = [
@@ -33,7 +34,7 @@ export function IngredienteForm() {
   const nav = useNavigate();
   const aviso = useAviso();
   const [nome, setNome] = useState('');
-  const [v, setV] = useState<Record<string, string>>({ ms: '90', pb: '', ndt: '', ca: '', p: '', fb: '', cobre: '', manganes: '', preco: '', diasAlerta: '7', ureiaTeor: '', consumoPct: '' });
+  const [v, setV] = useState<Record<string, string>>({ ms: '90', pb: '', ndt: '', ca: '', p: '', fb: '', cobre: '', manganes: '', sodio: '', monensina: '', preco: '', diasAlerta: '7', ureiaTeor: '', consumoPct: '' });
   const [ureia, setUreia] = useState(false);
   const [categoria, setCategoria] = useState<CategoriaIngrediente>('ingrediente');
   const [consumo, setConsumo] = useState('');
@@ -48,7 +49,7 @@ export function IngredienteForm() {
     if (r.categoria) setCategoria(r.categoria);
     setV((s) => ({
       ...s,
-      ...Object.fromEntries((['ms', 'pb', 'ndt', 'ca', 'p', 'fb', 'cobre', 'manganes'] as const).flatMap((k) => (r[k] != null ? [[k, br(r[k])]] : []))),
+      ...Object.fromEntries((['ms', 'pb', 'ndt', 'ca', 'p', 'fb', 'cobre', 'manganes', 'sodio', 'monensina'] as const).flatMap((k) => (r[k] != null ? [[k, br(r[k])]] : []))),
       ureiaTeor: r.ureiaTeor != null ? br(r.ureiaTeor) : s.ureiaTeor,
       consumoPct: r.consumoPctPV != null ? br(+(r.consumoPctPV * 100).toFixed(3)) : s.consumoPct,
     }));
@@ -63,7 +64,7 @@ export function IngredienteForm() {
     db.ingredientes.get(Number(id)).then((i) => {
       if (!i) return;
       setNome(i.nome); setUreia(!!i.ureia); setCategoria(i.categoria ?? 'ingrediente'); setConsumo(i.consumo ?? '');
-      setV({ ms: br(i.ms), pb: br(i.pb), ndt: br(i.ndt), ca: br(i.ca), p: br(i.p), fb: br(valorExtra(i, 'fb')), cobre: br(valorExtra(i, 'cobre')), manganes: br(valorExtra(i, 'manganes')), preco: br(i.preco), diasAlerta: br(i.diasAlerta ?? 7), ureiaTeor: br(i.ureiaTeor), consumoPct: '' });
+      setV({ ms: br(i.ms), pb: br(i.pb), ndt: br(i.ndt), ca: br(i.ca), p: br(i.p), fb: br(valorExtra(i, 'fb')), cobre: br(valorExtra(i, 'cobre')), manganes: br(valorExtra(i, 'manganes')), sodio: br(valorExtra(i, 'sodio')), monensina: br(i.monensina), preco: br(i.preco), diasAlerta: br(i.diasAlerta ?? 7), ureiaTeor: br(i.ureiaTeor), consumoPct: '' });
     });
   }, [editando, id]);
 
@@ -73,6 +74,7 @@ export function IngredienteForm() {
     const dados = {
       nome: nome.trim(), ms: num(v.ms) ?? 0, pb: num(v.pb) ?? 0, ndt: num(v.ndt) ?? 0, ca: num(v.ca) ?? 0, p: num(v.p) ?? 0,
       fb: num(v.fb) ?? undefined, cobre: num(v.cobre) ?? undefined, manganes: num(v.manganes) ?? undefined,
+      sodio: num(v.sodio) ?? undefined, monensina: num(v.monensina) ?? undefined,
       preco: num(v.preco) ?? 0, ureia: eIngrediente && ureia, ureiaTeor: !eIngrediente && teor ? teor : undefined,
       categoria, consumo: pronto ? consumo.trim() || undefined : undefined,
       diasAlerta: Math.round(num(v.diasAlerta) ?? 7), ativo: true,
@@ -80,6 +82,8 @@ export function IngredienteForm() {
     if (!dados.nome) return aviso('Dê um nome ao produto.', true);
     if (dados.ms <= 0) return aviso('Informe a matéria seca (MS). Grãos e sal ficam perto de 88% a 95%.', true);
     if (teor != null && (teor < 0 || teor > 100)) return aviso('A ureia contida vai de 0% a 100%.', true);
+    if (dados.sodio != null && (dados.sodio < 0 || dados.sodio > 40)) return aviso('O sódio vai de 0% a 40% (sal comum tem 39%). Rótulo em g/kg: divida por 10.', true);
+    if (dados.monensina != null && (dados.monensina < 0 || dados.monensina > 10_000)) return aviso('Confira a monensina: valor em mg/kg, como no rótulo.', true);
     const pct = num(v.consumoPct);
     if (pct != null && (pct <= 0 || pct > 5)) return aviso('O consumo fica entre 0,01% e 5% do peso vivo.', true);
     try {
@@ -116,7 +120,7 @@ export function IngredienteForm() {
           {CATEGORIAS.map((c) => <option key={c.valor} value={c.valor}>{c.rotulo}</option>)}
         </CampoEscolha>
         <CampoTexto rotulo="Nome" valor={nome} aoMudar={setNome} nome="ingNome" />
-        <div className="dica">Valores na matéria natural (como no rótulo do saco). Cobre e manganês em mg/kg (= ppm). Deixe vazio o que o rótulo não traz.</div>
+        <div className="dica">Valores na matéria natural (como no rótulo do saco). Cobre, manganês e monensina em mg/kg (= ppm). Sódio em %: no rótulo vem em g/kg, divida por 10 (120 g/kg = 12%). Deixe vazio o que o rótulo não traz.</div>
         <div className="grade">
           {CAMPOS.filter(([k]) => veDinheiro || k !== 'preco').map(([k, r, u]) => <CampoNumero key={k} rotulo={r} valor={v[k]} aoMudar={(x) => setV((s) => ({ ...s, [k]: x }))} unidade={u === 'R$/kg' ? 'R$' : u} nome={`ing_${k}`} />)}
         </div>

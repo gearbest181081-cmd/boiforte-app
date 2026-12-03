@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirRegistro } from '../db';
 import { saidasComRacao, useTudo } from '../hooks';
@@ -118,7 +118,9 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
   const [valor, setValor] = useState('');
   const [data, setData] = useState(hojeISO());
   const [desc, setDesc] = useState('');
-  const [loteId, setLoteId] = useState('0'); // "12" = lote 12; "g5" = grupo de manejo 5 da Cria
+  const [busca] = useSearchParams();
+  // ?lote=12: veio do Resumo do lote ("Lançar gasto deste lote"), já escolhe o lote
+  const [loteId, setLoteId] = useState(/^\d+$/.test(busca.get('lote') ?? '') ? busca.get('lote')! : '0'); // "12" = lote 12; "g5" = grupo de manejo 5 da Cria
   const grupos = useLiveQuery(() => db.grupos.toArray());
   const nomeLote = (id?: number | null, gid?: number | null) => (gid ? `Cria: ${grupos?.find((g) => g.id === gid)?.nome ?? '?'}` : id ? lotes?.find((l) => l.id === id)?.nome ?? '?' : 'Rateado entre os lotes e a Cria');
   const cats = tipo === 'despesa' ? CATEGORIAS_DESPESA : CATEGORIAS_RECEITA;

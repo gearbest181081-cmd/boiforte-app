@@ -7,12 +7,13 @@ const ICONE_STATUS: Partial<Record<string, string>> = { incompleto: '❔' };
 
 export function CelulaNutriente({ a }: { a: AvaliacaoNut }) {
   const nivel = nivelStatus(a.status, a.critico);
-  const [num, un] = a.valor == null ? ['—', ''] : splitValor(fmtValor(a.valor, a.unidade));
+  const semAditivo = !!a.faixa?.opcional && a.valor != null && a.valor <= 0; // monensina zero: a fórmula não usa
+  const [num, un] = a.valor == null ? ['—', ''] : semAditivo ? ['Não tem', ''] : splitValor(fmtValor(a.valor, a.unidade));
   return (
     <div className={`indicador nut ${nivel}`} data-testid={`nut-${a.chave}`}>
       <div className="rotulo">{a.curto}{a.base === 'ms' && a.chave !== 'caP' ? ' (MS)' : ''}</div>
       <div className="valor">{num}<small>{un}</small></div>
-      <div className="faixa">{a.faixa ? <>Faixa: <b>{textoFaixa(a.faixa)}</b></> : 'Sem faixa para este tipo'}</div>
+      <div className="faixa">{a.faixa ? <>{a.faixa.opcional ? 'Se usar' : 'Faixa'}: <b>{textoFaixa(a.faixa)}</b></> : 'Sem faixa para este tipo'}</div>
       {a.status === 'sem_dado'
         ? <div className="faixa">Não informado no rótulo</div>
         : nivel && <span className={`etiqueta ${nivel === 'bom' ? '' : nivel}`}>{ICONE_STATUS[a.status] ?? ICONE[nivel]} {ROTULO_STATUS[a.status]}</span>}
