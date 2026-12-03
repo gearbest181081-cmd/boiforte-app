@@ -14,7 +14,7 @@ async function base() {
 describe('banco local', () => {
   it('cria lote com pesagem de entrada', async () => {
     const pid = await base();
-    const id = await criarLote({ propriedadeId: pid, nome: 'Macho 1º lote', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-28', pesoAlvo: 360, gmdMeta: 0.75 }, 200);
+    const id = await criarLote({ propriedadeId: pid, nome: 'Macho 1º lote', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-28', pesoAlvo: 360, gmdMeta: 0.75 }, 200);
     const pes = await db.pesagens.where('loteId').equals(id).toArray();
     expect(pes).toHaveLength(1);
     expect(pes[0].pesoMedio).toBe(200);
@@ -23,7 +23,7 @@ describe('banco local', () => {
 
   it('pesagem individual cria animais, calcula média e GMD por animal', async () => {
     const pid = await base();
-    const id = await criarLote({ propriedadeId: pid, nome: 'Novilhas', fase: 'recria', sexo: 'femea', controle: 'individual', qtdCabecas: 0, dataEntrada: '2026-10-01' });
+    const id = await criarLote({ propriedadeId: pid, nome: 'Novilhas', fase: 'rip', sexo: 'femea', controle: 'individual', qtdCabecas: 0, dataEntrada: '2026-10-01' });
     await registrarPesagemIndividual(id, '2026-10-01', [{ brinco: '1', peso: 200 }, { brinco: '2', peso: 220 }]);
     await registrarPesagemIndividual(id, '2026-10-31', [{ brinco: '1', peso: 221 }, { brinco: ' 2 ', peso: 238 }, { brinco: '3', peso: 0 }]);
     const animais = await db.animais.where('loteId').equals(id).toArray();

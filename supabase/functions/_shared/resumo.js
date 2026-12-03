@@ -209,6 +209,13 @@ function calcularFormula(itens, ingredientes) {
 function kgCabDia(pesoKg, consumoPctPV) {
   return pesoKg * consumoPctPV;
 }
+function maoDeObraKg(maoDeObraTon) {
+  return maoDeObraTon != null && Number.isFinite(maoDeObraTon) && maoDeObraTon > 0 ? maoDeObraTon / 1e3 : 0;
+}
+function custoKgDaFormula(f, r) {
+  if (f.modo === "batida" && f.custoEstoque != null) return f.custoEstoque;
+  return (r?.custoKg ?? 0) + maoDeObraKg(f.maoDeObraTon);
+}
 var INGREDIENTES_PADRAO = [
   { nome: "Milho gr\xE3o mo\xEDdo", ms: 88, pb: 8, ndt: 78, ca: 0.03, p: 0.25, preco: 1.2, fb: 2.2, cobre: 3, manganes: 7 },
   { nome: "Farelo de soja", ms: 89, pb: 45, ndt: 73, ca: 0.3, p: 0.58, preco: 2.67, fb: 6, cobre: 15, manganes: 35 },
@@ -568,7 +575,7 @@ function tratoDoDia(d, data) {
     const consumo = lote.consumoPctPV || formula.consumoPctPV || 0;
     const kgCab = peso ? kgCabDia(peso, consumo) : 0;
     const kgTotal = kgCab * lote.qtdCabecas;
-    const custoKg = formula.modo === "batida" ? formula.custoEstoque ?? resultado.custoKg ?? 0 : resultado.custoKg ?? 0;
+    const custoKg = custoKgDaFormula(formula, resultado);
     out.push({ lote, formula, kgCab, kgTotal, custo: kgTotal * custoKg });
   }
   return out;

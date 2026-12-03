@@ -17,7 +17,7 @@ async function montar(modo: 'direto' | 'batida') {
   const milho = id('Milho'), soja = id('Farelo de soja'), nucleo = id('Núcleo TIP');
   const formulaId = await db.formulas.add({ nome: 'RIP', tipo: 'rip', unidade: 'kg', modo, consumoPctPV: 0.007, itens: [{ ingredienteId: milho, qtd: 575 }, { ingredienteId: soja, qtd: 275 }, { ingredienteId: nucleo, qtd: 150 }], criadoEm: 0 });
   const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
-  const loteId = await criarLote({ propriedadeId: pid, nome: 'Fêmeas', fase: 'recria', sexo: 'femea', controle: 'lote', qtdCabecas: 40, dataEntrada: '2026-10-01', formulaId }, 250);
+  const loteId = await criarLote({ propriedadeId: pid, nome: 'Fêmeas', fase: 'rip', sexo: 'femea', controle: 'lote', qtdCabecas: 40, dataEntrada: '2026-10-01', formulaId }, 250);
   return { milho, soja, nucleo, formulaId, loteId };
 }
 

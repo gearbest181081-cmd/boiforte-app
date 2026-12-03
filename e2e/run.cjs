@@ -726,7 +726,7 @@ function confere(cond, msg) {
     await page.getByRole('button', { name: 'Passar lote para TIP' }).click();
     await page.getByRole('heading', { name: 'Fases do lote' }).waitFor();
     const fasesTxt = await page.locator('table').filter({ hasText: 'Fase' }).first().innerText();
-    confere(/Recria/.test(fasesTxt) && /TIP/.test(fasesTxt) && /242/.test(fasesTxt), 'histórico mostra a recria e a TIP com o peso da troca');
+    confere(/RIP/.test(fasesTxt) && /TIP/.test(fasesTxt) && /242/.test(fasesTxt), 'histórico mostra a RIP e a TIP com o peso da troca');
     confere(/TIP \(terminação intensiva a pasto\)/.test(await page.locator('main p.mudo').first().innerText()), 'lote agora está na TIP');
     await foto('22-fases-do-lote');
 
@@ -800,7 +800,6 @@ function confere(cond, msg) {
     await page.getByRole('link', { name: 'Fazer desmama' }).click();
     await page.getByRole('button', { name: /Marcar os que têm 7 meses/ }).click();
     await page.getByLabel('Peso de desmama de 9001-1').fill('205');
-    await page.locator('select[name=desFase]').selectOption('rip');
     await foto('25-cria-desmama');
     await page.getByRole('button', { name: 'Fazer a desmama' }).click();
     await page.getByRole('link', { name: 'Nova pesagem' }).waitFor();
@@ -1394,6 +1393,78 @@ function confere(cond, msg) {
       await p4.getByTestId('respostaConsultor').nth(1).waitFor();
       confere(true, 'a conversa continua lá depois de fechar e abrir');
       await ctx4.close();
+    }
+
+    console.log('25. Nova fórmula com preço dos insumos e mão de obra; tratos em aberto marcados de uma vez');
+    {
+      const ctx5 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctx5.route(/supabase\.co/, (r) => r.abort());
+      const p5 = await ctx5.newPage();
+      p5.on('pageerror', (e) => erros.push(e.message));
+      p5.on('dialog', (d) => d.accept());
+      const foto5 = (n) => p5.screenshot({ path: path.join(FOTOS, n + '.png'), fullPage: true });
+      const reais = async () => Number((await p5.getByTestId('custoKg').innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
+      await p5.goto(URL);
+      if (nuvemNoBuild) { await p5.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('55555555-5555-4555-8555-555555555555', 'dono@exemplo.com')); await p5.reload(); }
+      await p5.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p5.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p5.getByText('Fêmea — 4º lote').waitFor();
+      // fases: só Cria, RIP, TIP e Confinamento (Recria e Engorda a pasto saíram)
+      await p5.goto(URL + '#/lotes/novo');
+      await p5.getByRole('radio', { name: 'RIP', exact: true }).waitFor();
+      confere(await p5.getByRole('radio', { name: 'TIP', exact: true }).count() === 1 && await p5.getByRole('radio', { name: 'Confinamento', exact: true }).count() === 1
+        && await p5.getByRole('radio', { name: /^(Recria|Engorda)/ }).count() === 0, 'lote novo: fases RIP, TIP e Confinamento, sem Recria nem Engorda a pasto');
+
+      await p5.goto(URL + '#/nutricao/formula/nova');
+      await p5.locator('input[name=formulaNome]').fill('RIP preço novo');
+      await p5.getByTestId('faseFormula').getByRole('radio', { name: /^RIP/ }).click();
+      await p5.getByLabel('Ingrediente 1', { exact: true }).selectOption({ label: 'Milho grão moído' });
+      await p5.getByLabel('Quantidade 1', { exact: true }).fill('600');
+      await p5.getByRole('button', { name: '+ Ingrediente' }).click();
+      await p5.getByLabel('Ingrediente 2', { exact: true }).selectOption({ label: 'Farelo de soja' });
+      await p5.getByLabel('Quantidade 2', { exact: true }).fill('400');
+      const antes = await reais();
+      const precoMilho = Number((await p5.getByLabel('Preço do kg 1', { exact: true }).inputValue()).replace(',', '.'));
+      await p5.getByLabel('Preço do kg 1', { exact: true }).fill('1,50');
+      const depois = await reais();
+      confere(Math.abs(depois - (antes + 0.6 * (1.5 - precoMilho))) < 0.002, `preço do milho mudado na fórmula refaz o R$/kg (${antes} → ${depois})`);
+      confere(await p5.getByText(/preço novo \(era/).isVisible(), 'mostra que o preço do insumo mudou e quanto era');
+      await p5.locator('input[name=maoDeObraTon]').fill('200');
+      const comMao = await reais();
+      confere(Math.abs(comMao - depois - 0.2) < 0.002, `mão de obra de R$ 200 por tonelada soma R$ 0,20 no kg (${depois} → ${comMao})`);
+      confere(/insumos R\$\s1,968 \+ mão de obra R\$\s0,200/.test(await p5.getByTestId('custoDetalhe').innerText()), 'custo mostra insumos + mão de obra');
+      await foto5('28-formula-preco-mao-de-obra');
+      await p5.getByRole('button', { name: 'Salvar fórmula' }).click();
+      await p5.getByRole('link', { name: /RIP preço novo/ }).waitFor();
+      confere((await p5.getByRole('link', { name: /RIP preço novo/ }).innerText()).includes(comMao.toFixed(2).replace('.', ',')), 'biblioteca mostra o R$/kg com a mão de obra');
+      await p5.goto(URL + '#/nutricao?aba=ingredientes');
+      await p5.getByRole('radio', { name: /Ingredientes/ }).click();
+      confere(/Milho grão moído[\s\S]*?1,5/.test(await p5.locator('main').innerText()), 'ao salvar a fórmula, o preço do milho ficou R$ 1,50 no cadastro');
+      // Entrada pela fórmula já vem com a mão de obra da fórmula
+      await p5.goto(URL + '#/estoque');
+      await p5.getByRole('button', { name: 'Entrada pela fórmula' }).click();
+      await p5.locator('select[name=entradaFormula]').selectOption({ label: 'RIP preço novo' });
+      confere((await p5.locator('input[name=maoDeObra]').inputValue()) === '200', 'entrada pela fórmula já vem com a mão de obra por tonelada da fórmula');
+
+      // Trato do dia: tratos em aberto
+      await p5.goto(URL + '#/mais');
+      await p5.getByTestId('menu-tratoAberto').click();
+      await p5.getByTestId('diaAberto').first().waitFor();
+      const dias = await p5.getByTestId('diaAberto').count();
+      confere(dias >= 2, `lista os dias com trato em aberto (${dias} dias)`);
+      await p5.getByTestId('diaAberto').first().getByRole('button', { name: 'ver lotes' }).click();
+      confere(await p5.getByTestId('diaAberto').first().getByRole('checkbox').count() >= 2, 'cada dia mostra os lotes em aberto, para tirar o que não foi dado');
+      await foto5('29-tratos-em-aberto');
+      const botao = await p5.getByTestId('marcarTodosAbertos').innerText();
+      await p5.getByTestId('marcarTodosAbertos').click();
+      await p5.getByText('Nenhum trato em aberto').waitFor();
+      confere(true, `marcou todos de uma vez (${botao.replace(/^\W+/, '')})`);
+      confere(await p5.getByRole('button', { name: 'Desfazer' }).isVisible(), 'aviso com Desfazer');
+      await foto5('30-tratos-marcados');
+      await p5.getByRole('button', { name: 'Desfazer' }).click();
+      await p5.getByTestId('diaAberto').first().waitFor();
+      confere(true, 'Desfazer volta os tratos para em aberto');
+      await ctx5.close();
     }
 
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));

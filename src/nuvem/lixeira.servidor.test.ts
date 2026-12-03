@@ -29,7 +29,7 @@ describe('lixeira no servidor', () => {
     tabela ? [fa, uuid(n), tabela] : [fa, uuid(n)])).rows[0];
   const tudoOk = (r: Res) => expect(r.map((x) => x.erro ?? x.ok)).toEqual(r.map(() => true));
 
-  const LOTE = (nome: string) => ({ propriedadeId: uuid(1), nome, fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01' });
+  const LOTE = (nome: string) => ({ propriedadeId: uuid(1), nome, fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01' });
   const PESAGEM = { loteId: uuid(10), data: '2026-11-01', tipo: 'media', pesoMedio: 280, qtdPesada: 30 };
   const MORTE = (dia: number) => ({ loteId: uuid(30), data: `2026-11-${String(dia).padStart(2, '0')}`, tipo: 'morte', cabecas: 1, valorBruto: 0, valorLiquido: 0 });
   const TRATO = { loteId: uuid(30), formulaId: uuid(4), data: '2026-11-19', cabecas: 30, pesoRef: 300, kgPrevisto: 20, kgFornecido: 20, custo: 30 };

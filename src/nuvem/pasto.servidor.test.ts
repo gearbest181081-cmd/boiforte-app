@@ -14,7 +14,7 @@ describe('pasto no servidor', () => {
   const enviar = (u: string, f: string, ops: unknown[]) => s.rpc<Res>(u, 'enviar_alteracoes', { f, ops });
   const lote = (n: number, extra: Record<string, unknown> = {}) => ({
     tabela: 'lotes', gid: uuid(n), op: 'put',
-    dados: { propriedadeId: uuid(1), nome: 'Lote ' + n, fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', criadoEm: 0, ...extra },
+    dados: { propriedadeId: uuid(1), nome: 'Lote ' + n, fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', criadoEm: 0, ...extra },
   });
   const ocup = (n: number, piquete: number, loteN: number, entrada: string, saida: string | null, extra: Record<string, unknown> = {}) => ({
     tabela: 'ocupacoes', gid: uuid(n), op: 'put',

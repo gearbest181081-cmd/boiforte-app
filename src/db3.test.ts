@@ -6,7 +6,7 @@ let n = 0;
 beforeEach(async () => { usarBanco(new BoiForteDB('t3-' + n++)); });
 async function lote(qtd = 30) {
   const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
-  return criarLote({ propriedadeId: pid, nome: 'Macho 1º lote', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: qtd, dataEntrada: '2026-09-28' }, 200);
+  return criarLote({ propriedadeId: pid, nome: 'Macho 1º lote', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: qtd, dataEntrada: '2026-09-28' }, 200);
 }
 
 describe('financeiro no banco', () => {

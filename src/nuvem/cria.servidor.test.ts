@@ -64,7 +64,7 @@ describe('Cria no servidor', () => {
       { tabela: 'pesosCria', gid: uuid(42), op: 'put', dados: { animalId: uuid(20), data: '2026-11-01', peso: 70, criadoEm: 0 } },
       { tabela: 'grupos', gid: uuid(43), op: 'put', dados: { propriedadeId: uuid(1), nome: 'Do vaqueiro', tipo: 'misto', criadoEm: 0 } },
       { tabela: 'estacoes', gid: uuid(44), op: 'put', dados: { nome: 'X', inicio: '2026-11-01', fim: '2027-01-31', metodo: 'monta', criadoEm: 0 } },
-      { tabela: 'desmamas', gid: uuid(45), op: 'put', dados: { data: '2026-10-01', ano: 2026, versao: 1, fase: 'recria', itens: [{ animalId: uuid(20), peso: 200, sexo: 'macho', idadeDias: 210, destino: 'lote' }], cabecas: 1, kgTotal: 200, pesoMedio: 200, criadoEm: 0 } },
+      { tabela: 'desmamas', gid: uuid(45), op: 'put', dados: { data: '2026-10-01', ano: 2026, versao: 1, fase: 'rip', itens: [{ animalId: uuid(20), peso: 200, sexo: 'macho', idadeDias: 210, destino: 'lote' }], cabecas: 1, kgTotal: 200, pesoMedio: 200, criadoEm: 0 } },
     ]);
     expect(r.map((x) => x.ok)).toEqual([true, true, true, false, false, false]);
     const tabs = new Set((await baixar(vito, fa)).map((l) => l.tabela));

@@ -8,7 +8,7 @@
 // No servidor os ids são os gids (texto) da nuvem; as contas só comparam ids, então funciona igual.
 import { fmtData, fmtGmd, fmtNum, ordenar, pesoEstimado, projetar, resumo, somaDias, type PontoPeso } from './calc';
 import { alertasDoLote, ordenarAlertas, type Alerta } from './alertas';
-import { calcularFormula, kgCabDia } from './nutricao';
+import { calcularFormula, custoKgDaFormula, kgCabDia } from './nutricao';
 import { situacao } from './estoque';
 import { eventosSanidadeAtivos, pendenciasSanidade } from './sanidade';
 import { alertasCria, ativoCria, cabecas } from './cria';
@@ -78,7 +78,7 @@ export function tratoDoDia(d: Pick<DadosResumo, 'lotes' | 'pesagens' | 'formulas
     const consumo = lote.consumoPctPV || formula.consumoPctPV || 0;
     const kgCab = peso ? kgCabDia(peso, consumo) : 0;
     const kgTotal = kgCab * lote.qtdCabecas;
-    const custoKg = formula.modo === 'batida' ? formula.custoEstoque ?? resultado.custoKg ?? 0 : resultado.custoKg ?? 0;
+    const custoKg = custoKgDaFormula(formula, resultado);
     out.push({ lote, formula, kgCab, kgTotal, custo: kgTotal * custoKg });
   }
   return out;

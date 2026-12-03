@@ -6,7 +6,7 @@ import type { Animal, Lote, Pesagem } from './db';
 import { montarRelatorioPesagem, nomeArquivo } from './relatorioPesagem';
 import { gerarPdf, gerarXlsx, serialExcel } from './exportar';
 
-const lote: Lote = { id: 1, propriedadeId: 1, nome: 'Lote 5', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', pesoAlvo: 450, gmdMeta: 0.9, criadoEm: 0 };
+const lote: Lote = { id: 1, propriedadeId: 1, nome: 'Lote 5', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', pesoAlvo: 450, gmdMeta: 0.9, criadoEm: 0 };
 const pes: Pesagem[] = [
   { id: 1, loteId: 1, data: '2026-09-01', tipo: 'media', pesoMedio: 300, qtdPesada: 30, obs: 'Entrada', criadoEm: 1 },
   { id: 2, loteId: 1, data: '2026-10-01', tipo: 'media', pesoMedio: 324, qtdPesada: 30, criadoEm: 2 },

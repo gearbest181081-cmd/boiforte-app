@@ -43,7 +43,7 @@ describe('cadastro de funcionários no celular', () => {
 
   it('o salário entra no custo do lote (custo da @ produzida)', async () => {
     const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
-    const loteId = await db.lotes.add({ propriedadeId: pid, nome: 'L', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-10-01', criadoEm: 0 });
+    const loteId = await db.lotes.add({ propriedadeId: pid, nome: 'L', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-10-01', criadoEm: 0 });
     await db.pesagens.bulkAdd([
       { loteId, data: '2026-10-01', tipo: 'media', pesoMedio: 200, qtdPesada: 30, criadoEm: 0 },
       { loteId, data: '2026-10-31', tipo: 'media', pesoMedio: 230, qtdPesada: 30, criadoEm: 0 },

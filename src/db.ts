@@ -1,24 +1,26 @@
 // Banco de dados local (IndexedDB via Dexie). Tudo fica guardado no próprio celular.
 import Dexie, { type Transaction, type DBCore, type DBCoreMutateRequest, type DBCoreMutateResponse, type DBCoreTransaction, type Middleware, type Table } from 'dexie';
 import { media, ordenar, type PontoPeso } from './calc';
-import { calcularFormula, INGREDIENTES_PADRAO, type FaseFormula, type IngredienteNut, type ItemFormula, type TipoFormula } from './nutricao';
+import { calcularFormula, custoKgDaFormula, INGREDIENTES_PADRAO, maoDeObraKg, type FaseFormula, type IngredienteNut, type ItemFormula, type TipoFormula } from './nutricao';
 import { custoMedioEstoque, precoMedioAposCompra, saldo, type TipoMov } from './estoque';
-import { ErroValidacao, MAX_BACKUP_BYTES, MAX_LINHAS_TABELA, validarRegistro } from './validar';
+import { ErroValidacao, MAX_BACKUP_BYTES, MAX_LINHAS_TABELA, trocarFasesAntigas, validarRegistro } from './validar';
 import { calcularVenda, custoCompra, type Categoria } from './financeiro';
 import { LEMBRETES_PADRAO, type TipoSanidade } from './sanidade';
 import { somaDias } from './calc';
 import type { Ponto } from './geo';
 import { trocarReferencias } from './nuvem/esquema';
 
-export type Fase = 'cria' | 'recria' | 'rip' | 'engorda_pasto' | 'tip' | 'confinamento';
+/**
+ * Fases do lote. "Recria" e "Engorda a pasto" saíram (pedido do Luiz, 2026-12-02): eram o mesmo que RIP e TIP.
+ * Lote antigo com elas passa sozinho para a equivalente (FASE_ANTIGA): recria → RIP, engorda a pasto → TIP.
+ */
+export type Fase = 'cria' | 'rip' | 'tip' | 'confinamento';
 export type Sexo = 'macho' | 'femea' | 'misto';
 export type Controle = 'lote' | 'individual';
 
 export const FASES: Record<Fase, string> = {
   cria: 'Cria',
-  recria: 'Recria',
   rip: 'RIP (recria intensiva a pasto)',
-  engorda_pasto: 'Engorda a pasto',
   tip: 'TIP (terminação intensiva a pasto)',
   confinamento: 'Confinamento',
 };
@@ -166,11 +168,11 @@ export type TipoReproducao = 'monta' | 'ia' | 'diagnostico' | 'parto' | 'aborto'
 export interface PesoCria { id?: number; gid?: string; animalId: number; data: string; peso: number; obs?: string; criadoEm: number }
 /**
  * Pacote da desmama: retrato congelado dos bezerros desmamados (versão numerada por ano).
- * Vira um lote de Recria ou RIP com o peso médio ponderado.
+ * Vira um lote de RIP com o peso médio ponderado.
  */
 export interface Desmama {
   id?: number; gid?: string; data: string; ano: number; versao: number; grupoId?: number | null;
-  loteId?: number | null; loteFemeasId?: number | null; fase: 'recria' | 'rip';
+  loteId?: number | null; loteFemeasId?: number | null; fase: 'rip'; // desmama antiga com "recria" vira rip
   itens: { animalId: number; peso: number; sexo: 'macho' | 'femea'; idadeDias: number; destino: 'lote' | 'reposicao'; grupoId?: number | null }[]; // grupoId: de onde o bezerro saiu
   cabecas: number; kgTotal: number; pesoMedio: number; p205Medio?: number | null; obs?: string; criadoEm: number;
 }
@@ -200,6 +202,8 @@ export interface Formula {
   consumoPctPV: number;
   itens: ItemFormula[];
   custoEstoque?: number; // R$/kg médio da mistura batida em estoque
+  /** R$ pago por tonelada para alguém bater a ração (vazio = a própria fazenda bate). Entra no R$/kg. */
+  maoDeObraTon?: number;
   diasAlerta?: number;
   obs?: string;
   criadoEm: number;
@@ -419,6 +423,14 @@ export class BoiForteDB extends Dexie {
       reproducao: '++id, &gid, matrizId, data, estacaoId',
       pesosCria: '++id, &gid, animalId, data',
       desmamas: '++id, &gid, data',
+    });
+    // 12: as fases "Recria" e "Engorda a pasto" saíram (eram o mesmo que RIP e TIP). Os lotes e desmamas deste
+    // celular passam para a fase equivalente, com o histórico de fases junto. Não sobe para a nuvem: lá a
+    // migração 20261202150000 faz a mesma troca (e o app troca de novo o que vier antigo, em validarRegistro).
+    this.version(12).stores({}).upgrade(async (tx) => {
+      (tx as Transaction & { __silencioso?: boolean }).__silencioso = true;
+      await tx.table('lotes').toCollection().modify((l: Record<string, unknown>) => { Object.assign(l, trocarFasesAntigas('lotes', l)); });
+      await tx.table('desmamas').toCollection().modify((d: Record<string, unknown>) => { Object.assign(d, trocarFasesAntigas('desmamas', d)); });
     });
     this.use(middlewarePendentes);
     // Toda gravação passa pela validação, venha de onde vier.
@@ -935,34 +947,68 @@ export async function desfazerBatida(batidaId: number) {
     if (b) await recalcularCustoMistura(b.formulaId);
   });
 }
-export async function registrarFornecimento(dados: { loteId: number; data: string; kgFornecido: number; kgPrevisto: number; cabecas: number; pesoRef: number }) {
+export interface DadosFornecimento { loteId: number; data: string; kgFornecido: number; kgPrevisto: number; cabecas: number; pesoRef: number }
+
+export async function registrarFornecimento(dados: DadosFornecimento) {
   if (!(dados.kgFornecido >= 0)) throw new ErroValidacao('Quantidade fornecida inválida.');
-  return db.transaction('rw', [db.lotes, db.formulas, db.ingredientes, db.movimentos, db.fornecimentos], async () => {
-    const lote = await db.lotes.get(dados.loteId);
-    if (!lote) throw new ErroValidacao('Lote não encontrado.');
-    if (!lote.formulaId) throw new ErroValidacao('Este lote não tem dieta definida.');
-    const f = await db.formulas.get(lote.formulaId);
-    if (!f) throw new ErroValidacao('A dieta deste lote foi apagada.');
-    const ja = await db.fornecimentos.where('[loteId+data]').equals([dados.loteId, dados.data]).first();
-    if (ja) throw new ErroValidacao('O trato deste lote já foi marcado neste dia.');
-    const ings = await ingredientesDaFormula(f);
-    const r = calcularFormula(f.itens, ings);
-    let custo: number;
-    const fid = await db.fornecimentos.add({ ...dados, formulaId: f.id!, custo: 0, criadoEm: Date.now() });
-    if (f.modo === 'batida') {
-      custo = dados.kgFornecido * (f.custoEstoque ?? r.custoKg);
-      await db.movimentos.add({ formulaId: f.id!, data: dados.data, tipo: 'saida', kg: dados.kgFornecido, origem: 'fornecimento', refId: fid, criadoEm: Date.now() });
-    } else {
-      const precos = new Map(ings.map((i) => [i.id!, i.preco]));
-      custo = 0;
-      for (const i of r.inclusao) {
-        const kgI = (i.pct / 100) * dados.kgFornecido;
-        custo += kgI * (precos.get(i.ingredienteId) ?? 0);
-        await db.movimentos.add({ ingredienteId: i.ingredienteId, data: dados.data, tipo: 'saida', kg: kgI, origem: 'fornecimento', refId: fid, criadoEm: Date.now() });
-      }
+  return db.transaction('rw', [db.lotes, db.formulas, db.ingredientes, db.movimentos, db.fornecimentos], () => fornecer(dados));
+}
+
+/** Marca o trato (dentro de uma transação já aberta): grava o fornecimento, tira do estoque e calcula o custo. */
+async function fornecer(dados: DadosFornecimento): Promise<number> {
+  const lote = await db.lotes.get(dados.loteId);
+  if (!lote) throw new ErroValidacao('Lote não encontrado.');
+  if (!lote.formulaId) throw new ErroValidacao('Este lote não tem dieta definida.');
+  const f = await db.formulas.get(lote.formulaId);
+  if (!f) throw new ErroValidacao('A dieta deste lote foi apagada.');
+  const ja = await db.fornecimentos.where('[loteId+data]').equals([dados.loteId, dados.data]).first();
+  if (ja) throw new ErroValidacao('O trato deste lote já foi marcado neste dia.');
+  const ings = await ingredientesDaFormula(f);
+  const r = calcularFormula(f.itens, ings);
+  let custo: number;
+  const fid = await db.fornecimentos.add({ ...dados, formulaId: f.id!, custo: 0, criadoEm: Date.now() });
+  if (f.modo === 'batida') {
+    custo = dados.kgFornecido * custoKgDaFormula(f, r);
+    await db.movimentos.add({ formulaId: f.id!, data: dados.data, tipo: 'saida', kg: dados.kgFornecido, origem: 'fornecimento', refId: fid, criadoEm: Date.now() });
+  } else {
+    const precos = new Map(ings.map((i) => [i.id!, i.preco]));
+    custo = dados.kgFornecido * maoDeObraKg(f.maoDeObraTon); // mão de obra de bater, se a fórmula tiver
+    for (const i of r.inclusao) {
+      const kgI = (i.pct / 100) * dados.kgFornecido;
+      custo += kgI * (precos.get(i.ingredienteId) ?? 0);
+      await db.movimentos.add({ ingredienteId: i.ingredienteId, data: dados.data, tipo: 'saida', kg: kgI, origem: 'fornecimento', refId: fid, criadoEm: Date.now() });
     }
-    await db.fornecimentos.update(fid, { custo: Math.round(custo * 100) / 100 });
-    return fid;
+  }
+  await db.fornecimentos.update(fid, { custo: Math.round(custo * 100) / 100 });
+  return fid;
+}
+
+/**
+ * Marca de uma vez vários tratos em aberto como fornecidos (cada um com a quantidade da conta do app).
+ * Tudo numa gravação só: ou entram todos, ou nenhum. O que já foi marcado (por outro celular, por exemplo) é pulado.
+ * Devolve os ids dos tratos marcados, para poder desfazer.
+ */
+export async function registrarFornecimentos(lista: DadosFornecimento[]): Promise<{ marcados: number[]; pulados: number }> {
+  if (lista.length > 5000) throw new ErroValidacao('Tratos demais de uma vez. Escolha menos dias.');
+  for (const d of lista) if (!(d.kgFornecido >= 0)) throw new ErroValidacao('Quantidade fornecida inválida.');
+  return db.transaction('rw', [db.lotes, db.formulas, db.ingredientes, db.movimentos, db.fornecimentos], async () => {
+    const marcados: number[] = [];
+    let pulados = 0;
+    for (const d of lista) {
+      if (await db.fornecimentos.where('[loteId+data]').equals([d.loteId, d.data]).first()) { pulados++; continue; }
+      marcados.push(await fornecer(d));
+    }
+    return { marcados, pulados };
+  });
+}
+
+/** Desfaz vários tratos marcados juntos (o estoque volta). Vão para a lixeira num pacote só. */
+export async function desfazerFornecimentos(ids: number[]) {
+  return naLixeira(async () => {
+    for (const id of ids) {
+      await db.movimentos.where('[origem+refId]').equals(['fornecimento', id]).delete();
+      await db.fornecimentos.delete(id);
+    }
   });
 }
 
@@ -971,6 +1017,30 @@ export async function desfazerFornecimento(fornecimentoId: number) {
   return naLixeira(async () => {
     await db.movimentos.where('[origem+refId]').equals(['fornecimento', fornecimentoId]).delete();
     await db.fornecimentos.delete(fornecimentoId);
+  });
+}
+
+/**
+ * Salva a fórmula e, junto, o preço novo dos insumos que a pessoa mudou na tela da fórmula (pedido do Luiz:
+ * ao montar a fórmula, já atualizar o preço dos insumos para o R$/kg da ração sair certo).
+ * O preço novo vale para as próximas contas e para as outras fórmulas com o mesmo insumo. O estoque de ração já
+ * batida não muda (foi feito com o que se pagou antes). Tudo junto: ou grava tudo, ou nada.
+ */
+export async function salvarFormulaComPrecos(id: number | null, dados: Omit<Formula, 'id' | 'gid' | 'criadoEm'>, precos: { ingredienteId: number; preco: number }[] = []): Promise<number> {
+  for (const p of precos) if (!Number.isFinite(p.preco) || p.preco < 0 || p.preco > 100_000) throw new ErroValidacao('Preço do insumo inválido.');
+  return db.transaction('rw', [db.formulas, db.ingredientes], async () => {
+    for (const p of precos) {
+      const g = await db.ingredientes.get(p.ingredienteId);
+      if (!g) throw new ErroValidacao('Um dos insumos não existe mais. Atualize a tela.');
+      const novo = Math.round(p.preco * 10000) / 10000;
+      if (novo !== g.preco) await db.ingredientes.update(p.ingredienteId, { preco: novo });
+    }
+    if (id != null) {
+      if (!(await db.formulas.get(id))) throw new ErroValidacao('Fórmula não encontrada.');
+      await db.formulas.update(id, { ...dados, maoDeObraTon: dados.maoDeObraTon }); // sem mão de obra: apaga a antiga
+      return id;
+    }
+    return (await db.formulas.add({ ...dados, criadoEm: Date.now() })) as number;
   });
 }
 

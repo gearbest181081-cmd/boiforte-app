@@ -171,8 +171,9 @@ export function lerFase(c: Cel): Fase | null {
   if (/\brip\b/.test(s)) return 'rip';
   if (/\btip\b/.test(s)) return 'tip';
   if (/confin/.test(s)) return 'confinamento';
-  if (/(engorda|terminacao|termin)/.test(s)) return 'engorda_pasto';
-  if (/recria/.test(s)) return 'recria';
+  // "Recria" e "Engorda a pasto" saíram do app (eram o mesmo que RIP e TIP): a planilha antiga entra na equivalente.
+  if (/(engorda|terminacao|termin)/.test(s)) return 'tip';
+  if (/recria/.test(s)) return 'rip';
   if (/\bcria\b/.test(s)) return 'cria';
   for (const [k, v] of Object.entries(FASES)) if (normalizar(v) === s || k === s) return k as Fase;
   return null;
@@ -489,7 +490,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
           : alvo != null && (alvo < 1 || alvo > 2000) ? 'Peso alvo fora do normal'
           : gmd != null && (gmd < 0 || gmd > 5) ? 'GMD fora do normal'
           : preco != null && (preco < 0 || preco > 10_000_000) ? 'Preço fora do normal'
-          : !fase ? `Fase "${txt(cels, 'fase')}" não reconhecida (use Cria, Recria, RIP, Engorda, TIP ou Confinamento)`
+          : !fase ? `Fase "${txt(cels, 'fase')}" não reconhecida (use Cria, RIP, TIP ou Confinamento)`
           : !sexo ? `Sexo "${txt(cels, 'sexo')}" não reconhecido (use M, F ou Misto)`
           : null);
       if (motivo) { linhas.push({ n, ok: false, texto, motivo }); continue; }
@@ -907,7 +908,7 @@ export function abasModelo(hoje: string): { titulo: string; cabecalho: string[];
   return [
     { titulo: 'Lotes', cabecalho: ['Lote', 'Cabeças', 'Fase', 'Sexo', 'Data de entrada', 'Peso de entrada', 'Peso alvo', 'GMD meta', 'Preço por cabeça', 'Observação'],
       linhas: [['Garrotes Nelore', 30, 'Recria', 'M', d(90), 260, 450, 0.7, 3260, ''], ['Novilhas 4º lote', 40, 'RIP', 'F', d(60), 230, 380, 0.75, 2610, '']],
-      nota: 'Uma linha por lote. Fase: Cria, Recria, RIP, Engorda, TIP ou Confinamento. Sexo: M, F ou Misto.' },
+      nota: 'Uma linha por lote. Fase: Cria, RIP (recria), TIP (engorda/terminação) ou Confinamento. Sexo: M, F ou Misto.' },
     { titulo: 'Pesos por brinco', cabecalho: ['Brinco', 'Lote', 'Sexo', 'Raça', 'Data', 'Peso'],
       linhas: [['101', 'Garrotes Nelore', 'M', 'Nelore', d(30), 312], ['102', 'Garrotes Nelore', 'M', 'Nelore', d(30), 298.5]],
       nota: 'Uma linha por animal. Também pode ter uma coluna de peso para cada dia, com a data no nome da coluna.' },

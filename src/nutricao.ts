@@ -238,6 +238,24 @@ export function custoArrobaNutricao(diariaRS: number, gmd: number | null, rendim
   return diariaRS / ((gmd * rendimento) / 15);
 }
 
+/**
+ * Mão de obra de bater a ração (pedido do Luiz): quem paga alguém para bater põe na fórmula quanto paga por
+ * tonelada. Entra no R$/kg da ração: R$ por tonelada ÷ 1.000. Vazio ou zero = a própria fazenda bate.
+ */
+export function maoDeObraKg(maoDeObraTon?: number | null): number {
+  return maoDeObraTon != null && Number.isFinite(maoDeObraTon) && maoDeObraTon > 0 ? maoDeObraTon / 1000 : 0;
+}
+
+/**
+ * R$/kg da ração de uma fórmula, como vai para o cocho.
+ * Ração batida com estoque: o preço médio do estoque (já tem os insumos pagos e a mão de obra da batida).
+ * Sem estoque, ou misturada no trato: insumos pelo preço do cadastro + mão de obra por kg.
+ */
+export function custoKgDaFormula(f: { modo?: 'direto' | 'batida'; custoEstoque?: number | null; maoDeObraTon?: number | null }, r: Pick<ResultadoFormula, 'custoKg'> | null | undefined): number {
+  if (f.modo === 'batida' && f.custoEstoque != null) return f.custoEstoque;
+  return (r?.custoKg ?? 0) + maoDeObraKg(f.maoDeObraTon);
+}
+
 /** Converte a fórmula para uma batida de X kg (quanto de cada ingrediente). */
 export function batida(r: ResultadoFormula, kgBatida: number): { ingredienteId: number; kg: number }[] {
   return r.inclusao.map((i) => ({ ingredienteId: i.ingredienteId, kg: (i.pct / 100) * kgBatida }));

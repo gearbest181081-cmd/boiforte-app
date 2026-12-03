@@ -61,9 +61,9 @@ describe('contas da Cria', () => {
       E({ matrizId: 1, data: '2024-09-01', bezerroId: 11 }), E({ matrizId: 1, data: '2025-09-01', bezerroId: 12 }),
       E({ matrizId: 2, data: '2024-09-01', bezerroId: 13 }), E({ matrizId: 2, tipo: 'diagnostico', data: '2025-04-01', resultado: 'vazia' }), E({ matrizId: 2, tipo: 'diagnostico', data: '2026-04-01', resultado: 'vazia' }),
     ];
-    const desm = [{ id: 1, data: '2025-04-01', ano: 2025, versao: 1, fase: 'recria' as const, cabecas: 2, kgTotal: 400, pesoMedio: 200, criadoEm: 0, itens: [
+    const desm = [{ id: 1, data: '2025-04-01', ano: 2025, versao: 1, fase: 'rip' as const, cabecas: 2, kgTotal: 400, pesoMedio: 200, criadoEm: 0, itens: [
       { animalId: 11, peso: 210, sexo: 'macho' as const, idadeDias: 212, destino: 'lote' as const }, { animalId: 13, peso: 170, sexo: 'femea' as const, idadeDias: 212, destino: 'lote' as const },
-    ] }, { id: 2, data: '2026-04-01', ano: 2026, versao: 1, fase: 'recria' as const, cabecas: 1, kgTotal: 205, pesoMedio: 205, criadoEm: 0, itens: [
+    ] }, { id: 2, data: '2026-04-01', ano: 2026, versao: 1, fase: 'rip' as const, cabecas: 1, kgTotal: 205, pesoMedio: 205, criadoEm: 0, itens: [
       { animalId: 12, peso: 205, sexo: 'macho' as const, idadeDias: 212, destino: 'lote' as const },
     ] }];
     const l = calcularIpm(animais.slice(0, 2), ev, animais, desm, [], '2026-09-01');
@@ -172,7 +172,7 @@ describe('Cria no banco', () => {
       { animalId: ids[2], peso: 180, sexo: 'femea' as const, idadeDias: 214, destino: 'lote' as const },
       { animalId: ids[3], peso: 185, sexo: 'femea' as const, idadeDias: 214, destino: 'reposicao' as const },
     ];
-    const r = await desmamar({ data: '2026-10-01', grupoId: g, fase: 'rip', propriedadeId: pid, itens, separarSexos: false, nomeLote: 'Desmama 2026', grupoReposicaoId: rep });
+    const r = await desmamar({ data: '2026-10-01', grupoId: g, propriedadeId: pid, itens, separarSexos: false, nomeLote: 'Desmama 2026', grupoReposicaoId: rep });
     const lote = (await db.lotes.get(r.lotes[0]))!;
     expect(lote.fase).toBe('rip');
     expect(lote.qtdCabecas).toBe(3);
@@ -185,19 +185,19 @@ describe('Cria no banco', () => {
     const d = (await db.desmamas.get(r.desmamaId))!;
     expect([d.ano, d.versao, d.cabecas]).toEqual([2026, 1, 4]);
     expect(d.itens[0].grupoId).toBe(g);
-    await expect(desmamar({ data: '2026-10-02', grupoId: g, fase: 'recria', propriedadeId: pid, itens: [itens[0]], separarSexos: false, nomeLote: 'x' })).rejects.toThrow('já saiu da Cria');
+    await expect(desmamar({ data: '2026-10-02', grupoId: g, propriedadeId: pid, itens: [itens[0]], separarSexos: false, nomeLote: 'x' })).rejects.toThrow('já saiu da Cria');
     await desfazerDesmama(r.desmamaId);
     expect((await db.animais.get(ids[0]))!.grupoId).toBe(g);
     expect(await db.lotes.count()).toBe(0);
     // desmama separando machos e fêmeas: dois lotes; versão continua contando
-    const r2 = await desmamar({ data: '2026-10-03', grupoId: g, fase: 'recria', propriedadeId: pid, itens: itens.slice(0, 3), separarSexos: true, nomeLote: 'D' });
+    const r2 = await desmamar({ data: '2026-10-03', grupoId: g, propriedadeId: pid, itens: itens.slice(0, 3), separarSexos: true, nomeLote: 'D' });
     expect(r2.lotes).toHaveLength(2);
     expect((await db.desmamas.get(r2.desmamaId))!.versao).toBe(1);
   });
   it('custo da Cria: despesas do grupo + parte dos custos gerais pelas cabeças', async () => {
     const { g } = await base();
     for (let i = 0; i < 10; i++) await salvarAnimalCria({ grupoId: g, brinco: `V${i}`, sexo: 'femea', categoria: 'matriz', ativo: true, entrada: '2026-01-01' });
-    await db.lotes.add({ propriedadeId: 1, nome: 'L', fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-01-01', criadoEm: 0 });
+    await db.lotes.add({ propriedadeId: 1, nome: 'L', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-01-01', criadoEm: 0 });
     await db.lancamentos.add({ data: '2026-03-10', tipo: 'despesa', categoria: 'sanidade', valor: 500, grupoId: g, criadoEm: 0 });
     await db.lancamentos.add({ data: '2026-03-10', tipo: 'despesa', categoria: 'outros', valor: 1000, criadoEm: 0 });
     const t = await carregarTudo();

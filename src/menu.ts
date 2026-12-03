@@ -49,6 +49,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'pesar pesagem peso balanca brinco gmd ganho foto' },
   { id: 'trato', icone: '🪣', titulo: 'Trato do dia', curto: 'Trato', descricao: 'Quanto pôr no cocho de cada lote e marcar o que já foi dado', para: '/trato', secao: 'dia', acesso: 'lanca',
     palavras: 'trato cocho racao suplemento fornecer fornecimento comida alimentar tratar' },
+  { id: 'tratoAberto', icone: '📋', titulo: 'Tratos em aberto', descricao: 'Dias com trato sem marcar: confira e marque todos de uma vez', para: '/trato?ver=abertos', secao: 'dia', acesso: 'lanca',
+    palavras: 'trato aberto atrasado pendente esqueci marcar todos fornecido dias passados' },
   { id: 'vacina', icone: '💉', titulo: 'Lançar vacina ou remédio', curto: 'Vacina ou remédio', descricao: 'Escolha o lote e registre a aplicação ou agende a próxima dose', para: '/lotes?escolher=saude', secao: 'dia', acesso: 'lanca',
     palavras: 'vacina vacinar remedio vermifugo carrapato carrapaticida mosca bicheira aplicacao aplicar injecao medicamento saude dose' },
   { id: 'mover', icone: '🐂', titulo: 'Mudar o gado de piquete', curto: 'Mudar de piquete', descricao: 'Tirar de um piquete e pôr em outro, com a altura do capim', para: '/pasto/mover', secao: 'dia', acesso: 'lanca',

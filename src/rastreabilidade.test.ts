@@ -3,7 +3,7 @@ import { anoItrEsperado, carValido, conferirRastreabilidade, fichaLote, lotesSem
 import type { Gta, Lote, Propriedade } from './db';
 
 const prop: Propriedade = { id: 1, nome: 'Canaã', municipio: 'Campo Grande', uf: 'MS', areaHa: 100, criadoEm: 0 };
-const lote = (id: number, extra: Partial<Lote> = {}): Lote => ({ id, propriedadeId: 1, nome: `Lote ${id}`, fase: 'recria', sexo: 'macho', controle: 'lote', qtdCabecas: 20, dataEntrada: '2026-01-10', criadoEm: 0, ...extra });
+const lote = (id: number, extra: Partial<Lote> = {}): Lote => ({ id, propriedadeId: 1, nome: `Lote ${id}`, fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 20, dataEntrada: '2026-01-10', criadoEm: 0, ...extra });
 const gta = (extra: Partial<Gta>): Gta => ({ propriedadeId: 1, sentido: 'entrada', numero: '1', emissao: '2026-01-10', machos: 20, femeas: 0, criadoEm: 0, ...extra });
 const contorno = [{ lat: -20.45, lon: -54.62 }, { lat: -20.45, lon: -54.61 }, { lat: -20.44, lon: -54.61 }, { lat: -20.44, lon: -54.62 }];
 

@@ -16,7 +16,7 @@ function dados(extra: Partial<DadosResumo> = {}): DadosResumo {
   const formulas: Formula[] = [{ id: 10, nome: 'TIP', tipo: 'tip', unidade: 'pct', modo: 'direto', consumoPctPV: 0.01, itens: [{ ingredienteId: 1, qtd: 80 }, { ingredienteId: 2, qtd: 20 }], criadoEm: 0 }];
   const lotes: Lote[] = [
     { id: 1, propriedadeId: 1, nome: 'Lote B', fase: 'tip', sexo: 'macho', controle: 'lote', qtdCabecas: 50, dataEntrada: '2026-09-01', pesoAlvo: 540, gmdMeta: 1, formulaId: 10, criadoEm: 0 },
-    { id: 2, propriedadeId: 1, nome: 'Lote A', fase: 'recria', sexo: 'femea', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', gmdMeta: 0.6, criadoEm: 0 },
+    { id: 2, propriedadeId: 1, nome: 'Lote A', fase: 'rip', sexo: 'femea', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-01', gmdMeta: 0.6, criadoEm: 0 },
     { id: 3, propriedadeId: 1, nome: 'Velho', fase: 'tip', sexo: 'macho', controle: 'lote', qtdCabecas: 10, dataEntrada: '2026-01-01', encerrado: true, formulaId: 10, criadoEm: 0 },
   ];
   const pesagens: Pesagem[] = [

@@ -126,7 +126,7 @@ function FormEntradaFormula({ aoTerminar }: { aoTerminar: () => void }) {
   return (
     <div className="cartao" data-testid="formEntradaFormula">
       <h3>Entrada pela fórmula</h3>
-      <CampoEscolha rotulo="Fórmula" nome="entradaFormula" valor={id} aoMudar={(v) => { setId(Number(v)); setPrecos({}); setComprado({}); }}>
+      <CampoEscolha rotulo="Fórmula" nome="entradaFormula" valor={id} aoMudar={(v) => { setId(Number(v)); setPrecos({}); setComprado({}); setMao(maoDaFormula(dados.formulas.find((x) => x.id === Number(v)))); }}>
         <option value={0}>Escolha…</option>
         {dados.formulas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
       </CampoEscolha>
@@ -280,7 +280,7 @@ function FormBatida({ aoTerminar }: { aoTerminar: () => void }) {
   return (
     <div className="cartao">
       <h3>Bater com o que tenho no depósito</h3>
-      <CampoEscolha rotulo="Mistura" nome="mistura" valor={id} aoMudar={(v) => setId(Number(v))}>
+      <CampoEscolha rotulo="Mistura" nome="mistura" valor={id} aoMudar={(v) => { setId(Number(v)); setMao(maoDaFormula(formulas?.find((x) => x.id === Number(v)))); }}>
         <option value={0}>Escolha…</option>
         {formulas?.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
       </CampoEscolha>
@@ -294,6 +294,10 @@ function FormBatida({ aoTerminar }: { aoTerminar: () => void }) {
 
 /** Mão de obra paga para bater a ração: valor total ou por tonelada. Vazio = a própria fazenda bateu. */
 type MaoDeObra = { modo: 'total' | 'ton'; valor: string };
+/** A mão de obra já vem com o que está na fórmula (R$ por tonelada); dá para mudar se desta vez foi outro valor. */
+function maoDaFormula(f?: Formula): MaoDeObra {
+  return f?.maoDeObraTon ? { modo: 'ton', valor: String(f.maoDeObraTon).replace('.', ',') } : { modo: 'total', valor: '' };
+}
 function valorMaoDeObra(m: MaoDeObra, kgRacao: number): number {
   const v = num(m.valor) ?? 0;
   return m.modo === 'total' ? v : (v * kgRacao) / 1000;

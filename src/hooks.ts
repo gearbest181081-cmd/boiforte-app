@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, pontosDoLote, type Lote, type Pesagem } from './db';
 import { projetar, resumo, type Projecao, type Resumo } from './calc';
 import { alertasDoLote, type Alerta } from './alertas';
-import { hojeISO } from './calc';
+import { hojeISO, somaDias } from './calc';
 import { pesoAlvoDoLote } from './fases';
 
 export interface LoteInfo {
@@ -38,7 +38,7 @@ export function useLotesInfo(incluirEncerrados = false): LoteInfo[] | undefined 
 }
 
 // ---------- Escala de fornecimento ----------
-import { calcularFormula, type ResultadoFormula } from './nutricao';
+import { calcularFormula, custoKgDaFormula, type ResultadoFormula } from './nutricao';
 import { contaTrato, type ContaTrato } from './trato';
 import { situacao, type SituacaoEstoque } from './estoque';
 import type { Formula, Fornecimento, Ingrediente } from './db';
@@ -71,7 +71,7 @@ export function montarEscala(lotes: Lote[], pesagens: Pesagem[], formulas: Formu
         consumoLote: lote.consumoPctPV, consumoFormula: formula?.consumoPctPV, tipo: formula?.tipo, resultado,
       });
       const { kgCab, kgTotal, consumoPctPV } = conta;
-      const custoKg = formula?.modo === 'batida' ? formula.custoEstoque ?? resultado?.custoKg ?? 0 : resultado?.custoKg ?? 0;
+      const custoKg = formula ? custoKgDaFormula(formula, resultado) : 0;
       return {
         lote, formula, resultado, pesoRef: conta.peso?.peso ?? null, consumoPctPV, conta, kgCab, kgTotal, custoPrevisto: kgTotal * custoKg,
         fornecimento: fornecimentos.find((f) => f.loteId === lote.id && f.data === data) ?? null,
@@ -86,6 +86,60 @@ export function useEscala(data: string): LinhaEscala[] | undefined {
     ]);
     return montarEscala(lotes, pesagens, formulas, ingredientes, fornecimentos, data);
   }, [data]);
+}
+
+/** Um dia com trato em aberto: lotes com dieta que ainda não tiveram o trato marcado. */
+export interface DiaEmAberto {
+  data: string;
+  /** em aberto e com a conta do app (dá para marcar com a quantidade calculada) */
+  abertos: LinhaEscala[];
+  /** em aberto, mas sem a conta (sem pesagem, sem consumo...): precisa resolver no lote antes */
+  semConta: LinhaEscala[];
+  /** lotes com dieta nesse dia (feitos + em aberto) */
+  comDieta: number;
+  kg: number;
+  custo: number;
+}
+
+/** Quantos dias para trás a busca de tratos em aberto olha. */
+export const DIAS_BUSCA_ABERTOS = [7, 15, 30] as const;
+
+/**
+ * Dias com trato em aberto, do mais novo para o mais antigo, olhando `dias` dias até `ate` (inclusive).
+ * Mesma conta da tela do dia (montarEscala): peso estimado no dia × consumo × cabeças.
+ */
+export function diasEmAberto(lotes: Lote[], pesagens: Pesagem[], formulas: Formula[], ingredientes: Ingrediente[], fornecimentos: Fornecimento[], ate: string, dias: number): DiaEmAberto[] {
+  const porDia = new Map<string, Fornecimento[]>();
+  for (const f of fornecimentos) porDia.set(f.data, [...(porDia.get(f.data) ?? []), f]);
+  const out: DiaEmAberto[] = [];
+  for (let i = 0; i < dias; i++) {
+    const data = somaDias(ate, -i);
+    const comDieta = montarEscala(lotes, pesagens, formulas, ingredientes, porDia.get(data) ?? [], data).filter((l) => l.formula);
+    const emAberto = comDieta.filter((l) => !l.fornecimento);
+    if (!emAberto.length) continue;
+    const abertos = emAberto.filter((l) => !l.conta.falta && l.pesoRef);
+    out.push({
+      data, abertos, semConta: emAberto.filter((l) => !abertos.includes(l)), comDieta: comDieta.length,
+      kg: abertos.reduce((s, l) => s + l.kgTotal, 0), custo: abertos.reduce((s, l) => s + l.custoPrevisto, 0),
+    });
+  }
+  return out;
+}
+
+/** Tratos em aberto nos últimos `dias` dias até hoje, atualizando sozinho. */
+export function useDiasEmAberto(dias: number, hoje = hojeISO()): DiaEmAberto[] | undefined {
+  return useLiveQuery(async () => {
+    const desde = somaDias(hoje, -(dias - 1));
+    const [lotes, pesagens, formulas, ingredientes, fornecimentos] = await Promise.all([
+      db.lotes.toArray(), db.pesagens.toArray(), db.formulas.toArray(), db.ingredientes.toArray(), db.fornecimentos.where('data').between(desde, hoje, true, true).toArray(),
+    ]);
+    return diasEmAberto(lotes, pesagens, formulas, ingredientes, fornecimentos, hoje, dias);
+  }, [dias, hoje]);
+}
+
+/** O trato da linha, com a quantidade da conta do app (para marcar vários de uma vez). */
+export function fornecimentoDaConta(l: LinhaEscala, data: string) {
+  return { loteId: l.lote.id!, data, kgFornecido: Math.round(l.kgTotal * 10) / 10, kgPrevisto: Math.round(l.kgTotal * 100) / 100, cabecas: l.lote.qtdCabecas, pesoRef: Math.round((l.pesoRef ?? 0) * 10) / 10 };
 }
 
 export interface ItemEstoque { tipo: 'insumo' | 'mistura'; id: number; nome: string; precoKg: number; situacao: SituacaoEstoque; consumoPlanejado: number }
@@ -108,7 +162,7 @@ export function useEstoque(hoje = hojeISO()): ItemEstoque[] | undefined {
     for (const f of formulas.filter((x) => x.modo === 'batida')) {
       const m = movs.filter((x) => x.formulaId === f.id);
       const plan = planMist.get(f.id!) ?? 0;
-      out.push({ tipo: 'mistura', id: f.id!, nome: f.nome, precoKg: f.custoEstoque ?? calcularFormula(f.itens, ingredientes).custoKg, consumoPlanejado: plan, situacao: situacao(m, hoje, f.diasAlerta ?? 7, plan) });
+      out.push({ tipo: 'mistura', id: f.id!, nome: f.nome, precoKg: custoKgDaFormula(f, calcularFormula(f.itens, ingredientes)), consumoPlanejado: plan, situacao: situacao(m, hoje, f.diasAlerta ?? 7, plan) });
     }
     for (const g of ingredientes) {
       const m = movs.filter((x) => x.ingredienteId === g.id);
