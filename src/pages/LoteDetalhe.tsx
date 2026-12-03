@@ -327,10 +327,16 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
               <div><span>Mão de obra</span><b data-testid="diariaMaoDeObra">{rs(quanto.diaria.maoDeObra)}</b></div>
               <div><span>Demais gastos</span><b data-testid="diariaDemais">{rs(quanto.diaria.demais)}</b></div>
             </div>
-            {quanto.ateHoje.compraCab != null && quanto.ateHoje.geralCab != null && (
-              <div className="quanto-partes">
-                <div className="mudo">Contando a compra do gado, cada cabeça já custou:</div>
-                <div><span>Compra ({rs(quanto.ateHoje.compraCab, 0)}) + gasto geral ({rs(quanto.ateHoje.geralCab, 0)})</span><b data-testid="gastoCabComCompra">{rs(quanto.ateHoje.compraCab + quanto.ateHoje.geralCab, 0)}</b></div>
+            {quanto.ateHoje.geralCab != null && (
+              <div className="total-cabeca" data-testid="totalCabeca">
+                <div className="rotulo">Total que cada cabeça já custou até hoje</div>
+                <div className="valor" data-testid="gastoCabComCompra">{rs((quanto.ateHoje.compraCab ?? 0) + quanto.ateHoje.geralCab, 0)}</div>
+                {quanto.ateHoje.compraCab != null
+                  ? <div className="mudo">compra {rs(quanto.ateHoje.compraCab, 0)} + gastos {rs(quanto.ateHoje.geralCab, 0)}</div>
+                  : <div className="mudo"><b style={{ color: 'var(--aviso)' }}>Sem a compra do gado:</b> lance a compra do lote para ela entrar no total.</div>}
+                {quanto.ateHoje.compraCab == null && podeLancarGasto && (
+                  <Link to={`/lotes/${lote.id}?aba=dinheiro&acao=compra`} replace className="btn sec pequeno" style={{ marginTop: 8 }} data-testid="lancarCompraLote">💲 Lançar a compra do lote</Link>
+                )}
               </div>
             )}
             <p className="mudo" style={{ fontSize: 14, marginTop: 12, marginBottom: 0 }}>
