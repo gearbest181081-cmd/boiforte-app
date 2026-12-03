@@ -129,14 +129,15 @@ export function LoteForm() {
           await entrarNoPiquete({ tipo: 'lote', ocupanteId: novo, piqueteId: f.piqueteId, data: f.data, cabecas: Math.round(qtd), pesoMedio: peso });
         } catch (e) { aviso(`Lote salvo, mas sem piquete: ${(e as Error).message}`, true); }
       }
-      // compra da nota: lança no dinheiro do lote (preço por cabeça + comissão + frete + NF/GTA)
+      // compra do gado: lança no dinheiro do lote (preço por cabeça + comissão + frete + NF/GTA)
       const preco = num(compra.preco);
-      if (nota && f.controle === 'lote' && preco && preco > 0) {
+      // vale para a nota lida e para o lote digitado campo a campo
+      if (f.controle === 'lote' && preco && preco > 0) {
         try {
           await registrarCompraLote(novo, { data: f.data, precoCab: preco, comissaoPct: (num(compra.com) ?? 0) / 100, frete: num(compra.frete) ?? 0, nfGta: num(compra.nfGta) ?? 0 });
         } catch (e) { aviso(`Lote salvo, mas a compra não entrou: ${(e as Error).message}`, true); }
       }
-      aviso(nota && preco ? 'Lote e compra salvos no celular.' : 'Lote salvo no celular.');
+      aviso(f.controle === 'lote' && preco && preco > 0 ? 'Lote e compra salvos no celular.' : 'Lote salvo no celular.');
       nav(f.controle === 'individual' ? `/pesar/${novo}` : `/lotes/${novo}`, { replace: true });
     }
     } catch (e) { aviso((e as Error).message, true); }
@@ -210,10 +211,11 @@ export function LoteForm() {
             dica={`Deixe em branco para usar o da fórmula (${String(+((formulas?.find((x) => x.id === f.formulaId)?.consumoPctPV ?? 0) * 100).toFixed(3)).replace('.', ',')}% PV). ${TIPOS[formulas?.find((x) => x.id === f.formulaId)?.tipo ?? 'outro'].descricao}`} />
         ) : null}
 
-        {nota && f.controle === 'lote' && (
+        {!editando && f.controle === 'lote' && (
           <div className="cartao" data-testid="compraNota">
-            <h3>Compra (da nota)</h3>
-            <CampoNumero rotulo="Preço por cabeça" valor={compra.preco} aoMudar={setC('preco')} unidade="R$" nome="notaPreco" dica="Valor dos animais na nota dividido pelas cabeças." />
+            <h3>{nota ? 'Compra (da nota)' : 'Compra do gado'}</h3>
+            <CampoNumero rotulo="Preço por cabeça" valor={compra.preco} aoMudar={setC('preco')} unidade="R$" nome="notaPreco"
+              dica={nota ? 'Valor dos animais na nota dividido pelas cabeças.' : 'Quanto pagou em cada animal. Se não souber agora, deixe em branco e lance depois no Dinheiro do lote.'} />
             <CampoNumero rotulo="Frete do lote" valor={compra.frete} aoMudar={setC('frete')} unidade="R$" nome="notaFrete" />
             <CampoNumero rotulo="Comissão" valor={compra.com} aoMudar={setC('com')} unidade="%" nome="notaComissao" dica="Se pagou comissão ao corretor, coloque aqui." />
             <CampoNumero rotulo="NF + GTA" valor={compra.nfGta} aoMudar={setC('nfGta')} unidade="R$" nome="notaNfGta" dica="Custo da emissão da nota e da GTA, se teve." />
@@ -225,8 +227,8 @@ export function LoteForm() {
             <div className="dica" style={{ marginTop: 6 }}>Ao salvar, a compra entra no Dinheiro do lote.</div>
           </div>
         )}
-        {nota && f.controle === 'individual' && (
-          <div className="dica">Controle por cabeça: depois de pesar os animais, lance a compra na tela do lote, em Dinheiro.</div>
+        {!editando && f.controle === 'individual' && (
+          <div className="dica">Compra do gado: no controle por cabeça, depois de pesar os animais, lance a compra na tela do lote, em Dinheiro.</div>
         )}
 
         <CampoTexto rotulo="Observações" valor={f.obs} aoMudar={set('obs')} nome="loteObs" multilinha />

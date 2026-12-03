@@ -1549,6 +1549,22 @@ function confere(cond, msg) {
       await p6.locator('select[name=lancLote]').waitFor();
       const loteEscolhido = await p6.locator('select[name=lancLote] option:checked').innerText();
       confere(loteEscolhido.includes('Macho — 1º lote'), 'Lançar gasto deste lote já abre com o lote escolhido');
+
+      // Novo Lote digitado campo a campo (sem nota): a compra também entra no Dinheiro do lote
+      await p6.goto(URL + '#/lotes/novo');
+      await p6.locator('input[name=nome]').fill('Fêmeas digitadas');
+      await p6.getByRole('radio', { name: 'Fêmea', exact: true }).click();
+      await p6.locator('input[name=qtd]').fill('20');
+      await p6.locator('input[name=pesoEntrada]').fill('250');
+      confere(await p6.getByTestId('compraNota').getByRole('heading', { name: 'Compra do gado' }).isVisible(), 'sem nota, o Novo Lote também pede a compra do gado');
+      await p6.locator('input[name=notaPreco]').fill('3000');
+      await p6.locator('input[name=notaFrete]').fill('1000');
+      await p6.getByTestId('compraNota').screenshot({ path: path.join(FOTOS, '35-compra-no-novo-lote.png') });
+      await p6.getByRole('button', { name: 'Salvar lote' }).click();
+      await p6.getByRole('heading', { name: 'Fêmeas digitadas' }).waitFor();
+      await p6.getByTestId('totalCabeca').waitFor();
+      confere(await valor('gastoCabComCompra') >= 3050, 'lote digitado: o total por cabeça já conta a compra (R$ 3.000 + frete)');
+      confere(await p6.getByTestId('lancarCompraLote').count() === 0, 'lote digitado com preço não pede para lançar a compra de novo');
       await ctx6.close();
     }
 
