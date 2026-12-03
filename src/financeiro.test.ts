@@ -216,6 +216,22 @@ describe('quanto está saindo por cabeça (Resumo do lote)', () => {
     expect(q.arroba.nutricao).toBeCloseTo(6 / 0.03, 6);
     expect(q.arroba.geral).toBeCloseTo(8.5 / 0.03, 6);
   });
+  it('gasto até hoje: total do lote e por cabeça (sem a compra), e a compra por cabeça à parte', () => {
+    const q = quantoSaiPorCabeca({ dre: dreLote(base), diariaNutricao: 6, gmd: 0.9, rendimento: 0.5 });
+    expect(q.ateHoje.dias).toBe(60);
+    expect(q.ateHoje.nutricao).toBeCloseTo(3000, 6); // o trato lançado, não a diária prevista
+    expect(q.ateHoje.geral).toBeCloseTo(3000 + 1830 + 2745, 6);
+    expect(q.ateHoje.nutricaoCab).toBeCloseTo(100, 6); // 30 cabeças o tempo todo
+    expect(q.ateHoje.geralCab).toBeCloseTo(7575 / 30, 6);
+    expect(q.ateHoje.compraCab).toBeCloseTo(100606 / 30, 6);
+  });
+  it('gasto por cabeça usa as cabeças médias quando parte do lote saiu', () => {
+    // 10 das 30 saíram no dia 31 (de 61): cabeça-dias = 30 × 31 + 20 × 30 = 1.530; média 1.530 ÷ 61
+    const d = dreLote({ ...base, lote: { ...base.lote, qtdCabecas: 20 }, saidas: [{ loteId: 1, data: '2026-10-28', tipo: 'morte', cabecas: 10, valorLiquido: 0 }] });
+    expect(d.cabecaDias).toBe(1530);
+    const q = quantoSaiPorCabeca({ dre: d, diariaNutricao: null, gmd: null, rendimento: 0.5 });
+    expect(q.ateHoje.geralCab).toBeCloseTo(q.ateHoje.geral / (1530 / 61), 6);
+  });
   it('sem diária da nutrição usa o trato lançado ÷ cabeça-dias; sem GMD não dá a @', () => {
     const q = quantoSaiPorCabeca({ dre: dreLote(base), diariaNutricao: null, gmd: null, rendimento: 0.5 });
     expect(q.diaria.nutricao).toBeCloseTo(3000 / 1830, 6);

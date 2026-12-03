@@ -309,6 +309,16 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
                   <td className="n"><b data-testid="arrobaNutricao" style={{ color: corArroba(quanto.arroba.nutricao, config.precoArroba) }}>{rs(quanto.arroba.nutricao)}</b></td>
                   <td className="n"><b data-testid="arrobaGeral" style={{ color: corArroba(quanto.arroba.geral, config.precoArroba) }}>{rs(quanto.arroba.geral)}</b></td>
                 </tr>
+                <tr>
+                  <td><b>Gasto até hoje por cabeça</b><div className="mudo" style={{ fontSize: 13 }}>em {quanto.ateHoje.dias} dia{quanto.ateHoje.dias === 1 ? '' : 's'} no lote</div></td>
+                  <td className="n"><b data-testid="gastoCabNutricao">{rs(quanto.ateHoje.nutricaoCab)}</b></td>
+                  <td className="n"><b data-testid="gastoCabGeral">{rs(quanto.ateHoje.geralCab)}</b></td>
+                </tr>
+                <tr>
+                  <td><b>Gasto até hoje do lote</b><div className="mudo" style={{ fontSize: 13 }}>todas as cabeças</div></td>
+                  <td className="n"><b data-testid="gastoLoteNutricao">{rs(quanto.ateHoje.nutricao, 0)}</b></td>
+                  <td className="n"><b data-testid="gastoLoteGeral">{rs(quanto.ateHoje.geral, 0)}</b></td>
+                </tr>
               </tbody>
             </table>
             <div className="quanto-partes">
@@ -317,10 +327,17 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
               <div><span>Mão de obra</span><b data-testid="diariaMaoDeObra">{rs(quanto.diaria.maoDeObra)}</b></div>
               <div><span>Demais gastos</span><b data-testid="diariaDemais">{rs(quanto.diaria.demais)}</b></div>
             </div>
+            {quanto.ateHoje.compraCab != null && quanto.ateHoje.geralCab != null && (
+              <div className="quanto-partes">
+                <div className="mudo">Contando a compra do gado, cada cabeça já custou:</div>
+                <div><span>Compra ({rs(quanto.ateHoje.compraCab, 0)}) + gasto geral ({rs(quanto.ateHoje.geralCab, 0)})</span><b data-testid="gastoCabComCompra">{rs(quanto.ateHoje.compraCab + quanto.ateHoje.geralCab, 0)}</b></div>
+              </div>
+            )}
             <p className="mudo" style={{ fontSize: 14, marginTop: 12, marginBottom: 0 }}>
-              {diaria == null ? 'Sem dieta no lote: a nutrição fica zerada.' : diariaReal ? `Nutrição pela média de ${fornecimentos.length} trato(s) marcado(s).` : 'Nutrição prevista pela fórmula (marque os tratos para ver o real).'}
+              {diaria == null ? 'Sem dieta no lote: a nutrição fica zerada.' : diariaReal ? `Diária da nutrição pela média de ${fornecimentos.length} trato(s) marcado(s).` : 'Diária da nutrição prevista pela fórmula (marque os tratos para ver o real).'}
+              {' '}O gasto até hoje é só o que já foi lançado (tratos marcados, mão de obra e demais gastos), dividido pelas cabeças que passaram pelo lote.
               {' '}Mão de obra: o que foi lançado no lote e os salários divididos por cabeça. Demais gastos: vacinas, remédios, pasto, frete e os gastos gerais da fazenda divididos por cabeça.
-              {' '}Não entra a compra do gado.
+              {' '}A diária, a @ e o gasto geral não contam a compra do gado.
               {quanto.arroba.geral == null ? ' Para o custo da @, pese o lote duas vezes ou ponha a meta de GMD.' : ` A @ é pelo GMD ${gmdRef != null ? 'do último período' : 'da meta'} (${fmtGmd(gmd)}) e rendimento de ${fmtNum(config.rendimento * 100, 0)}%.`}
             </p>
             {!temOutros && <div className="alerta atencao" style={{ marginTop: 10, marginBottom: 0 }}><span className="ic">💲</span><div><b>Só tem nutrição até agora</b>Lance a mão de obra e os outros gastos deste lote para o geral ficar certo.</div></div>}

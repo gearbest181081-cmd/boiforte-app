@@ -209,6 +209,11 @@ export interface QuantoSai {
   arroba: { nutricao: number | null; geral: number | null };
   /** Totais do lote até hoje (R$). */
   totais: { maoDeObra: number; demais: number };
+  /**
+   * Gasto até hoje, de verdade (o que foi lançado): do lote todo e por cabeça. Por cabeça = total ÷ cabeças médias
+   * (cabeça-dias ÷ dias no lote), assim venda e morte no meio do caminho não distorcem. compraCab: compra ÷ cabeças de entrada.
+   */
+  ateHoje: { dias: number; nutricao: number; geral: number; nutricaoCab: number | null; geralCab: number | null; compraCab: number | null };
 }
 
 /**
@@ -228,10 +233,19 @@ export function quantoSaiPorCabeca(p: { dre: DreLote; diariaNutricao: number | n
   const diaria = { nutricao, maoDeObra: porDia(maoDeObra), demais: porDia(demais), geral: 0 };
   diaria.geral = diaria.nutricao + diaria.maoDeObra + diaria.demais;
   const arrobasDia = p.gmd != null && p.gmd > 0 && p.rendimento > 0 ? (p.gmd * p.rendimento) / 15 : null;
+  const nutricaoTotal = c.nutricao ?? 0;
+  const geralTotal = nutricaoTotal + maoDeObra + demais;
+  const diasContados = p.dre.dias + 1; // a entrada e hoje contam, como nas cabeça-dias
+  const cabMedia = cd > 0 ? cd / diasContados : 0;
+  const porCab = (v: number) => (cabMedia > 0 ? v / cabMedia : null);
   return {
     diaria,
     arroba: { nutricao: arrobasDia ? diaria.nutricao / arrobasDia : null, geral: arrobasDia ? diaria.geral / arrobasDia : null },
     totais: { maoDeObra, demais },
+    ateHoje: {
+      dias: p.dre.dias, nutricao: nutricaoTotal, geral: geralTotal, nutricaoCab: porCab(nutricaoTotal), geralCab: porCab(geralTotal),
+      compraCab: c.compra_animais && p.dre.cabecasEntrada ? c.compra_animais / p.dre.cabecasEntrada : null,
+    },
   };
 }
 
