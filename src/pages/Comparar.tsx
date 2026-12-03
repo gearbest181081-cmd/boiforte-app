@@ -70,9 +70,9 @@ function DaBiblioteca({ pesoKg, cabecas }: { pesoKg: number; cabecas: number }) 
   );
 }
 
-type Campos = Record<'nome' | 'preco' | 'consumo' | 'ms' | 'pb' | 'ndt' | 'ca' | 'p' | 'fb' | 'cobre' | 'manganes' | 'ureiaTeor', string>;
+type Campos = Record<'nome' | 'preco' | 'consumo' | 'ms' | 'pb' | 'ndt' | 'ca' | 'p' | 'fb' | 'cobre' | 'manganes' | 'sodio' | 'monensina' | 'ureiaTeor', string>;
 interface Rotulo { v: Campos; tipo: TipoFormula; consumoRotulo: string | null; lido: boolean }
-const novo = (): Rotulo => ({ v: { nome: '', preco: '', consumo: '', ms: '90', pb: '', ndt: '', ca: '', p: '', fb: '', cobre: '', manganes: '', ureiaTeor: '' }, tipo: 'proteinado', consumoRotulo: null, lido: false });
+const novo = (): Rotulo => ({ v: { nome: '', preco: '', consumo: '', ms: '90', pb: '', ndt: '', ca: '', p: '', fb: '', cobre: '', manganes: '', sodio: '', monensina: '', ureiaTeor: '' }, tipo: 'proteinado', consumoRotulo: null, lido: false });
 
 function PorRotulo({ pesoKg, cabecas }: { pesoKg: number; cabecas: number }) {
   const [prods, setProds] = useState<Rotulo[]>([novo(), novo()]);
@@ -86,7 +86,7 @@ function PorRotulo({ pesoKg, cabecas }: { pesoKg: number; cabecas: number }) {
     const n = (k: keyof Campos) => num(x.v[k]) ?? undefined;
     produtos.push(produtoAvulso(nome, x.tipo, consumo, {
       ms: n('ms') ?? 90, pb: n('pb') ?? 0, ndt: n('ndt') ?? 0, ca: n('ca') ?? 0, p: n('p') ?? 0,
-      fb: n('fb'), cobre: n('cobre'), manganes: n('manganes'), ureiaTeor: n('ureiaTeor'), preco: preco ?? 0,
+      fb: n('fb'), cobre: n('cobre'), manganes: n('manganes'), sodio: n('sodio'), monensina: n('monensina'), ureiaTeor: n('ureiaTeor'), preco: preco ?? 0,
     }, (['pb', 'ndt', 'ca', 'p'] as const).filter((k) => n(k) == null)));
   });
   return (
@@ -104,7 +104,7 @@ function CartaoRotulo({ i, x, pesoKg, muda }: { i: number; x: Rotulo; pesoKg: nu
     if (!r.legivel) return aviso('Não deu para ler a tabela. Tente uma foto mais perto, reta e com luz.', true);
     const v = { ...x.v };
     if (r.nome) v.nome = r.nome;
-    for (const k of ['ms', 'pb', 'ndt', 'ca', 'p', 'fb', 'cobre', 'manganes', 'ureiaTeor'] as const) if (r[k] != null) v[k] = br(r[k]);
+    for (const k of ['ms', 'pb', 'ndt', 'ca', 'p', 'fb', 'cobre', 'manganes', 'sodio', 'monensina', 'ureiaTeor'] as const) if (r[k] != null) v[k] = br(r[k]);
     if (r.consumoPctPV != null) v.consumo = br(r.consumoPctPV * 100);
     const pronto = CATEGORIAS.find((c) => c.valor === r.categoria)?.pronto;
     muda({ v, tipo: pronto ?? x.tipo, consumoRotulo: r.consumo, lido: true });
@@ -135,6 +135,8 @@ function CartaoRotulo({ i, x, pesoKg, muda }: { i: number; x: Rotulo; pesoKg: nu
           <CampoNumero rotulo="Ureia contida" valor={x.v.ureiaTeor} aoMudar={set('ureiaTeor')} unidade="%" nome={`cmpUreia${i}`} />
           <CampoNumero rotulo="Cobre" valor={x.v.cobre} aoMudar={set('cobre')} unidade="mg/kg" nome={`cmpCu${i}`} />
           <CampoNumero rotulo="Manganês" valor={x.v.manganes} aoMudar={set('manganes')} unidade="mg/kg" nome={`cmpMn${i}`} />
+          <CampoNumero rotulo="Sódio" valor={x.v.sodio} aoMudar={set('sodio')} unidade="%" nome={`cmpNa${i}`} dica="g/kg ÷ 10" />
+          <CampoNumero rotulo="Monensina" valor={x.v.monensina} aoMudar={set('monensina')} unidade="mg/kg" nome={`cmpMon${i}`} />
         </div>
         <CampoNumero rotulo="Matéria seca" valor={x.v.ms} aoMudar={set('ms')} unidade="%" nome={`cmpMs${i}`} dica="100 menos a umidade do rótulo" />
       </details>

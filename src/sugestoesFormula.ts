@@ -344,6 +344,7 @@ export function escalaFornecimento(o: {
 /** Peso e GMD de partida para a escala, por fase (o produtor muda na tela). */
 export function referenciaDaFase(fase: FaseFormula | null | undefined, tipo: TipoFormula): { peso: number; gmd: number } {
   if (fase === 'cria') return tipo === 'creep' ? { peso: 120, gmd: 0.8 } : { peso: 420, gmd: 0.2 }; // creep: bezerro; o resto: vaca
+  if (tipo === 'confinamento' && fase !== 'rip') return { peso: 420, gmd: 1.5 }; // confinamento de terminação ganha mais que a TIP
   if (fase === 'tip') return { peso: 420, gmd: 0.95 };
   return { peso: 250, gmd: 0.75 };
 }

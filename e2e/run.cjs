@@ -1467,6 +1467,88 @@ function confere(cond, msg) {
       await ctx5.close();
     }
 
+    console.log('26. Sódio e monensina na tabela; rendimento de ganho e eficiência biológica; quanto está saindo por cabeça no lote');
+    {
+      const ctx6 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctx6.route(/supabase\.co/, (r) => r.abort());
+      const p6 = await ctx6.newPage();
+      p6.on('pageerror', (e) => erros.push(e.message));
+      p6.on('dialog', (d) => d.accept());
+      const foto6 = (n) => p6.screenshot({ path: path.join(FOTOS, n + '.png'), fullPage: true });
+      await p6.goto(URL);
+      if (nuvemNoBuild) { await p6.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('66666666-6666-4666-8666-666666666666', 'dono@exemplo.com')); await p6.reload(); }
+      await p6.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p6.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p6.getByText('Fêmea — 4º lote').waitFor();
+
+      // Núcleo de confinamento com sódio e monensina, digitados como no rótulo
+      await p6.goto(URL + '#/nutricao/ingrediente/novo');
+      await p6.locator('select[name=ingCategoria]').selectOption('nucleo');
+      await p6.locator('input[name=ingNome]').fill('Núcleo confinamento');
+      for (const [k, v] of [['ms', '95'], ['pb', '40'], ['ndt', '15'], ['ca', '12'], ['p', '3'], ['sodio', '4'], ['monensina', '500'], ['preco', '4']]) await p6.locator(`input[name=ing_${k}]`).fill(v);
+      await p6.getByRole('button', { name: 'Salvar ingrediente' }).click();
+      await p6.waitForURL((u) => !u.hash.includes('ingrediente'));
+
+      await p6.goto(URL + '#/nutricao/formula/nova');
+      await p6.locator('input[name=formulaNome]').fill('Confinamento terminação', { timeout: 8000 }).catch(async (e) => { await foto6('erro-26'); throw e; });
+      await p6.getByTestId('faseFormula').getByRole('radio', { name: /^TIP/ }).click();
+      await p6.locator('select[name=tipo]').selectOption('confinamento');
+      const dieta = [['Silagem de milho', '450'], ['Milho grão moído', '420'], ['Farelo de soja', '90'], ['Núcleo confinamento', '40']];
+      for (let i = 0; i < dieta.length; i++) {
+        if (i > 0) await p6.getByRole('button', { name: '+ Ingrediente' }).click();
+        await p6.getByLabel(`Ingrediente ${i + 1}`, { exact: true }).selectOption({ label: dieta[i][0] });
+        await p6.getByLabel(`Quantidade ${i + 1}`, { exact: true }).fill(dieta[i][1]);
+      }
+      const na = await p6.getByTestId('nut-sodio').innerText();
+      const mon = await p6.getByTestId('nut-monensina').innerText();
+      confere(na.includes('Sódio') && na.includes('Faixa: 0,08 a 0,3%'), `tabela mostra o sódio com a faixa do confinamento (${na.replace(/\n/g, ' ')})`);
+      confere(mon.includes('Monensina') && mon.includes('mg/kg') && mon.includes('Se usar: 20 a 40 mg/kg'), `tabela mostra a monensina em mg/kg com a dose (${mon.replace(/\n/g, ' ')})`);
+      confere(await p6.getByText('Tem monensina: não deixe cavalo').isVisible(), 'avisa que monensina mata cavalo, burro e mula');
+      const des = await p6.getByTestId('desempenho').innerText();
+      confere(des.includes('Rendimento de ganho e eficiência biológica') && des.includes('kg de MS por @'), 'confinamento mostra rendimento de ganho e eficiência biológica');
+      confere((await p6.locator('input[name=rendimentoGanho]').inputValue()) === '60', 'rendimento do ganho começa em 60% no confinamento');
+      const eb1 = Number((await p6.getByTestId('eficienciaBiologica').innerText()).replace(/[^\d]/g, ''));
+      await p6.locator('input[name=rendimentoGanho]').fill('65');
+      const eb2 = Number((await p6.getByTestId('eficienciaBiologica').innerText()).replace(/[^\d]/g, ''));
+      confere(eb2 < eb1, `rendimento maior, menos MS por @ (${eb1} → ${eb2} kg MS/@)`);
+      await p6.locator('input[name=rendimentoGanho]').fill('60');
+      await p6.getByText('Ingrediente salvo.').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+      await p6.getByRole('heading', { name: 'Resultado' }).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+      await p6.screenshot({ path: path.join(FOTOS, '31-sodio-monensina.png') });
+      await p6.getByTestId('nut-ca').evaluate((e) => e.scrollIntoView({ block: 'start' }));
+      await p6.screenshot({ path: path.join(FOTOS, '31b-sodio-monensina-alertas.png') });
+      await p6.getByTestId('desempenho').screenshot({ path: path.join(FOTOS, '32-rendimento-eficiencia.png') });
+      await p6.getByRole('button', { name: 'Salvar fórmula' }).click();
+      await p6.getByRole('link', { name: /Confinamento terminação/ }).waitFor();
+      // RIP não mostra o cartão (só TIP e confinamento)
+      await p6.goto(URL + '#/nutricao/formula/nova');
+      await p6.getByTestId('faseFormula').getByRole('radio', { name: /^RIP/ }).click();
+      confere(await p6.getByTestId('desempenho').count() === 0, 'na RIP o cartão de eficiência biológica não aparece');
+      await p6.getByTestId('faseFormula').getByRole('radio', { name: /^TIP/ }).click();
+      confere(await p6.getByTestId('desempenho').count() === 1 && (await p6.locator('input[name=rendimentoGanho]').inputValue()) === '56', 'na TIP aparece, com 56% de rendimento do ganho');
+
+      // Ficha do lote: diária por cabeça e custo da @, só nutrição e geral
+      await p6.goto(URL + '#/lotes');
+      await p6.getByRole('link', { name: /Macho — 1º lote/ }).click();
+      await p6.getByTestId('quantoSai').waitFor();
+      const valor = async (id) => Number((await p6.getByTestId(id).innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
+      const dn = await valor('diariaNutricao'), dg = await valor('diariaGeral'), mo = await valor('diariaMaoDeObra'), dd = await valor('diariaDemais');
+      confere(dn > 0 && dg > dn, `diária geral (R$ ${dg}) maior que a só nutrição (R$ ${dn})`);
+      confere(Math.abs(dn + mo + dd - dg) < 0.02, `geral = nutrição + mão de obra + demais (${dn} + ${mo} + ${dd})`);
+      confere(mo > 0 && dd > 0, 'o salário do vaqueiro entra em mão de obra; arrendamento e cerca em demais gastos');
+      const an = await valor('arrobaNutricao'), ag = await valor('arrobaGeral');
+      confere(an > 0 && ag > an, `custo da @ produzida: só nutrição R$ ${an}, geral R$ ${ag}`);
+      await p6.getByText('Fórmula salva na biblioteca.').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+      await p6.getByRole('heading', { name: 'Quanto está saindo por cabeça' }).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+      await p6.screenshot({ path: path.join(FOTOS, '33-quanto-sai-por-cabeca.png') });
+      await p6.getByTestId('quantoSai').screenshot({ path: path.join(FOTOS, '34-quanto-sai-detalhe.png') });
+      await p6.getByTestId('lancarGastoLote').click();
+      await p6.locator('select[name=lancLote]').waitFor();
+      const loteEscolhido = await p6.locator('select[name=lancLote] option:checked').innerText();
+      confere(loteEscolhido.includes('Macho — 1º lote'), 'Lançar gasto deste lote já abre com o lote escolhido');
+      await ctx6.close();
+    }
+
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));
   } catch (e) {
     console.log('ERRO: ' + e.message);

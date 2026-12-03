@@ -101,6 +101,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
     id: ID(false), nome: TXT(80, true), ms: NUM(1, 100, true), pb: NUM(0, 300, true), ndt: NUM(0, 100, true), ca: NUM(0, 40, true), p: NUM(0, 25, true),
     preco: NUM(0, 100_000, true), ureia: BOOL, ureiaTeor: NUM(0, 100),
     fb: NUM(0, 100), cobre: NUM(0, 50_000), manganes: NUM(0, 50_000), // fibra bruta em %; cobre e manganês em mg/kg
+    sodio: NUM(0, 40), monensina: NUM(0, 10_000), // sódio em % (sal comum = 39%); monensina em mg/kg
     categoria: ENUM(['ingrediente', 'nucleo', 'sal_mineral', 'sal_adensado', 'proteinado', 'proteico_energetico', 'racao'], false),
     consumo: TXT(80), diasAlerta: NUM(0, 365, false, true), ativo: BOOL, criadoEm: CRIADO,
   },
@@ -109,6 +110,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
     consumoPctPV: NUM(0, 0.05, true), itens: { t: 'lista', max: 60, item: { ingredienteId: ID(), qtd: NUM(0, 1_000_000, true) } },
     custoEstoque: NUM(0, 100_000), diasAlerta: NUM(0, 365, false, true), obs: TXT(1000), criadoEm: CRIADO,
     maoDeObraTon: NUM(0, 100_000), // R$ por tonelada pago para bater a ração: entra no R$/kg (o vaqueiro não recebe)
+    rendimentoGanho: NUM(0.3, 0.9), // rendimento do ganho na TIP e no confinamento (0,6 = 60%)
   },
   movimentos: {
     id: ID(false), ingredienteId: ID(false), formulaId: ID(false), data: DATA(), tipo: ENUM(['entrada', 'saida', 'ajuste']),

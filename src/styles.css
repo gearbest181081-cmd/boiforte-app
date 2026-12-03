@@ -354,3 +354,10 @@ main.entrada-painel {
 .conta-trato ol { margin: 6px 0 0; padding-left: 22px; }
 .conta-trato li { margin-bottom: 8px; }
 .linha-insumo { border-top: 1px solid var(--borda); padding: 10px 0 4px; }
+
+/* Resumo do lote: quanto está saindo por cabeça (só nutrição e geral) */
+table.tab.quanto-sai { width: 100%; }
+table.tab.quanto-sai td b { font-size: 18px; }
+table.tab.quanto-sai th.n { font-size: 14px; }
+.quanto-partes { display: grid; gap: 4px; margin-top: 10px; font-size: 15px; }
+.quanto-partes > div:not(.mudo) { display: flex; justify-content: space-between; padding: 2px 6px; }
