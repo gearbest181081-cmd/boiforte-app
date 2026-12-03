@@ -361,3 +361,6 @@ table.tab.quanto-sai td b { font-size: 18px; }
 table.tab.quanto-sai th.n { font-size: 14px; }
 .quanto-partes { display: grid; gap: 4px; margin-top: 10px; font-size: 15px; }
 .quanto-partes > div:not(.mudo) { display: flex; justify-content: space-between; padding: 2px 6px; }
+.total-cabeca { margin-top: 12px; padding: 12px; border: 2px solid var(--borda); border-radius: 12px; }
+.total-cabeca .rotulo { font-weight: 700; }
+.total-cabeca .valor { font-size: 26px; font-weight: 800; margin: 2px 0; }
