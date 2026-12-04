@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { BoiForteDB, criarLote, db, usarBanco } from './db';
 import { carregarExemplo } from './exemplo';
@@ -70,8 +70,14 @@ describe('relatório com o exemplo', () => {
     expect(gerarXlsx(rel.tabelas).length).toBeGreaterThan(1000);
   });
   it('alertas do exemplo: vacina agendada, sem alarme falso de custo em lote novo', async () => {
-    await carregarExemplo();
-    const al = alertasInteligentes(await carregarTudo());
+    // Os lotes do exemplo entram em fim de setembro/2026: o teste fica em outubro, quando eles ainda são novos
+    // (com a data de verdade, a partir de dezembro eles já passam de 45 dias e o teste deixaria de valer).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-20T12:00:00'));
+    try {
+      await carregarExemplo();
+    } finally { vi.useRealTimers(); }
+    const al = alertasInteligentes(await carregarTudo(), '2026-10-20');
     expect(al.some((a) => /Vacina/.test(a.titulo))).toBe(true);
     expect(al.find((a) => /Vacina/.test(a.titulo))?.para, 'vacina marcada leva para a Sanidade').toBe('/sanidade');
     // lotes novos (menos de 45 dias no fim do mês passado) não disparam o aviso de custo da @

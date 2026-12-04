@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, pontosDoLote, registrarPesagemIndividual, type Animal, type Pesagem as PesagemT } from '../db';
@@ -57,20 +57,38 @@ export function Pesagem() {
     ? gmd({ data: anterior.dataUltima, peso: anterior.pesoAtual }, { data, peso: mediaAtual }) : null;
 
   const individual = lote?.controle === 'individual';
+  // Lote contado (não por brinco): não deixa pesar mais animais do que o lote tem. No lote por cabeça é a
+  // pesagem que cadastra os brincos, então lá não há teto.
+  const limite = !individual && lote && lote.qtdCabecas > 0 ? lote.qtdCabecas : null;
+  const avisoLimite = () => aviso(`Este lote tem ${limite} cabeças. Não dá para pesar mais animais do que isso.`, true);
+  // A voz, a balança e a foto chamam colocarPeso de fora do React: lê a lista sempre atual por aqui.
+  const linhasRef = useRef(linhas);
+  linhasRef.current = linhas;
 
   const setLinha = (i: number, k: keyof Linha, v: string) => setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-  const novaLinha = () => setLinhas((ls) => [...ls, { brinco: individual ? '' : String(ls.length + 1), peso: '' }]);
+  const novaLinha = () => {
+    if (limite != null && linhasRef.current.length >= limite) { avisoLimite(); return; }
+    const ls = linhasRef.current;
+    const novas = [...ls, { brinco: individual ? '' : String(ls.length + 1), peso: '' }];
+    linhasRef.current = novas;
+    setLinhas(novas);
+  };
 
   /** Põe um peso na lista: no brinco dito, ou na primeira linha sem peso. */
   const colocarPeso = (brinco: string | null, kg: number, arrobas?: number) => {
     const peso = String(kg).replace('.', ',');
-    setLinhas((ls) => {
-      const i = brinco ? ls.findIndex((l) => l.brinco.trim().toUpperCase() === brinco.toUpperCase()) : -1;
-      if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, peso } : l));
-      const vazia = ls.findIndex((l) => (brinco ? !l.brinco && !l.peso : !l.peso));
-      if (vazia >= 0) return ls.map((l, j) => (j === vazia ? { brinco: brinco ?? l.brinco, peso } : l));
-      return [...ls, { brinco: brinco ?? (individual ? '' : String(ls.length + 1)), peso }];
-    });
+    const ls = linhasRef.current;
+    const i = brinco ? ls.findIndex((l) => l.brinco.trim().toUpperCase() === brinco.toUpperCase()) : -1;
+    const vazia = i >= 0 ? -1 : ls.findIndex((l) => (brinco ? !l.brinco && !l.peso : !l.peso));
+    let novas: Linha[];
+    if (i >= 0) novas = ls.map((l, j) => (j === i ? { ...l, peso } : l));
+    else if (vazia >= 0) novas = ls.map((l, j) => (j === vazia ? { brinco: brinco ?? l.brinco, peso } : l));
+    else if (limite != null && ls.length >= limite) {
+      aviso(`Este lote tem ${limite} cabeças e todas já foram pesadas. O peso ${fmtKg(kg)} não entrou. Para trocar um peso, apague a linha (×) e lance de novo.`, true);
+      return;
+    } else novas = [...ls, { brinco: brinco ?? (individual ? '' : String(ls.length + 1)), peso }];
+    linhasRef.current = novas;
+    setLinhas(novas);
     const conta = arrobas != null ? ` (${explicarArroba(arrobas, kg)}). Confira.` : '';
     aviso(brinco ? `Brinco ${brinco}: ${fmtKg(kg)}${conta}` : `Peso lido: ${fmtKg(kg)}${conta}`);
   };
@@ -118,18 +136,21 @@ export function Pesagem() {
         const q = num(qtd);
         if (!p || p <= 0) { aviso('Informe o peso médio.', true); return; }
         if (p > 1500) { aviso('Peso muito alto. Confira o valor (em kg por cabeça).', true); return; }
+        if (q && limite != null && q > limite) { aviso(`Este lote tem ${limite} cabeças. Confira as cabeças pesadas.`, true); return; }
         pesagemId = await db.pesagens.add({ loteId: lote.id!, data, tipo: 'media', pesoMedio: p, qtdPesada: Math.round(q || lote.qtdCabecas), obs: obs.trim() || undefined, criadoEm: Date.now() });
       } else if (modo === 'total') {
         const t = num(pesoTotal);
         const q = qtdNum;
         if (!t || t <= 0) { aviso('Informe o peso total que a balança mostrou.', true); return; }
         if (!q || q <= 0 || !Number.isInteger(q)) { aviso('Informe quantas cabeças subiram na balança.', true); return; }
+        if (limite != null && q > limite) { aviso(`Este lote tem ${limite} cabeças. Confira quantas subiram na balança.`, true); return; }
         const p = t / q;
         if (p < 20 || p > 1500) { aviso(`Deu ${fmtKg(p)} por cabeça. Confira o peso total e o número de cabeças.`, true); return; }
         const nota = `peso total ${fmtKg(t, 0)} ÷ ${q} cab`;
         pesagemId = await db.pesagens.add({ loteId: lote.id!, data, tipo: 'media', pesoMedio: p, qtdPesada: q, obs: (obs.trim() ? `${obs.trim()} · ${nota}` : nota).slice(0, 300), criadoEm: Date.now() });
       } else {
         if (!pesosValidos.length) { aviso('Lance ao menos um peso.', true); return; }
+        if (limite != null && pesosValidos.length > limite) { aviso(`Este lote tem ${limite} cabeças, mas tem ${pesosValidos.length} pesos lançados. Apague os que sobram (×).`, true); return; }
         pesagemId = await db.pesagens.add({ loteId: lote.id!, data, tipo: 'media', pesoMedio: media(pesosValidos)!, qtdPesada: pesosValidos.length, obs: ((obs.trim() ? obs.trim() + ' · ' : '') + `média de ${pesosValidos.length} animais`).slice(0, 300), criadoEm: Date.now() });
       }
       aviso('Pesagem salva no celular.');
@@ -189,7 +210,7 @@ export function Pesagem() {
               <div className="cartao">
                 <div className="linha-lote" style={{ marginBottom: 10 }}>
                   <b>{individual ? 'Brinco e peso' : 'Pesos (kg)'}</b>
-                  <span className="mudo">{pesosValidos.length} pesados</span>
+                  <span className="mudo" data-testid="contaPesados">{limite != null ? `${pesosValidos.length} de ${limite} pesados` : `${pesosValidos.length} pesados`}</span>
                 </div>
                 <BotaoMic tipo="pesagem" rotulo="Falar brinco e peso" grande={individual ? 'Falar brinco e peso' : 'Falar o peso'} aoOuvir={ouviuPesagem} />
                 <p className="mudo" style={{ fontSize: 14, margin: '6px 0 12px' }}>{individual ? 'Fale “brinco 12 peso 318”.' : 'Fale “trezentos e dezoito” ou “brinco 12 peso 318”.'} O peso vai para a primeira linha vazia.</p>
@@ -205,8 +226,12 @@ export function Pesagem() {
                   ))}
                 </div>
                 <div className="botoes" style={{ marginBottom: 0 }}>
-                  <button className="btn sec pequeno" onClick={novaLinha}>+ Animal</button>
+                  <button className="btn sec pequeno" onClick={novaLinha}
+                    style={limite != null && linhas.length >= limite ? { opacity: 0.5 } : undefined}>+ Animal</button>
                 </div>
+                {limite != null && linhas.length >= limite && (
+                  <div className="dica" data-testid="loteCompleto" style={{ marginTop: 8 }}>Todas as {limite} cabeças do lote já estão na lista.</div>
+                )}
                 <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
                   <BotaoBalanca aoPesar={(kg) => colocarPeso(null, kg)} aoErro={(m) => aviso(m, true)} />
                   <BotaoFoto<LeituraBalanca> tipo="balanca" sempre rotulo="📷 Ler o peso pela foto da balança" aoErro={(m) => aviso(m, true)}
