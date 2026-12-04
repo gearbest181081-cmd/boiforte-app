@@ -74,8 +74,10 @@ describe('relatório com o exemplo', () => {
     const al = alertasInteligentes(await carregarTudo());
     expect(al.some((a) => /Vacina/.test(a.titulo))).toBe(true);
     expect(al.find((a) => /Vacina/.test(a.titulo))?.para, 'vacina marcada leva para a Sanidade').toBe('/sanidade');
-    // lotes novos (menos de 45 dias no fim do mês passado) não disparam o aviso de custo da @
-    expect(al.some((a) => /custo da @ subiu/.test(a.titulo))).toBe(false);
+    // lotes novos (menos de 45 dias no fim do mês passado) não disparam o aviso de custo da @.
+    // Data fixa: os lotes do exemplo entram em 2026-09-30; a partir de dezembro já passam de 45 dias e o aviso vale.
+    const emNovembro = alertasInteligentes(await carregarTudo(), '2026-11-19');
+    expect(emNovembro.some((a) => /custo da @ subiu/.test(a.titulo))).toBe(false);
   });
   it('avisa quando o custo da @ sobe 5% ou mais no mês', async () => {
     const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
