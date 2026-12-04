@@ -228,6 +228,12 @@ export function conclusoesComparar(res: ResultadoComp): Conclusao[] {
       ? `Cada kg de ${chaveNome} sai por ${rs(mc.chave.custoKg)}, o mais barato. Gasto de ${rs(mc.custoDia)} por cabeça por dia.`
       : `Gasto de ${rs(mc.custoDia)} por cabeça por dia, o menor.`) + (mc.criticos ? ' Atenção: todos os produtos têm algum item crítico.' : ''),
   });
+  const ma = res.menorArroba != null ? linhas[res.menorArroba] : null;
+  if (ma) out.push({
+    id: 'menorArroba', nivel: ma.criticos ? 'atencao' : 'bom',
+    titulo: `Menor custo da @ produzida: ${ma.nome}`,
+    texto: `Cada @ ganha sai por ${rs(ma.custoArroba)} só com o produto, ganhando ${fmtNum(ma.gmd, 3)} kg por dia.`,
+  });
   if (linhas.some((l) => l.criticos)) out.push({
     id: 'criticos', nivel: 'ruim', titulo: 'Itens críticos',
     texto: linhas.filter((l) => l.criticos).map((l) => `${l.nome}: ${[...l.avaliacao.filter((a) => a.critico).map((a) => `${a.curto} ${ROTULO_STATUS[a.status].toLowerCase()}`), ...(l.ureiaAcima ? ['ureia acima do limite'] : [])].join(', ')}`).join('. ') + '.',
@@ -235,10 +241,13 @@ export function conclusoesComparar(res: ResultadoComp): Conclusao[] {
   return out;
 }
 
-export function pdfComparar(res: ResultadoComp, p: { pesoKg: number; cabecas: number }, hoje: string): RelatorioSimulacao {
-  const { linhas, melhorTipo, melhorCusto } = res;
+export function pdfComparar(res: ResultadoComp, p: { pesoKg: number; cabecas: number; rendimento?: number }, hoje: string): RelatorioSimulacao {
+  const { linhas, melhorTipo, melhorCusto, menorArroba } = res;
   const chaveNome = NUTRIENTE_CHAVE[linhas[0].tipo].nome;
-  const destaque = (i: number) => [i === melhorTipo ? 'mais adequado' : '', i === melhorCusto ? 'melhor custo' : ''].filter(Boolean).join(' e ') || '—';
+  const destaque = (i: number) => {
+    const d = [i === melhorTipo ? 'mais adequado' : '', i === melhorCusto ? 'melhor custo' : '', i === menorArroba ? 'menor custo da @' : ''].filter(Boolean);
+    return d.length > 1 ? `${d.slice(0, -1).join(', ')} e ${d[d.length - 1]}` : d[0] ?? '—';
+  };
   const tabela: Tabela = {
     titulo: 'Produto a produto',
     cabecalho: ['', ...linhas.map((l) => l.nome)],
@@ -250,6 +259,8 @@ export function pdfComparar(res: ResultadoComp, p: { pesoKg: number; cabecas: nu
       ['Consumo', ...linhas.map((l) => `${fmtNum(l.gDia, 0)} g/cab/dia`)],
       ['Gasto por cabeça/dia', ...linhas.map((l) => rs(l.custoDia))],
       [`Gasto em 30 dias${p.cabecas > 1 ? ` (${p.cabecas} cab)` : ''}`, ...linhas.map((l) => rs(l.custoMes, 0))],
+      ['GMD esperado', ...linhas.map((l) => (l.gmd == null ? '—' : `${fmtNum(l.gmd, 3)} kg/dia`))],
+      ['Custo da @ produzida', ...linhas.map((l) => rs(l.custoArroba))],
       [`R$ por kg de ${res.mesmoTipo ? chaveNome : 'nutriente principal'}`, ...linhas.map((l) => rs(l.chave.custoKg))],
       ...linhas[0].avaliacao.map((a0, k) => [a0.curto, ...linhas.map((l) => valorAvaliado(l.avaliacao[k]))]),
       ['Itens fora da faixa', ...linhas.map((l) => String(l.criticos + l.atencao))],
@@ -266,6 +277,7 @@ export function pdfComparar(res: ResultadoComp, p: { pesoKg: number; cabecas: nu
         ['Peso do animal', kg(p.pesoKg)],
         ['Cabeças', String(p.cabecas)],
         ...linhas.map((l): [string, string] => [`Consumo de ${l.nome}`, `${fmtNum(l.consumoPctPV * 100, 3)}% do peso vivo`]),
+        ['Rendimento de carcaça', `${fmtNum((p.rendimento ?? 0.5) * 100, 1)}% (custo da @ = gasto do produto ÷ @ ganhas; sem pasto e outros gastos)`],
       ], fecho(hoje)),
     ],
   };

@@ -647,6 +647,15 @@ function confere(cond, msg) {
     confere((await page.getByTestId('melhorTipo').innerText()).includes('Prot B'), 'comparar: o proteinado com 40% de PB é o mais adequado');
     const mc = await page.getByTestId('melhorCusto').innerText();
     confere(mc.includes('Prot B') && /R\$\s9,00/.test(mc), 'comparar: melhor custo-benefício = R$ 9,00 por kg de proteína');
+    // Custo da @ produzida: vazio usa o GMD de referência do proteinado (0,3 kg/dia). O A tem PB crítica e não concorre.
+    // B: 300 g × R$ 3,60 = R$ 1,08/dia ÷ (0,3 × 50% ÷ 15) = R$ 108,00 por @
+    const ma0 = await page.getByTestId('menorArroba').innerText();
+    confere(ma0.includes('Prot B') && /R\$\s108,00/.test(ma0), 'comparar: custo da @ produzida com o GMD de referência (R$ 108,00)');
+    await page.locator('input[name=cmpGmd1]').fill('0,5');
+    const ma = await page.getByTestId('menorArroba').innerText();
+    // B: 300 g × R$ 3,60 = R$ 1,08/dia ÷ (0,5 × 50% ÷ 15) = R$ 64,80 por @
+    confere(ma.includes('Prot B') && /R\$\s64,80/.test(ma), 'comparar: menor custo da @ produzida = Prot B, R$ 64,80 com GMD 0,5');
+    confere(/Custo da @ produzida/.test(await page.getByTestId('linhaCustoArroba').innerText()), 'comparar: a tabela mostra o custo da @ produzida de cada produto');
     await foto('17b-comparar');
     await baixarPdfSim(page, /^simulacao-comparar-produtos-/, 'pdf-comparar-produtos.pdf');
 
