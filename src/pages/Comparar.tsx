@@ -2,9 +2,9 @@
 // Nada aqui é salvo.
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, garantirIngredientesPadrao } from '../db';
+import { db, garantirIngredientesPadrao, lerConfig } from '../db';
 import { calcularFormula, TIPOS, type TipoFormula } from '../nutricao';
-import { compararProdutos, NUTRIENTE_CHAVE, produtoAvulso, type ProdutoComp, type ResultadoComp } from '../comparar';
+import { compararProdutos, GMD_REFERENCIA, NUTRIENTE_CHAVE, produtoAvulso, type ProdutoComp, type ResultadoComp } from '../comparar';
 import { fmtValor, nivelStatus } from '../faixas';
 import { fmtNum } from '../calc';
 import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, useAviso } from '../components/ui';
@@ -24,6 +24,8 @@ export function SimComparar() {
   const [cab, setCab] = useState('1');
   const pesoKg = num(peso) ?? 0;
   const cabecas = Math.max(1, Math.round(num(cab) ?? 1));
+  const config = useLiveQuery(() => lerConfig());
+  const rendimento = config?.rendimento ?? 0.5;
   return (
     <>
       <div className="cartao">
@@ -39,22 +41,24 @@ export function SimComparar() {
           <CampoNumero rotulo="Cabeças" valor={cab} aoMudar={setCab} nome="cmpCab" />
         </div>
       </div>
-      {modo === 'biblioteca' ? <DaBiblioteca pesoKg={pesoKg} cabecas={cabecas} /> : <PorRotulo pesoKg={pesoKg} cabecas={cabecas} />}
+      {modo === 'biblioteca' ? <DaBiblioteca pesoKg={pesoKg} cabecas={cabecas} rendimento={rendimento} /> : <PorRotulo pesoKg={pesoKg} cabecas={cabecas} rendimento={rendimento} />}
     </>
   );
 }
 
-function DaBiblioteca({ pesoKg, cabecas }: { pesoKg: number; cabecas: number }) {
+function DaBiblioteca({ pesoKg, cabecas, rendimento }: { pesoKg: number; cabecas: number; rendimento: number }) {
   useEffect(() => { garantirIngredientesPadrao().catch(() => {}); }, []);
   const formulas = useLiveQuery(() => db.formulas.toArray());
   const ingredientes = useLiveQuery(() => db.ingredientes.toArray());
   const [sel, setSel] = useState<number[]>([]);
+  const [gmds, setGmds] = useState<Record<number, string>>({});
   if (!formulas || !ingredientes) return null;
   if (formulas.length < 2) return <div className="dica">Cadastre pelo menos duas fórmulas em Nutrição para comparar. Ou use “Dois rótulos”.</div>;
   const lista = formulas.slice().sort((a, b) => a.tipo.localeCompare(b.tipo) || a.nome.localeCompare(b.nome, 'pt-BR'));
   const alternar = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 4 ? s : [...s, id]));
-  const produtos: ProdutoComp[] = sel.map((id) => formulas.find((f) => f.id === id)).filter((f) => !!f)
-    .map((f) => ({ nome: f!.nome, tipo: f!.tipo, consumoPctPV: f!.consumoPctPV, r: calcularFormula(f!.itens, ingredientes) }));
+  const escolhidas = sel.map((id) => formulas.find((f) => f.id === id)).filter((f) => !!f).map((f) => f!);
+  const produtos: ProdutoComp[] = escolhidas.map((f) => ({ nome: f.nome, tipo: f.tipo, consumoPctPV: f.consumoPctPV, r: calcularFormula(f.itens, ingredientes),
+    gmd: num(gmds[f.id!] ?? '') ?? GMD_REFERENCIA[f.tipo] }));
   return (
     <>
       <div className="cartao">
@@ -67,17 +71,29 @@ function DaBiblioteca({ pesoKg, cabecas }: { pesoKg: number; cabecas: number }) 
           </label>
         ))}
       </div>
-      {produtos.length >= 2 ? <Resultado res={compararProdutos(produtos, pesoKg, cabecas)} cabecas={cabecas} pesoKg={pesoKg} />
+      {escolhidas.length > 0 && (
+        <div className="cartao" data-testid="gmdFormulas">
+          <b>Ganho de peso esperado com cada uma</b>
+          <p className="mudo" style={{ fontSize: 14 }}>Serve para o custo da @ produzida. Vazio = a referência do tipo.</p>
+          <div className="grade">
+            {escolhidas.map((f) => (
+              <CampoNumero key={f.id} rotulo={`GMD com ${f.nome}`} valor={gmds[f.id!] ?? ''} aoMudar={(v) => setGmds((g) => ({ ...g, [f.id!]: v }))}
+                unidade="kg/d" nome={`cmpGmdF${f.id}`} dica={gmds[f.id!] ? undefined : `Vazio = ${br(GMD_REFERENCIA[f.tipo])} kg/dia`} />
+            ))}
+          </div>
+        </div>
+      )}
+      {produtos.length >= 2 ? <Resultado res={compararProdutos(produtos, pesoKg, cabecas, rendimento)} cabecas={cabecas} pesoKg={pesoKg} rendimento={rendimento} />
         : <><p className="mudo">Marque pelo menos duas fórmulas.</p><BotaoPdf pronto={false} gerar={() => null} /></>}
     </>
   );
 }
 
-type Campos = Record<'nome' | 'preco' | 'consumo' | 'ms' | 'pb' | 'ndt' | 'ca' | 'p' | 'fb' | 'cobre' | 'manganes' | 'sodio' | 'monensina' | 'ureiaTeor', string>;
+type Campos = Record<'nome' | 'preco' | 'consumo' | 'gmd' | 'ms' | 'pb' | 'ndt' | 'ca' | 'p' | 'fb' | 'cobre' | 'manganes' | 'sodio' | 'monensina' | 'ureiaTeor', string>;
 interface Rotulo { v: Campos; tipo: TipoFormula; consumoRotulo: string | null; lido: boolean }
-const novo = (): Rotulo => ({ v: { nome: '', preco: '', consumo: '', ms: '90', pb: '', ndt: '', ca: '', p: '', fb: '', cobre: '', manganes: '', sodio: '', monensina: '', ureiaTeor: '' }, tipo: 'proteinado', consumoRotulo: null, lido: false });
+const novo = (): Rotulo => ({ v: { nome: '', preco: '', consumo: '', gmd: '', ms: '90', pb: '', ndt: '', ca: '', p: '', fb: '', cobre: '', manganes: '', sodio: '', monensina: '', ureiaTeor: '' }, tipo: 'proteinado', consumoRotulo: null, lido: false });
 
-function PorRotulo({ pesoKg, cabecas }: { pesoKg: number; cabecas: number }) {
+function PorRotulo({ pesoKg, cabecas, rendimento }: { pesoKg: number; cabecas: number; rendimento: number }) {
   const [prods, setProds] = useState<Rotulo[]>([novo(), novo()]);
   const muda = (i: number, p: Partial<Rotulo>) => setProds((ps) => ps.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const produtos: ProdutoComp[] = [];
@@ -90,13 +106,13 @@ function PorRotulo({ pesoKg, cabecas }: { pesoKg: number; cabecas: number }) {
     produtos.push(produtoAvulso(nome, x.tipo, consumo, {
       ms: n('ms') ?? 90, pb: n('pb') ?? 0, ndt: n('ndt') ?? 0, ca: n('ca') ?? 0, p: n('p') ?? 0,
       fb: n('fb'), cobre: n('cobre'), manganes: n('manganes'), sodio: n('sodio'), monensina: n('monensina'), ureiaTeor: n('ureiaTeor'), preco: preco ?? 0,
-    }, (['pb', 'ndt', 'ca', 'p'] as const).filter((k) => n(k) == null)));
+    }, (['pb', 'ndt', 'ca', 'p'] as const).filter((k) => n(k) == null), n('gmd') ?? GMD_REFERENCIA[x.tipo]));
   });
   return (
     <>
       {prods.map((x, i) => <CartaoRotulo key={i} i={i} x={x} pesoKg={pesoKg} muda={(p) => muda(i, p)} />)}
       {faltando.length ? <><p className="mudo">Falta {faltando.join(' e ')}.</p><BotaoPdf pronto={false} gerar={() => null} /></>
-        : <Resultado res={compararProdutos(produtos, pesoKg, cabecas)} cabecas={cabecas} pesoKg={pesoKg} />}
+        : <Resultado res={compararProdutos(produtos, pesoKg, cabecas, rendimento)} cabecas={cabecas} pesoKg={pesoKg} rendimento={rendimento} />}
     </>
   );
 }
@@ -128,6 +144,8 @@ function CartaoRotulo({ i, x, pesoKg, muda }: { i: number; x: Rotulo; pesoKg: nu
         <CampoNumero rotulo="Consumo" valor={x.v.consumo} aoMudar={set('consumo')} unidade="% PV" nome={`cmpConsumo${i}`}
           dica={`${x.v.consumo ? '' : `Vazio = ${br(TIPOS[x.tipo].consumoPctPV * 100)}%. `}${fmtNum(pesoKg * consumoFrac * 1000, 0)} g/cab/dia`} />
       </div>
+      <CampoNumero rotulo="Ganho de peso esperado (GMD)" valor={x.v.gmd} aoMudar={set('gmd')} unidade="kg/d" nome={`cmpGmd${i}`}
+        dica={`${x.v.gmd ? '' : `Vazio = ${br(GMD_REFERENCIA[x.tipo])} kg/dia. `}Serve para o custo da @ produzida`} />
       <details open={!x.lido}>
         <summary style={{ fontWeight: 600, margin: '6px 0 10px', cursor: 'pointer' }}>Níveis de garantia (do rótulo)</summary>
         <div className="grade">
@@ -149,29 +167,31 @@ function CartaoRotulo({ i, x, pesoKg, muda }: { i: number; x: Rotulo; pesoKg: nu
 }
 
 const ICONE: Record<string, string> = { bom: '✅', atencao: '🔔', ruim: '⚠️' };
-const ICONE_CONCLUSAO: Record<string, string> = { tiposDiferentes: '🔔', melhorTipo: '🏆', melhorCusto: '💰', criticos: '⚠️' };
+const ICONE_CONCLUSAO: Record<string, string> = { tiposDiferentes: '🔔', melhorTipo: '🏆', melhorCusto: '💰', menorArroba: '🥇', criticos: '⚠️' };
 
-function Resultado({ res, cabecas, pesoKg }: { res: ResultadoComp; cabecas: number; pesoKg: number }) {
-  const { linhas, melhorTipo, melhorCusto } = res;
+function Resultado({ res, cabecas, pesoKg, rendimento }: { res: ResultadoComp; cabecas: number; pesoKg: number; rendimento: number }) {
+  const { linhas, melhorTipo, melhorCusto, menorArroba } = res;
   const chaveNome = NUTRIENTE_CHAVE[linhas[0].tipo].nome;
   return (
     <>
       <h2>Resultado</h2>
       {conclusoesComparar(res).map((c) => (
-        <div key={c.id} className={`alerta ${c.nivel}`} data-testid={c.id === 'melhorTipo' || c.id === 'melhorCusto' ? c.id : undefined}>
+        <div key={c.id} className={`alerta ${c.nivel}`} data-testid={c.id === 'melhorTipo' || c.id === 'melhorCusto' || c.id === 'menorArroba' ? c.id : undefined}>
           <span className="ic">{ICONE_CONCLUSAO[c.id ?? ''] ?? ICONE[c.nivel]}</span>
           <div><b>{c.titulo}</b>{c.texto}</div>
         </div>
       ))}
       <div className="cartao rolagem">
         <table className="tab comparar" data-testid="tabelaComparar">
-          <thead><tr><th></th>{linhas.map((l, i) => <th key={i} className="n">{l.nome}{i === melhorTipo ? ' 🏆' : ''}{i === melhorCusto ? ' 💰' : ''}</th>)}</tr></thead>
+          <thead><tr><th></th>{linhas.map((l, i) => <th key={i} className="n">{l.nome}{i === melhorTipo ? ' 🏆' : ''}{i === melhorCusto ? ' 💰' : ''}{i === menorArroba ? ' 🥇' : ''}</th>)}</tr></thead>
           <tbody>
             <tr><td>Tipo</td>{linhas.map((l, i) => <td key={i} className="n">{TIPOS[l.tipo].nome.split(' (')[0]}</td>)}</tr>
             <tr><td>Preço</td>{linhas.map((l, i) => <td key={i} className="n">{rs(l.custoKg)}/kg</td>)}</tr>
             <tr><td>Consumo</td>{linhas.map((l, i) => <td key={i} className="n">{fmtNum(l.gDia, 0)} g/cab/dia</td>)}</tr>
             <tr><td><b>Gasto por cabeça/dia</b></td>{linhas.map((l, i) => <td key={i} className="n"><b>{rs(l.custoDia)}</b></td>)}</tr>
             <tr><td>Gasto em 30 dias{cabecas > 1 ? ` (${cabecas} cab)` : ''}</td>{linhas.map((l, i) => <td key={i} className="n">{rs(l.custoMes, 0)}</td>)}</tr>
+            <tr><td>GMD esperado</td>{linhas.map((l, i) => <td key={i} className="n">{l.gmd == null ? '—' : `${fmtNum(l.gmd, 3)} kg/dia`}</td>)}</tr>
+            <tr data-testid="linhaCustoArroba"><td><b>Custo da @ produzida</b></td>{linhas.map((l, i) => <td key={i} className="n"><b>{rs(l.custoArroba)}</b></td>)}</tr>
             <tr><td>R$ por kg de {res.mesmoTipo ? chaveNome : 'nutriente principal'}</td>{linhas.map((l, i) => <td key={i} className="n">{rs(l.chave.custoKg)}</td>)}</tr>
             {linhas[0].avaliacao.map((a0, k) => (
               <tr key={a0.chave}>
@@ -188,7 +208,8 @@ function Resultado({ res, cabecas, pesoKg }: { res: ResultadoComp; cabecas: numb
         </table>
       </div>
       <p className="mudo" style={{ fontSize: 14 }}>✅ dentro da faixa · 🔔 um pouco fora · ⚠️ crítico. As faixas dos minerais dependem do consumo de cada produto. Confirme com o seu nutricionista.</p>
-      <BotaoPdf gerar={(h) => pdfComparar(res, { pesoKg, cabecas }, h)} />
+      <p className="mudo" style={{ fontSize: 14 }}>Custo da @ produzida = gasto do produto por cabeça por dia ÷ @ ganhas por dia (GMD × {fmtNum(rendimento * 100, 1)}% de rendimento das Configurações ÷ 15). Conta só o produto, sem o pasto e os outros gastos.</p>
+      <BotaoPdf gerar={(h) => pdfComparar(res, { pesoKg, cabecas, rendimento }, h)} />
     </>
   );
 }

@@ -1,9 +1,21 @@
 // Comparação de produtos (suplementos, rações, núcleos) dentro da Simulação. Funções puras, testadas em comparar.test.ts.
-import { calcularFormula, TIPOS, type IngredienteNut, type ResultadoFormula, type TipoFormula } from './nutricao';
+import { calcularFormula, custoArrobaNutricao, TIPOS, type IngredienteNut, type ResultadoFormula, type TipoFormula } from './nutricao';
 import { avaliarNutrientes, type AvaliacaoNut, type ChaveNut } from './faixas';
 
-/** ausentes: nutrientes que o rótulo não trouxe (ficam "sem dado", não contam como zero). */
-export interface ProdutoComp { nome: string; tipo: TipoFormula; r: ResultadoFormula; consumoPctPV: number; ausentes?: ChaveNut[] }
+/**
+ * ausentes: nutrientes que o rótulo não trouxe (ficam "sem dado", não contam como zero).
+ * gmd: ganho de peso esperado com o produto (kg/dia), para o custo da @ produzida. Vazio = sem essa conta.
+ */
+export interface ProdutoComp { nome: string; tipo: TipoFormula; r: ResultadoFormula; consumoPctPV: number; ausentes?: ChaveNut[]; gmd?: number | null }
+
+/**
+ * GMD de partida de cada tipo de produto, só para preencher a conta do custo da @ (o produtor troca pelo que espera).
+ * Sal mineral e proteinado: ganho típico de pasto com suplemento leve; RIP, TIP e confinamento: as mesmas referências
+ * da Nova Fórmula (sugestoesFormula.referenciaDaFase).
+ */
+export const GMD_REFERENCIA: Record<TipoFormula, number> = {
+  sal_mineral: 0.4, proteinado: 0.3, proteico_energetico: 0.5, rip: 0.75, creep: 0.8, tip: 0.95, confinamento: 1.5, outro: 0.5,
+};
 
 /** O nutriente que mais pesa no preço de cada tipo: é por ele que medimos o custo-benefício. */
 export const NUTRIENTE_CHAVE: Record<TipoFormula, { chave: 'pb' | 'ndt' | 'p'; nome: string }> = {
@@ -24,6 +36,8 @@ export interface LinhaComp {
   ureiaAcima: boolean;
   criticos: number; atencao: number; pontos: number; // pontos: quanto menor, mais perto das faixas
   chave: { nome: string; valor: number; custoKg: number | null }; // R$ por kg do nutriente-chave entregue
+  /** GMD esperado (kg/dia) e custo da @ produzida só com o produto (diária ÷ @ ganhas por dia). */
+  gmd: number | null; custoArroba: number | null;
 }
 
 export interface ResultadoComp {
@@ -32,9 +46,11 @@ export interface ResultadoComp {
   melhorTipo: number | null; // índice do produto mais adequado ao tipo
   melhorCusto: number | null; // índice do melhor custo-benefício
   criterioCusto: 'nutriente' | 'diaria';
+  menorArroba: number | null; // índice do menor custo da @ produzida (quando dá para calcular em pelo menos dois; crítico só ganha se todos forem)
 }
 
-export function compararProdutos(produtos: ProdutoComp[], pesoKg: number, cabecas: number): ResultadoComp {
+/** rendimento: rendimento de carcaça das Configurações (0,5 = 50%), o mesmo do custo da @ da Nova Fórmula e do lote. */
+export function compararProdutos(produtos: ProdutoComp[], pesoKg: number, cabecas: number, rendimento = 0.5): ResultadoComp {
   const linhas: LinhaComp[] = produtos.map((p) => {
     const ausentes = new Set<ChaveNut>(p.ausentes ?? []);
     if (ausentes.has('ca') || ausentes.has('p')) ausentes.add('caP');
@@ -53,10 +69,12 @@ export function compararProdutos(produtos: ProdutoComp[], pesoKg: number, cabeca
       gDia: kgDia * 1000, custoDia, custoMes: custoDia * 30 * Math.max(1, cabecas),
       avaliacao, ureiaAcima, criticos, atencao, pontos: criticos * 3 + atencao,
       chave: { nome: nc.nome, valor, custoKg: valor > 0 && p.r.custoKg > 0 ? p.r.custoKg / (valor / 100) : null },
+      gmd: p.gmd != null && p.gmd > 0 ? p.gmd : null,
+      custoArroba: custoDia > 0 ? custoArrobaNutricao(custoDia, p.gmd ?? null, rendimento) : null,
     };
   });
   const mesmoTipo = new Set(linhas.map((l) => l.tipo)).size <= 1;
-  if (linhas.length < 2) return { linhas, mesmoTipo, melhorTipo: null, melhorCusto: null, criterioCusto: 'nutriente' };
+  if (linhas.length < 2) return { linhas, mesmoTipo, melhorTipo: null, melhorCusto: null, criterioCusto: 'nutriente', menorArroba: null };
 
   // Mais adequado ao tipo: menos itens fora da faixa; empate = mais do nutriente-chave.
   let melhorTipo = 0;
@@ -78,10 +96,14 @@ export function compararProdutos(produtos: ProdutoComp[], pesoKg: number, cabeca
     const atual = melhorCusto == null ? Infinity : criterioCusto === 'nutriente' ? linhas[melhorCusto].chave.custoKg! : linhas[melhorCusto].custoDia;
     if (v < atual) melhorCusto = i;
   }
-  return { linhas, mesmoTipo, melhorTipo, melhorCusto, criterioCusto };
+  // Menor custo da @ produzida: também só entre os sem problema crítico (quando houver algum).
+  const comArroba = (seguros.length ? seguros : linhas.map((l, i) => ({ l, i }))).filter(({ l }) => l.custoArroba != null);
+  let menorArroba: number | null = null;
+  if (linhas.filter((l) => l.custoArroba != null).length >= 2) for (const { l, i } of comArroba) if (menorArroba == null || l.custoArroba! < linhas[menorArroba].custoArroba!) menorArroba = i;
+  return { linhas, mesmoTipo, melhorTipo, melhorCusto, criterioCusto, menorArroba };
 }
 
 /** Produto digitado ou lido da foto vira uma "fórmula" de um ingrediente só (100%). */
-export function produtoAvulso(nome: string, tipo: TipoFormula, consumoPctPV: number, ing: Omit<IngredienteNut, 'id' | 'nome'>, ausentes?: ChaveNut[]): ProdutoComp {
-  return { nome, tipo, consumoPctPV, ausentes, r: calcularFormula([{ ingredienteId: 1, qtd: 100 }], [{ ...ing, id: 1, nome }]) };
+export function produtoAvulso(nome: string, tipo: TipoFormula, consumoPctPV: number, ing: Omit<IngredienteNut, 'id' | 'nome'>, ausentes?: ChaveNut[], gmd?: number | null): ProdutoComp {
+  return { nome, tipo, consumoPctPV, ausentes, gmd, r: calcularFormula([{ ingredienteId: 1, qtd: 100 }], [{ ...ing, id: 1, nome }]) };
 }
