@@ -68,6 +68,7 @@ export function Nutricao() {
         {aba === 'ingredientes' && (
           <>
             {podeMudar && <Link to="/nutricao/ingrediente/novo" className="btn largo" style={{ marginBottom: 14 }}>+ Novo ingrediente</Link>}
+            {veDinheiro && <Link to="/simular?aba=comparar&modo=ingredientes" className="btn sec largo" style={{ marginBottom: 14 }} data-testid="nutCompararIng">🌽 Comparar ingredientes: qual comprar</Link>}
             <div className="dica">Valores na matéria natural, como no rótulo. Ajuste o preço que você paga e, para núcleos e sais, copie a composição do rótulo.
               {podeMudar && <> Tem o saco do produto? Em <b>+ Novo ingrediente</b>, tire uma foto da tabela do rótulo e o app preenche.</>}</div>
             <div className="cartao rolagem">

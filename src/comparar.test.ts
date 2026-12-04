@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { compararProdutos, produtoAvulso } from './comparar';
+import { compararIngredientes, compararProdutos, precoQueEmpata, produtoAvulso } from './comparar';
+import { conclusoesIngredientes, pdfCompararIngredientes } from './simulacaoPdf';
 
 const base = { ms: 92, ndt: 55, ca: 5, p: 1.5, fb: 8, cobre: 200, manganes: 250 };
 
@@ -69,5 +70,49 @@ describe('comparar produtos', () => {
   });
   it('um produto só não tem vencedor', () => {
     expect(compararProdutos([produtoAvulso('X', 'rip', 0.007, { ...base, pb: 20, preco: 2 })], 300, 1).melhorTipo).toBeNull();
+  });
+});
+
+describe('comparar ingredientes (compra)', () => {
+  const milho = { ms: 88, pb: 8, ndt: 78, ca: 0.03, p: 0.25, preco: 1.2 };
+  const ddg = { ms: 90, pb: 30, ndt: 77, ca: 0.05, p: 0.8, preco: 1.6 };
+  it('milho × DDG: DDG é a proteína mais barata, milho a energia mais barata', () => {
+    const r = compararIngredientes([{ nome: 'Milho', ing: milho }, { nome: 'DDG', ing: ddg }]);
+    // milho: 1,20 ÷ 8% = R$ 15,00/kg PB; 1,20 ÷ 78% = R$ 1,538/kg NDT. DDG: 1,60 ÷ 30% = R$ 5,333; 1,60 ÷ 77% = R$ 2,078
+    expect(r.linhas[0].rsKg.pb).toBeCloseTo(15, 6);
+    expect(r.linhas[1].rsKg.pb).toBeCloseTo(5.3333, 3);
+    expect(r.linhas[0].rsKg.ndt).toBeCloseTo(1.5385, 3);
+    expect(r.maisBarato.pb).toBe(1);
+    expect(r.maisBarato.ndt).toBe(0);
+    expect(r.maisBarato.p).toBeNull(); // fósforo abaixo de 1% não entra na disputa
+    expect(r.linhas[0].precoTon).toBe(1200);
+    expect(r.linhas[0].precoKgMs).toBeCloseTo(1.3636, 3);
+    // DDG empata na energia em 1,538 × 77% = R$ 1,18/kg
+    expect(precoQueEmpata(r.linhas[0], r.linhas[1], 'ndt')).toBeCloseTo(1.1846, 3);
+    const c = conclusoesIngredientes(r);
+    expect(c.map((x) => x.id)).toEqual(['barato_pb', 'barato_ndt', 'cadaUm']);
+    expect(c[2].texto).toMatch(/R\$\s1,18 o kg/);
+  });
+  it('dois núcleos: fósforo mais barato e o mais barato na tonelada de ração', () => {
+    const a = { ms: 95, pb: 30, ndt: 20, ca: 8, p: 2.5, preco: 3.0 };
+    const b = { ms: 95, pb: 25, ndt: 20, ca: 10, p: 4, preco: 4.0 };
+    const r = compararIngredientes([{ nome: 'Núcleo A', ing: a, kgPorTon: 60 }, { nome: 'Núcleo B', ing: b, kgPorTon: 40 }]);
+    // A: 3 ÷ 2,5% = R$ 120/kg P; B: 4 ÷ 4% = R$ 100. Por tonelada: A 60 × 3 = R$ 180; B 40 × 4 = R$ 160
+    expect(r.maisBarato.p).toBe(1);
+    expect(r.maisBarato.pb).toBe(0);
+    expect(r.linhas[0].custoTonRacao).toBe(180);
+    expect(r.menorPorTon).toBe(1);
+    expect(conclusoesIngredientes(r).map((x) => x.id)).toContain('menorPorTon');
+  });
+  it('proteína de ureia leva aviso; sem preço não entra na conta', () => {
+    const ureia = { ms: 98, pb: 281, ndt: 0, ca: 0, p: 0, preco: 4.5, ureia: true };
+    const soja = { ms: 89, pb: 45, ndt: 73, ca: 0.3, p: 0.58, preco: 2.67 };
+    const r = compararIngredientes([{ nome: 'Ureia', ing: ureia }, { nome: 'Soja', ing: soja }, { nome: 'Sem preço', ing: { ...soja, preco: 0 } }]);
+    expect(r.maisBarato.pb).toBe(0);
+    expect(r.linhas[2].rsKg.pb).toBeNull();
+    expect(conclusoesIngredientes(r)[0].texto).toContain('ureia');
+    expect(r.maisBarato.ndt).toBeNull(); // só a soja tem NDT com preço
+    const pdf = pdfCompararIngredientes(r, '2026-12-04');
+    expect(pdf.nomeArquivo).toMatch(/comparar-ingredientes/);
   });
 });

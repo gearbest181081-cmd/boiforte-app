@@ -5,7 +5,7 @@ import { fmtData, fmtNum, somaDias } from './calc';
 import type { Bloco, Tabela } from './exportar';
 import type { ResultadoSimulador } from './simulacao';
 import type { AnoProjecao } from './cria';
-import { NUTRIENTE_CHAVE, type ResultadoComp } from './comparar';
+import { NOME_CHAVE_COMPRA, NUTRIENTE_CHAVE, precoQueEmpata, type ChaveCompra, type ResultadoComp, type ResultadoIng } from './comparar';
 import { fmtValor, nivelStatus, ROTULO_STATUS, textoFaixa, type AvaliacaoNut } from './faixas';
 import { TIPOS, type TipoFormula } from './nutricao';
 import { nomeArquivo } from './relatorioPesagem';
@@ -280,6 +280,80 @@ export function pdfComparar(res: ResultadoComp, p: { pesoKg: number; cabecas: nu
         ['Rendimento de carcaça', `${fmtNum((p.rendimento ?? 0.5) * 100, 1)}% (custo da @ = gasto do produto ÷ @ ganhas; sem pasto e outros gastos)`],
       ], fecho(hoje)),
     ],
+  };
+}
+
+// ---------- Comparar ingredientes (compra) ----------
+
+const CHAVES_COMPRA: ChaveCompra[] = ['pb', 'ndt', 'p'];
+const CURTO_COMPRA: Record<ChaveCompra, string> = { pb: 'PB', ndt: 'NDT', p: 'fósforo' };
+
+export function conclusoesIngredientes(res: ResultadoIng): Conclusao[] {
+  const { linhas } = res;
+  const out: Conclusao[] = [];
+  for (const k of CHAVES_COMPRA) {
+    const i = res.maisBarato[k];
+    if (i == null) continue;
+    const l = linhas[i];
+    const outros = linhas.filter((o, j) => j !== i && o.rsKg[k] != null).map((o) => `${o.nome}: ${rs(o.rsKg[k])}`).join('; ');
+    out.push({
+      id: `barato_${k}`, nivel: 'bom',
+      titulo: `${k === 'p' ? 'Fósforo mais barato' : k === 'pb' ? 'Proteína mais barata' : 'Energia mais barata'}: ${l.nome}`,
+      texto: `Cada kg de ${CURTO_COMPRA[k]} sai por ${rs(l.rsKg[k])}. ${outros}.`
+        + (k === 'pb' && l.temUreia ? ' Atenção: parte dessa proteína vem de ureia, que tem limite de uso e não substitui toda a proteína verdadeira.' : ''),
+    });
+  }
+  // Dois ingredientes e cada um ganha numa coisa: diz até quanto o outro poderia custar para empatar.
+  const { pb, ndt } = res.maisBarato;
+  if (linhas.length === 2 && pb != null && ndt != null && pb !== ndt) {
+    const a = linhas[ndt], b = linhas[pb]; // a ganha na energia, b ganha na proteína
+    const empata = precoQueEmpata(a, b, 'ndt');
+    out.push({
+      id: 'cadaUm', nivel: 'atencao',
+      titulo: 'Cada um ganha numa coisa',
+      texto: `${b.nome} é a proteína mais barata e ${a.nome} é a energia mais barata. Compre pensando no que falta na sua dieta.`
+        + (empata != null ? ` Para ${b.nome} ganhar também na energia, teria que custar até ${rs(empata)} o kg.` : ''),
+    });
+  }
+  const t = res.menorPorTon != null ? linhas[res.menorPorTon] : null;
+  if (t) out.push({
+    id: 'menorPorTon', nivel: 'bom',
+    titulo: `Mais barato na mistura: ${t.nome}`,
+    texto: `Gasta ${rs(t.custoTonRacao)} por tonelada de ração (${fmtNum(t.kgPorTon, 1)} kg por tonelada). `
+      + linhas.filter((o, j) => j !== res.menorPorTon && o.custoTonRacao != null).map((o) => `${o.nome}: ${rs(o.custoTonRacao)}`).join('; ') + '.',
+  });
+  if (!out.length) out.push({ id: 'semConta', nivel: 'atencao', titulo: 'Faltam números para comparar', texto: 'Confira o preço e os nutrientes (PB, NDT, fósforo) de cada ingrediente no cadastro.' });
+  return out;
+}
+
+export function pdfCompararIngredientes(res: ResultadoIng, hoje: string): RelatorioSimulacao {
+  const { linhas } = res;
+  const pct2 = (v: number) => `${fmtNum(v, 2)}%`;
+  const tabela: Tabela = {
+    titulo: 'Ingrediente a ingrediente',
+    cabecalho: ['', ...linhas.map((l) => l.nome)],
+    larguras: [1.4, ...linhas.map(() => 1)],
+    linhas: [
+      ['Preço por kg', ...linhas.map((l) => rs(l.preco))],
+      ['Preço por tonelada', ...linhas.map((l) => rs(l.precoTon, 0))],
+      ['Matéria seca', ...linhas.map((l) => pct2(l.ms))],
+      ['Preço por kg de matéria seca', ...linhas.map((l) => rs(l.precoKgMs))],
+      ['Proteína (PB)', ...linhas.map((l) => pct2(l.pb) + (l.temUreia ? ' (com ureia)' : ''))],
+      ['NDT', ...linhas.map((l) => pct2(l.ndt))],
+      ['Cálcio', ...linhas.map((l) => pct2(l.ca))],
+      ['Fósforo', ...linhas.map((l) => pct2(l.p))],
+      ...CHAVES_COMPRA.filter((k) => linhas.some((l) => l.rsKg[k] != null)).map((k) => [`R$ por kg de ${NOME_CHAVE_COMPRA[k]}`, ...linhas.map((l, i) => rs(l.rsKg[k]) + (res.maisBarato[k] === i ? ' (mais barato)' : ''))]),
+      ...(linhas.some((l) => l.custoTonRacao != null) ? [
+        ['Quanto vai por tonelada de ração', ...linhas.map((l) => (l.kgPorTon == null ? '—' : `${fmtNum(l.kgPorTon, 1)} kg`))],
+        ['Gasto por tonelada de ração', ...linhas.map((l) => rs(l.custoTonRacao))],
+      ] : []),
+    ],
+    nota: 'Teores na matéria natural, como no rótulo. R$ por kg do nutriente = preço por kg ÷ teor. Confirme com o seu nutricionista.',
+  };
+  return {
+    titulo: 'Simulação: qual ingrediente comprar?',
+    nomeArquivo: arquivo('comparar-ingredientes', hoje),
+    blocos: [...conclusoesIngredientes(res).map(quadro), { ...tabela, nota: `${tabela.nota} ${fecho(hoje)}` }],
   };
 }
 

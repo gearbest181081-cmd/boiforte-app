@@ -97,6 +97,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'foto rotulo tabela nutricional produto ingrediente cadastrar novo saco embalagem' },
   { id: 'comparar', icone: '🔍', titulo: 'Comparar dois produtos', descricao: 'Qual suplemento vale mais a pena pelo preço', para: '/simular?aba=comparar', secao: 'racao', acesso: 'dinheiro',
     palavras: 'comparar produto suplemento proteinado melhor preco custo beneficio rotulo marca' },
+  { id: 'compararIng', icone: '🌽', titulo: 'Comparar ingredientes', descricao: 'Qual comprar: milho ou DDG, um núcleo ou outro', para: '/simular?aba=comparar&modo=ingredientes', secao: 'racao', acesso: 'dinheiro',
+    palavras: 'comparar ingrediente milho ddg nucleo farelo soja sorgo compra comprar preco proteina energia ndt tonelada cotacao' },
 
   // ---------- Dinheiro ----------
   { id: 'financeiro', icone: '💵', titulo: 'Dinheiro da fazenda', curto: 'Dinheiro', descricao: 'Resultado do ano, entradas e saídas do caixa', para: '/financeiro', secao: 'dinheiro', acesso: 'dinheiro',
