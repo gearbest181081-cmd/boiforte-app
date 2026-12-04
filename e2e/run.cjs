@@ -33,7 +33,9 @@ function confere(cond, msg) {
   const baixarPdfSim = async (pg, nomeEsperado, salvarComo) => {
     const fsx = require('node:fs');
     const botao = pg.getByTestId('gerarPdf').getByRole('button');
-    await botao.scrollIntoViewIfNeeded();
+    // o aviso do PDF anterior e a barra de baixo ficam por cima do fim da tela: espera o aviso sumir e põe o botão no meio
+    await pg.locator('.toast').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+    await botao.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     const [d] = await Promise.all([pg.waitForEvent('download'), botao.click()]);
     const nome = d.suggestedFilename();
     const destino = path.join(FOTOS, salvarComo || nome);
