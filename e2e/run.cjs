@@ -692,7 +692,7 @@ function confere(cond, msg) {
     console.log('18. Exemplo e tela escura');
     await page.getByRole('link', { name: 'Menu', exact: true }).click();
     await page.getByRole('button', { name: 'Carregar exemplo' }).click();
-    await page.getByText('Fêmea — 4º lote').waitFor();
+    await page.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
     confere(true, 'exemplo carregado');
     await foto('08-inicio-exemplo');
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -896,13 +896,13 @@ function confere(cond, msg) {
       await page.context().setOffline(true);
       await entrarComo('11111111-1111-4111-8111-111111111111', 'produtor@exemplo.com');
       await page.reload().catch(() => {});
-      await page.getByText('Fêmea — 4º lote').waitFor();
+      await page.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
       confere(true, 'sem internet, quem já entrou abre o app direto com os dados');
       await page.context().setOffline(false);
       await entrarComo('22222222-2222-4222-8222-222222222222', 'outra@exemplo.com');
       await page.reload();
       await page.getByTestId('outraConta').waitFor();
-      confere(!(await page.getByText('Fêmea — 4º lote').count()), 'outra conta no mesmo celular não vê os dados de quem usava antes');
+      confere(!(await page.getByText('Fêmea — 4º lote', { exact: true }).count()), 'outra conta no mesmo celular não vê os dados de quem usava antes');
       await foto('21-outra-conta');
       await page.getByRole('button', { name: /Voltar e entrar com/ }).click();
       await page.getByTestId('entrarSenha').waitFor();
@@ -928,7 +928,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p2.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('11111111-1111-4111-8111-111111111111', 'produtor@exemplo.com')); await p2.reload(); }
       await p2.getByRole('link', { name: 'Menu', exact: true }).click();
       await p2.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p2.getByText('Fêmea — 4º lote').waitFor();
+      await p2.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
       const loteId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
       const formulaId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('formulas').objectStore('formulas').getAll(); t.onsuccess = () => ok(t.result[0]?.id ?? 'nova'); }; }));
       const propId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
@@ -1129,7 +1129,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p3.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('22222222-2222-4222-8222-222222222222', 'rastro@exemplo.com')); await p3.reload(); }
       await p3.getByRole('link', { name: 'Menu', exact: true }).click();
       await p3.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p3.getByText('Fêmea — 4º lote').waitFor();
+      await p3.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
       await p3.goto(URL + '#/rastreabilidade');
       await p3.getByTestId('notaRastro').waitFor();
       const notaAntes = Number((await p3.getByTestId('notaRastro').innerText()).match(/(\d+) de 100/)[1]);
@@ -1227,7 +1227,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'trazer@exemplo.com')); await p4.reload(); }
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p4.getByText('Fêmea — 4º lote').waitFor();
+      await p4.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.goto(URL + '#/trazer');
       await p4.getByTestId('escolherPlanilha').waitFor();
@@ -1277,7 +1277,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'nota@exemplo.com')); await p4.reload(); }
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p4.getByText('Fêmea — 4º lote').waitFor();
+      await p4.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
       const notas = path.join(__dirname, '..', 'src', '__notas__');
       await p4.goto(URL + '#/lotes/novo');
       await p4.getByRole('button', { name: /Importar Nova Compra/ }).waitFor();
@@ -1362,7 +1362,7 @@ function confere(cond, msg) {
       await p4.reload();
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p4.getByText('Fêmea — 4º lote').waitFor();
+      await p4.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
       // Celular ligado a uma fazenda Pro (de mentira).
       await p4.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '44444444-4444-4444-8444-444444444444', nome: 'Fazenda Teste', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
       await p4.goto(URL + '#/mais');
@@ -1408,7 +1408,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p5.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('55555555-5555-4555-8555-555555555555', 'dono@exemplo.com')); await p5.reload(); }
       await p5.getByRole('link', { name: 'Menu', exact: true }).click();
       await p5.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p5.getByText('Fêmea — 4º lote').waitFor();
+      await p5.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
       // fases: só Cria, RIP, TIP e Confinamento (Recria e Engorda a pasto saíram)
       await p5.goto(URL + '#/lotes/novo');
       await p5.getByRole('radio', { name: 'RIP', exact: true }).waitFor();
@@ -1479,7 +1479,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p6.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('66666666-6666-4666-8666-666666666666', 'dono@exemplo.com')); await p6.reload(); }
       await p6.getByRole('link', { name: 'Menu', exact: true }).click();
       await p6.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p6.getByText('Fêmea — 4º lote').waitFor();
+      await p6.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
 
       // Núcleo de confinamento com sódio e monensina, digitados como no rótulo
       await p6.goto(URL + '#/nutricao/ingrediente/novo');
@@ -1566,6 +1566,55 @@ function confere(cond, msg) {
       confere(await valor('gastoCabComCompra') >= 3050, 'lote digitado: o total por cabeça já conta a compra (R$ 3.000 + frete)');
       confere(await p6.getByTestId('lancarCompraLote').count() === 0, 'lote digitado com preço não pede para lançar a compra de novo');
       await ctx6.close();
+    }
+
+    console.log('27. RIP → TIP: quanto custou cada fase, separado');
+    {
+      const ctx7 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctx7.route(/supabase\.co/, (r) => r.abort());
+      const p7 = await ctx7.newPage();
+      p7.on('pageerror', (e) => erros.push(e.message));
+      p7.on('dialog', (d) => d.accept());
+      await p7.goto(URL);
+      if (nuvemNoBuild) { await p7.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('77777777-7777-4777-8777-777777777777', 'dono@exemplo.com')); await p7.reload(); }
+      await p7.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p7.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p7.getByText('Fêmea — 4º lote', { exact: true }).waitFor();
+      await p7.goto(URL + '#/lotes');
+      await p7.getByRole('link', { name: /Macho — 1º lote/ }).click();
+      await p7.getByRole('heading', { name: 'Macho — 1º lote' }).waitFor();
+      confere(await p7.getByTestId('custoFases').count() === 0, 'lote que nunca mudou de fase não mostra o cartão das fases');
+      await p7.getByRole('link', { name: 'Passar para TIP' }).click();
+      await p7.locator('input[name=dataMudanca]').fill('2026-11-10');
+      await p7.locator('input[name=pesoMudanca]').fill('232');
+      await p7.getByTestId('custoFaseAtual').waitFor();
+      const resumoRip = await p7.getByTestId('custoFaseAtual').innerText();
+      confere(/Quanto a RIP custou/.test(resumoRip) && /28\/09\/2026 a 10\/11\/2026/.test(resumoRip), `na hora de passar, mostra quanto a RIP custou (${resumoRip.split('\n').slice(0, 2).join(' ')})`);
+      const totalRip = Number((await p7.getByTestId('custoFaseAtualTotal').innerText()).replace(/[^\d]/g, ''));
+      confere(totalRip > 0, `total da RIP R$ ${totalRip}`);
+      const arrobaRip = (await p7.getByTestId('custoFaseAtualArroba').innerText()).trim();
+      await p7.getByText('Exemplo carregado.').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+      await p7.getByTestId('custoFaseAtual').evaluate((e) => e.scrollIntoView({ block: 'end' }));
+      await p7.screenshot({ path: path.join(FOTOS, '36-quanto-a-rip-custou.png') });
+      await p7.getByRole('button', { name: 'Passar lote para TIP' }).click();
+      await p7.getByTestId('custoFases').waitFor();
+      const v7 = async (id) => Number((await p7.getByTestId(id).innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
+      const rip = await v7('custoFase-rip'), tip = await v7('custoFase-tip'), soma = await v7('custoFasesSoma');
+      confere(rip === totalRip, `depois de passar, a RIP continua com o mesmo custo (R$ ${rip})`);
+      confere(tip > 0, `a TIP tem os gastos dela (R$ ${tip})`);
+      confere(Math.abs(rip + tip - soma) <= 1, `RIP + TIP = soma das fases (R$ ${soma})`);
+      confere((await p7.getByTestId('faseArrobaGeral-rip').innerText()).trim() === arrobaRip, `custo da @ da RIP igual antes e depois de passar (${arrobaRip})`);
+      const glg = await v7('gastoLoteGeral');
+      confere(Math.abs(soma - glg) <= 1, `soma das fases bate com o gasto até hoje do lote (R$ ${glg})`);
+      for (const k of ['faseDiariaGeral', 'faseArrobaGeral']) confere(await v7(`${k}-rip`) > 0 && await v7(`${k}-tip`) > 0, `${k} da RIP e da TIP`);
+      confere(/RIP com a compra/.test(await p7.getByTestId('custoFasesCompra').innerText()), 'mostra a compra à parte e a RIP com a compra');
+      await p7.getByRole('heading', { name: 'Quanto custou cada fase' }).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+      await p7.screenshot({ path: path.join(FOTOS, '37-custo-das-fases.png') });
+      await p7.getByTestId('custoFases').screenshot({ path: path.join(FOTOS, '38-custo-das-fases-detalhe.png') });
+      await p7.getByRole('radio', { name: 'Dinheiro' }).click();
+      await p7.getByTestId('custoFases').waitFor();
+      confere(true, 'a aba Dinheiro também mostra quanto custou cada fase');
+      await ctx7.close();
     }
 
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));

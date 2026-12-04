@@ -364,3 +364,6 @@ table.tab.quanto-sai th.n { font-size: 14px; }
 .total-cabeca { margin-top: 12px; padding: 12px; border: 2px solid var(--borda); border-radius: 12px; }
 .total-cabeca .rotulo { font-weight: 700; }
 .total-cabeca .valor { font-size: 26px; font-weight: 800; margin: 2px 0; }
+/* Quanto custou cada fase (RIP, TIP...) */
+table.tab.custo-fases td b { font-size: 16px; }
+table.tab.custo-fases td.n { white-space: nowrap; }

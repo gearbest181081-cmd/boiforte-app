@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { cabecaDias, cabecasNoDia, calcularVenda, custoCompra, custoMensalFuncionario, drePeriodo, dreLote, fluxoCaixa, folhaAtiva, folhaComoFixos, NOMES_CATEGORIA, precoMinimoArrobaAnimal, precoMinimoVenda, quantoSaiPorCabeca, ratear, variacao, type LoteFin, type VendaFin } from './financeiro';
+import { custosPorFase, cabecaDias, cabecasNoDia, calcularVenda, custoCompra, custoMensalFuncionario, drePeriodo, dreLote, fluxoCaixa, folhaAtiva, folhaComoFixos, NOMES_CATEGORIA, precoMinimoArrobaAnimal, precoMinimoVenda, quantoSaiPorCabeca, ratear, variacao, type LoteFin, type VendaFin } from './financeiro';
+import { diasEntre } from './calc';
 
 describe('compra e venda (planilha)', () => {
   it('custo de compra do Macho 1º lote: 30 × 3.260 × 1,02 + 850 = R$ 100.606', () => {
@@ -236,5 +237,85 @@ describe('quanto está saindo por cabeça (Resumo do lote)', () => {
     const q = quantoSaiPorCabeca({ dre: dreLote(base), diariaNutricao: null, gmd: null, rendimento: 0.5 });
     expect(q.diaria.nutricao).toBeCloseTo(3000 / 1830, 6);
     expect(q.arroba).toEqual({ nutricao: null, geral: null });
+  });
+});
+
+describe('quanto custou cada fase (RIP e TIP separadas)', () => {
+  // 30 cabeças entram em 01/09 na RIP; passam para a TIP em 01/10; conta até 30/10
+  const lote = { id: 1, nome: 'M', dataEntrada: '2026-09-01', qtdCabecas: 30 };
+  const lanc = [
+    { data: '2026-09-01', tipo: 'despesa' as const, categoria: 'compra_animais' as const, valor: 90000, loteId: 1 },
+    { data: '2026-09-15', tipo: 'despesa' as const, categoria: 'sanidade' as const, valor: 600, loteId: 1 },
+    { data: '2026-09-30', tipo: 'despesa' as const, categoria: 'mao_obra' as const, valor: 900, loteId: 1 },
+    { data: '2026-10-01', tipo: 'despesa' as const, categoria: 'sanidade' as const, valor: 300, loteId: 1 }, // dia da mudança: TIP
+    { data: '2026-10-02', tipo: 'despesa' as const, categoria: 'sanidade' as const, valor: 999, loteId: 2 }, // outro lote
+  ];
+  const forn = [{ loteId: 1, data: '2026-09-10', custo: 300, cabecas: 30 }, { loteId: 1, data: '2026-10-05', custo: 600, cabecas: 30 }];
+  // custos gerais R$ 10/dia e salários R$ 5/dia para este lote, acumulados desde a entrada
+  const rateioAte = (d: string) => { const n = Math.max(0, diasEntre('2026-08-31', d)); return { fixos: n * 10, folha: n * 5 }; };
+  const periodos = [{ fase: 'rip', inicio: '2026-09-01', gmd: 0.8 }, { fase: 'tip', inicio: '2026-10-01', gmd: 1 }];
+  const c = custosPorFase({ lote, periodos, saidas: [], lancamentos: lanc, fornecimentos: forn, rateioAte, rendimento: 0.5, ate: '2026-10-30' });
+  const [rip, tip] = c.fases;
+
+  it('cada gasto vai para a fase em que foi lançado; o dia da mudança já é da fase nova', () => {
+    expect(c.fases.map((f) => f.fase)).toEqual(['rip', 'tip']);
+    expect(rip.nutricao).toBe(300);
+    expect(rip.maoDeObra).toBeCloseTo(900 + 30 * 5, 6);
+    expect(rip.demais).toBeCloseTo(600 + 30 * 10, 6);
+    expect(rip.geral).toBeCloseTo(300 + 1050 + 900, 6);
+    expect(tip.nutricao).toBe(600);
+    expect(tip.maoDeObra).toBeCloseTo(30 * 5, 6);
+    expect(tip.demais).toBeCloseTo(300 + 30 * 10, 6);
+    expect(rip.fim).toBe('2026-10-01');
+    expect(tip.fim).toBeNull();
+  });
+  it('dias, cabeças, por cabeça e diária de cada fase', () => {
+    expect(rip.dias).toBe(30);
+    expect(rip.cabecaDias).toBe(900);
+    expect(rip.cabecas).toBeCloseTo(30, 6);
+    expect(rip.porCabeca.geral).toBeCloseTo(2250 / 30, 6);
+    expect(rip.diaria.nutricao).toBeCloseTo(10, 6); // trato ÷ cabeças tratadas
+    expect(rip.diaria.geral).toBeCloseTo(10 + 1950 / 900, 6);
+    expect(tip.cabecaDias).toBe(900); // 01/10 a 30/10
+    expect(tip.diaria.nutricao).toBeCloseTo(20, 6);
+  });
+  it('custo da @ pelo GMD de cada fase', () => {
+    // RIP: 0,8 × 50% ÷ 15 @/dia; TIP: 1,0 × 50% ÷ 15
+    expect(rip.arroba.nutricao).toBeCloseTo(10 / (0.8 * 0.5 / 15), 6);
+    expect(tip.arroba.geral).toBeCloseTo(tip.diaria.geral! / (0.5 / 15), 6);
+    const semGmd = custosPorFase({ lote, periodos: [{ ...periodos[0], gmd: null }, periodos[1]], saidas: [], lancamentos: lanc, fornecimentos: forn, rateioAte, rendimento: 0.5, ate: '2026-10-30' });
+    expect(semGmd.fases[0].arroba.geral).toBeNull();
+  });
+  it('compra fica fora das fases; a soma das fases bate com o gasto do lote até hoje', () => {
+    expect(c.compra).toBe(90000);
+    expect(c.compraCab).toBe(3000);
+    expect(c.total.geral).toBeCloseTo(rip.geral + tip.geral, 6);
+    const r = rateioAte('2026-10-30');
+    const d = dreLote({ lote, pontos: [], saidas: [], lancamentos: lanc, fornecimentos: forn, rateio: r.fixos, rateioFolha: r.folha, precoArroba: 320, rendimento: 0.5, taxaOportunidadeMes: 0, ate: '2026-10-30' });
+    expect(c.total.geral).toBeCloseTo(quantoSaiPorCabeca({ dre: d, diariaNutricao: null, gmd: null, rendimento: 0.5 }).ateHoje.geral, 6);
+  });
+  it('gasto lançado antes da entrada fica na primeira fase; depois de hoje não entra', () => {
+    const x = custosPorFase({ lote, periodos, saidas: [], fornecimentos: [], rateioAte: () => ({ fixos: 0, folha: 0 }), rendimento: 0.5, ate: '2026-10-30',
+      lancamentos: [{ data: '2026-08-20', tipo: 'despesa', categoria: 'frete', valor: 100, loteId: 1 }, { data: '2026-11-05', tipo: 'despesa', categoria: 'frete', valor: 50, loteId: 1 }] });
+    expect(x.fases[0].demais).toBe(100);
+    expect(x.fases[1].demais).toBe(0);
+  });
+  it('venda no meio da TIP: o gasto por cabeça usa as cabeças médias da fase', () => {
+    const vendido = { ...lote, qtdCabecas: 20 };
+    const x = custosPorFase({ lote: vendido, periodos, saidas: [{ loteId: 1, data: '2026-10-15', tipo: 'venda', cabecas: 10, valorLiquido: 1 }], lancamentos: lanc, fornecimentos: forn, rateioAte, rendimento: 0.5, ate: '2026-10-30' });
+    // TIP: 30 cab de 01 a 15/10 (15 dias) + 20 cab de 16 a 30/10 (15 dias) = 750 cabeça-dias em 30 dias
+    expect(x.fases[1].cabecaDias).toBe(750);
+    expect(x.fases[1].porCabeca.geral).toBeCloseTo(x.fases[1].geral / 25, 6);
+    expect(x.fases[0].cabecaDias).toBe(900);
+  });
+  it('duas mudanças no mesmo dia: a fase do meio some e nada se perde', () => {
+    const x = custosPorFase({ lote, periodos: [periodos[0], { fase: 'confinamento', inicio: '2026-10-01', gmd: null }, periodos[1]], saidas: [], lancamentos: lanc, fornecimentos: forn, rateioAte, rendimento: 0.5, ate: '2026-10-30' });
+    expect(x.fases.map((f) => f.fase)).toEqual(['rip', 'tip']);
+    expect(x.total.geral).toBeCloseTo(c.total.geral, 6);
+  });
+  it('lote encerrado: a última fase vai até a saída', () => {
+    const x = custosPorFase({ lote: { ...lote, encerrado: true, dataSaida: '2026-10-20' }, periodos, saidas: [], lancamentos: lanc, fornecimentos: forn, rateioAte, rendimento: 0.5, ate: '2026-10-30' });
+    expect(x.fases[1].dias).toBe(19);
+    expect(x.fases[1].cabecaDias).toBe(20 * 30);
   });
 });

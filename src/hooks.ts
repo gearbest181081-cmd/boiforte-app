@@ -3,7 +3,7 @@ import { db, pontosDoLote, type Lote, type Pesagem } from './db';
 import { projetar, resumo, type Projecao, type Resumo } from './calc';
 import { alertasDoLote, type Alerta } from './alertas';
 import { hojeISO, somaDias } from './calc';
-import { pesoAlvoDoLote } from './fases';
+import { pesoAlvoDoLote, trechosDeFase } from './fases';
 
 export interface LoteInfo {
   lote: Lote;
@@ -176,7 +176,7 @@ export function useEstoque(hoje = hojeISO()): ItemEstoque[] | undefined {
 }
 
 // ---------- Financeiro e análise dos lotes ----------
-import { dreLote, folhaComoFixos, ratear, variacao, type DreLote } from './financeiro';
+import { custosPorFase, dreLote, folhaComoFixos, ratear, variacao, type CustosDasFases, type DreLote, type PeriodoFase } from './financeiro';
 import { emCarencia, pendenciasSanidade, liberacaoAbate } from './sanidade';
 import { lerConfigFin, lerConfig as lerConfigMercado } from './db';
 import type { Lancamento, CustoFixo, Venda, EventoSanitario, Lembrete, Animal, Funcionario, Grupo } from './db';
@@ -234,6 +234,36 @@ export function analisarLotes(t: Tudo, ate = hojeISO()): AnaliseLote[] {
       taxaOportunidadeMes: t.oportunidadeMes, ate,
     });
     return { info: montarInfo(l, pes, ate), dre, liberacao: liberacaoAbate(t.sanidade, l.id!) };
+  });
+}
+
+/**
+ * Quanto custou cada fase do lote (RIP, TIP...): nutrição, mão de obra, demais gastos, diária e custo da @.
+ * Lote que nunca mudou de fase: uma fase só (a atual). null: lote não encontrado.
+ */
+export function custosDasFasesDoLote(t: Tudo, loteId: number, ate = hojeISO(), gmdFaseAtual?: number | null): CustosDasFases | null {
+  const l = t.lotes.find((x) => x.id === loteId);
+  if (!l) return null;
+  const loteFin = t.lotes.map((x) => ({ id: x.id!, nome: x.nome, dataEntrada: x.dataEntrada, qtdCabecas: x.qtdCabecas, encerrado: x.encerrado, dataSaida: x.dataSaida }));
+  const cria = loteCria(t);
+  const todos = cria ? [...loteFin, cria] : loteFin;
+  const folha = folhaComoFixos(t.funcionarios);
+  const rateioAte = (d: string) => ({
+    fixos: ratear(todos, t.vendas, t.lancamentos, t.custosFixos, d).get(loteId) ?? 0,
+    folha: ratear(todos, t.vendas, [], folha, d).get(loteId) ?? 0,
+  });
+  const trechos = trechosDeFase(l, pontosDoLote(t.pesagens.filter((p) => p.loteId === loteId)), ate);
+  const periodos: PeriodoFase[] = trechos.map((tr, i) => {
+    const atual = i === trechos.length - 1;
+    // a fase atual sem duas pesagens usa a meta de GMD do lote (é a meta da fase em que ele está)
+    // gmdFaseAtual: a tela de mudar de fase já sabe o GMD com o peso do dia da mudança
+    if (atual && gmdFaseAtual != null) return { fase: tr.fase, inicio: tr.inicio, gmd: gmdFaseAtual };
+    const usaMeta = atual && tr.gmd == null && !!l.gmdMeta;
+    return { fase: tr.fase, inicio: tr.inicio, gmd: usaMeta ? l.gmdMeta! : tr.gmd, gmdDaMeta: usaMeta };
+  });
+  return custosPorFase({
+    lote: loteFin.find((x) => x.id === loteId)!, periodos, saidas: t.vendas, lancamentos: t.lancamentos,
+    fornecimentos: t.fornecimentos, rateioAte, rendimento: t.rendimento, ate,
   });
 }
 

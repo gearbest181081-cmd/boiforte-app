@@ -3,11 +3,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, FASES, pontosDoLote, type Fase } from '../db';
-import { diasEntre, fmtData, fmtKg, hojeISO, pesoEstimado, resumo } from '../calc';
+import { diasEntre, fmtData, fmtKg, hojeISO, pesoEstimado, resumo, somaDias } from '../calc';
+import { custosDasFasesDoLote, useTudo } from '../hooks';
+import { ResumoCustoFase } from '../components/CustoFases';
 import { TIPOS } from '../nutricao';
 import { CampoData, CampoEscolha, CampoNumero, num, Opcoes, Topo, useAviso } from '../components/ui';
-import { DIETA_DA_FASE, faseDaFormulaParaLote, GMD_SUGERIDO, mudarFase, nomeCurtoFase, PESO_ALVO_SUGERIDO, PROXIMA_FASE, usaPesoAlvo } from '../fases';
-import { usePapel } from '../nuvem/useNuvem';
+import { DIETA_DA_FASE, faseDaFormulaParaLote, GMD_SUGERIDO, mudarFase, nomeCurtoFase, PESO_ALVO_SUGERIDO, PROXIMA_FASE, trechosDeFase, usaPesoAlvo } from '../fases';
+import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 
 const virgula = (n: number) => String(n).replace('.', ',');
 
@@ -17,6 +19,8 @@ export function MudarFase() {
   const nav = useNavigate();
   const aviso = useAviso();
   const papel = usePapel();
+  const veDinheiro = useVeDinheiro();
+  const tudo = useTudo();
   const dados = useLiveQuery(async () => {
     const lote = await db.lotes.get(loteId);
     if (!lote) return null;
@@ -46,6 +50,24 @@ export function MudarFase() {
     escolherFase(PROXIMA_FASE[dados.lote.fase]);
     setPronto(true);
   }, [dados, pronto]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Quanto a fase que está acabando custou: os gastos até a véspera da mudança (do dia da mudança em diante já é da fase nova)
+  const custoFaseQueAcaba = useMemo(() => {
+    if (!veDinheiro || !tudo || !dados?.lote || !/^\d{4}-\d{2}-\d{2}$/.test(f.data)) return null;
+    const ate = somaDias(f.data > hojeISO() ? hojeISO() : f.data, -1);
+    const l = dados.lote;
+    const inicio = l.fases?.length ? l.fases[l.fases.length - 1].data : l.dataEntrada;
+    if (ate < inicio) return null;
+    // GMD da fase com o peso do dia da mudança (o digitado ou o estimado), igual ao que fica no histórico
+    const tr = trechosDeFase(l, dados.pontos);
+    const pesoIni = tr[tr.length - 1]?.pesoInicio ?? null;
+    const fimFase = f.data > hojeISO() ? hojeISO() : f.data;
+    const pesoFim = (num(f.peso) ?? 0) > 0 ? num(f.peso)! : pesoEstimado(dados.pontos, fimFase, l.gmdMeta);
+    const dias = diasEntre(inicio, fimFase);
+    const gmd = pesoIni != null && pesoFim != null && dias > 0 ? (pesoFim - pesoIni) / dias : null;
+    const c = custosDasFasesDoLote(tudo, loteId, ate, gmd);
+    return c?.fases[c.fases.length - 1] ?? null;
+  }, [veDinheiro, tudo, dados, f.data, f.peso, loteId]);
 
   const ordenadas = useMemo(() => {
     const tipo = DIETA_DA_FASE[f.para];
@@ -135,9 +157,11 @@ export function MudarFase() {
             <li>O lote passa de <b>{nomeCurtoFase(lote.fase)}</b> para <b>{nomePara}</b> em {fmtData(f.data)}.</li>
             <li>Dieta: {dietaAtual?.nome ?? 'nenhuma'} → <b>{dietaNova?.nome ?? 'nenhuma'}</b>.</li>
             <li>Pesagens, trato, custos e vendas continuam no mesmo lote.</li>
-            <li>A {nomeCurtoFase(lote.fase)} fica guardada no histórico, com o ganho de peso de cada fase.</li>
+            <li>A {nomeCurtoFase(lote.fase)} fica guardada no histórico, com o ganho de peso{veDinheiro ? ' e os gastos' : ''} de cada fase.</li>
           </ul>
         </div>
+
+        {custoFaseQueAcaba && tudo && <ResumoCustoFase f={custoFaseQueAcaba} fim={f.data > hojeISO() ? hojeISO() : f.data} precoArroba={tudo.precoArroba} />}
 
         <button className="btn largo" onClick={salvar} disabled={salvando}>Passar lote para {nomePara}</button>
       </main>

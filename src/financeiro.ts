@@ -249,6 +249,119 @@ export function quantoSaiPorCabeca(p: { dre: DreLote; diariaNutricao: number | n
   };
 }
 
+// ---------- Quanto custou cada fase (RIP, TIP...) ----------
+
+export interface PeriodoFase {
+  fase: string;
+  /** Dia em que a fase começou (a entrada do lote, na primeira). */
+  inicio: string;
+  /** GMD da fase (kg/dia), para o custo da @. null: sem pesagem que dê o GMD. */
+  gmd: number | null;
+  /** O GMD é a meta do lote (a fase atual ainda não tem duas pesagens). */
+  gmdDaMeta?: boolean;
+}
+
+export interface CustoFase {
+  fase: string;
+  inicio: string;
+  /** Dia em que a fase terminou (começo da próxima). null: fase atual. */
+  fim: string | null;
+  dias: number;
+  cabecaDias: number;
+  /** Cabeças médias na fase (cabeça-dias ÷ dias contados). */
+  cabecas: number;
+  nutricao: number;
+  maoDeObra: number;
+  demais: number;
+  /** nutrição + mão de obra + demais (sem a compra do gado). */
+  geral: number;
+  porCabeca: { nutricao: number | null; geral: number | null };
+  diaria: { nutricao: number | null; geral: number | null };
+  arroba: { nutricao: number | null; geral: number | null };
+  gmd: number | null;
+  gmdDaMeta: boolean;
+}
+
+export interface CustosDasFases {
+  fases: CustoFase[];
+  /** Tudo junto, para conferir com o lote. */
+  total: { nutricao: number; maoDeObra: number; demais: number; geral: number };
+  /** A compra do gado não é de nenhuma fase: é o que se pagou para o gado entrar. */
+  compra: number;
+  compraCab: number | null;
+}
+
+/**
+ * Separa os gastos do lote por fase (pedido do Luiz: quanto custou a RIP e quanto custou a TIP).
+ * Cada gasto vai para a fase em que foi lançado: até a véspera da mudança é da fase velha; do dia da mudança
+ * em diante é da fase nova. Gastos lançados antes da entrada ficam na primeira fase.
+ * - Nutrição: os tratos marcados. Diária da nutrição = trato ÷ cabeças tratadas (média dos tratos, como no Resumo).
+ * - Mão de obra: lançada no lote + salários divididos por cabeça (rateioAte devolve o acumulado até a data).
+ * - Demais: vacinas, pasto, frete... lançados no lote + os gastos gerais da fazenda divididos por cabeça.
+ * A compra do gado e o custo de oportunidade não entram nas fases. A soma das fases bate com o gasto do lote até `ate`.
+ */
+export function custosPorFase(p: {
+  lote: LoteFin; periodos: PeriodoFase[]; saidas: VendaFin[]; lancamentos: LancamentoFin[];
+  fornecimentos: (FornecimentoFin & { cabecas?: number })[];
+  /** Rateio acumulado do lote até a data (custos gerais/fixos e folha). */
+  rateioAte: (data: string) => { fixos: number; folha: number };
+  rendimento: number; ate: string;
+}): CustosDasFases {
+  const { lote, ate } = p;
+  const fimLote = lote.dataSaida && lote.dataSaida < ate ? lote.dataSaida : ate;
+  const per = [...p.periodos].sort((a, b) => a.inicio.localeCompare(b.inicio));
+  if (!per.length) per.push({ fase: '', inicio: lote.dataEntrada, gmd: null });
+  const meus = p.lancamentos.filter((l) => l.loteId === lote.id && l.tipo === 'despesa' && l.data <= ate);
+  const tratos = p.fornecimentos.filter((f) => f.loteId === lote.id && f.data <= ate);
+  const compra = meus.filter((l) => l.categoria === 'compra_animais').reduce((s, l) => s + l.valor, 0);
+  const cabecasEntrada = lote.qtdCabecas + p.saidas.filter((s) => s.loteId === lote.id).reduce((t, s) => t + s.cabecas, 0);
+  const rateioZero = { fixos: 0, folha: 0 };
+  let rateioAntes = rateioZero;
+  const fases: CustoFase[] = [];
+  per.forEach((f, i) => {
+    const prox = per[i + 1]?.inicio ?? null;
+    // janela de datas dos gastos: [de, ateGasto]; a primeira pega o que veio antes da entrada, a última vai até `ate`
+    const de = i === 0 ? '0000-01-01' : f.inicio;
+    const ateGasto = prox ? somaDias(prox, -1) : ate;
+    const dentro = (d: string) => d >= de && d <= ateGasto;
+    const rateioFim = prox ? p.rateioAte(ateGasto) : p.rateioAte(ate);
+    const fixos = Math.max(0, rateioFim.fixos - rateioAntes.fixos), folha = Math.max(0, rateioFim.folha - rateioAntes.folha);
+    rateioAntes = rateioFim;
+    if (prox && prox <= f.inicio) return; // duas mudanças no mesmo dia: a fase do meio não durou nada
+    const inicio = i === 0 ? lote.dataEntrada : f.inicio;
+    const fimCab = prox ? somaDias(prox, -1) : fimLote;
+    const cd = fimCab >= inicio ? cabecaDias(lote, p.saidas, inicio, fimCab) : 0;
+    const diasContados = fimCab >= inicio ? diasEntre(inicio, fimCab) + 1 : 0;
+    const dias = Math.max(0, diasEntre(inicio, prox ?? fimLote));
+    const ls = meus.filter((l) => dentro(l.data) && l.categoria !== 'compra_animais');
+    const maoLanc = ls.filter((l) => l.categoria === 'mao_obra').reduce((s, l) => s + l.valor, 0);
+    const outrosLanc = ls.filter((l) => l.categoria !== 'mao_obra').reduce((s, l) => s + l.valor, 0);
+    const tr = tratos.filter((t) => dentro(t.data));
+    const nutricao = tr.reduce((s, t) => s + t.custo, 0);
+    const cabTratadas = tr.reduce((s, t) => s + (t.cabecas ?? 0), 0);
+    const maoDeObra = maoLanc + folha, demais = outrosLanc + fixos;
+    const geral = nutricao + maoDeObra + demais;
+    const cabecas = diasContados > 0 ? cd / diasContados : 0;
+    const porCab = (v: number) => (cabecas > 0 ? v / cabecas : null);
+    const diariaNut = cabTratadas > 0 ? nutricao / cabTratadas : cd > 0 ? nutricao / cd : null;
+    const diariaGeral = cd > 0 ? (diariaNut ?? 0) + (maoDeObra + demais) / cd : null;
+    const arrobasDia = f.gmd != null && f.gmd > 0 && p.rendimento > 0 ? (f.gmd * p.rendimento) / 15 : null;
+    fases.push({
+      fase: f.fase, inicio, fim: prox, dias, cabecaDias: cd, cabecas, nutricao, maoDeObra, demais, geral,
+      porCabeca: { nutricao: porCab(nutricao), geral: porCab(geral) },
+      diaria: { nutricao: diariaNut, geral: diariaGeral },
+      arroba: { nutricao: arrobasDia && diariaNut != null ? diariaNut / arrobasDia : null, geral: arrobasDia && diariaGeral != null ? diariaGeral / arrobasDia : null },
+      gmd: f.gmd, gmdDaMeta: !!f.gmdDaMeta,
+    });
+  });
+  const soma = (k: 'nutricao' | 'maoDeObra' | 'demais' | 'geral') => fases.reduce((s, f) => s + f[k], 0);
+  return {
+    fases,
+    total: { nutricao: soma('nutricao'), maoDeObra: soma('maoDeObra'), demais: soma('demais'), geral: soma('geral') },
+    compra, compraCab: compra && cabecasEntrada ? compra / cabecasEntrada : null,
+  };
+}
+
 // ---------- Preço mínimo de venda ----------
 
 export interface PrecoMinimo {

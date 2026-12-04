@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, desfazerSaida, registrarCompraLote, registrarSaida, type Lote } from '../db';
-import { analisarLotes, useTudo, type AnaliseLote, type Tudo } from '../hooks';
+import { analisarLotes, custosDasFasesDoLote, useTudo, type AnaliseLote, type Tudo } from '../hooks';
+import { CartaoCustoFases } from '../components/CustoFases';
 import { calcularVenda, NOMES_CATEGORIA, precoMinimoVenda, type PrecoMinimo } from '../financeiro';
 import { fmtData, fmtNum, fmtPct, hojeISO } from '../calc';
 import { CampoData, CampoNumero, CampoTexto, Indicador, num, Opcoes, useAviso } from '../components/ui';
@@ -16,6 +17,7 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
   const analise = useMemo(() => (t ? analisarLotes(t).find((a) => a.info.lote.id === lote.id) : undefined), [t, lote.id]);
   const vendas = useLiveQuery(() => db.vendas.where('loteId').equals(lote.id!).toArray(), [lote.id]);
   const compra = useLiveQuery(() => db.lancamentos.where('[origem+refId]').equals(['compra_lote', lote.id!]).first(), [lote.id]);
+  const custoFases = useMemo(() => (t && lote.fases?.length ? custosDasFasesDoLote(t, lote.id!) : null), [t, lote.id, lote.fases]);
   if (!analise || !t) return null;
   const d = analise.dre;
   const minimo = precoMinimoVenda(d, t.rendimento, t.comissaoVenda);
@@ -41,6 +43,8 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
         <div className="indicador"><div className="rotulo">Custo por cabeça</div><div className="valor">{rs(d.custoCabeca, 0)}</div><div className="mudo" style={{ fontSize: 13 }}>{d.cabecasEntrada} cab · {d.dias} dias</div></div>
         <div className="indicador"><div className="rotulo">Diária por cabeça</div><div className="valor">{rs(d.cabecaDias > 0 ? (d.custoTotal - (d.custos.compra_animais ?? 0)) / d.cabecaDias : null)}</div><div className="mudo" style={{ fontSize: 13 }}>tudo menos a compra</div></div>
       </div>
+
+      {custoFases && <CartaoCustoFases c={custoFases} precoArroba={t.precoArroba} rendimento={t.rendimento} />}
 
       <h2>DRE do lote</h2>
       <div className="cartao rolagem">

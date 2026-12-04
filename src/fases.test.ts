@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import Dexie from 'dexie';
 import { BoiForteDB, usarBanco, db, criarLote, type Lote, type Pesagem } from './db';
 import { mudarFase, pesoAlvoDoLote, PESO_ALVO_SUGERIDO, trechosDeFase, usaPesoAlvo } from './fases';
-import { montarInfo } from './hooks';
+import { carregarTudo, custosDasFasesDoLote, montarInfo } from './hooks';
 import { validarRegistro } from './validar';
 
 let n = 0;
@@ -163,5 +163,37 @@ describe('fases que saíram: Recria e Engorda a pasto', () => {
     expect((await novo.desmamas.toArray())[0].fase).toBe('rip');
     expect(await novo.pendentes.count()).toBe(0);
     novo.close();
+  });
+});
+
+describe('gastos separados da RIP e da TIP', () => {
+  it('depois de passar para a TIP, a ficha separa os gastos e o GMD de cada fase', async () => {
+    const { id, tip } = await loteRip();
+    await db.lancamentos.add({ data: '2026-01-01', tipo: 'despesa', categoria: 'compra_animais', valor: 120000, loteId: id, criadoEm: 0 } as any);
+    await db.lancamentos.add({ data: '2026-02-10', tipo: 'despesa', categoria: 'sanidade', valor: 800, loteId: id, criadoEm: 0 } as any);
+    await db.lancamentos.add({ data: '2026-04-10', tipo: 'despesa', categoria: 'mao_obra', valor: 1200, loteId: id, criadoEm: 0 } as any);
+    await db.fornecimentos.add({ loteId: id, formulaId: 1, data: '2026-03-01', cabecas: 40, pesoRef: 340, kgPrevisto: 100, kgFornecido: 100, custo: 400, criadoEm: 0 });
+    await db.fornecimentos.add({ loteId: id, formulaId: tip, data: '2026-04-05', cabecas: 40, pesoRef: 375, kgPrevisto: 220, kgFornecido: 220, custo: 1600, criadoEm: 0 });
+    await mudarFase(id, { data: '2026-04-01', para: 'tip', formulaId: tip, pesoAlvo: 540, gmdMeta: 0.95, pesoMedio: 372 });
+    const c = custosDasFasesDoLote(await carregarTudo(), id, '2026-04-30')!;
+    const [rip, t] = c.fases;
+    expect(rip.fase).toBe('rip');
+    expect(t.fase).toBe('tip');
+    expect(rip.nutricao).toBe(400);
+    expect(rip.demais).toBe(800);
+    expect(t.nutricao).toBe(1600);
+    expect(t.maoDeObra).toBe(1200);
+    expect(c.compra).toBe(120000);
+    // RIP: 300 → 372 kg em 90 dias; TIP ainda sem duas pesagens: usa a meta nova (0,95)
+    expect(rip.gmd).toBeCloseTo(72 / 90, 6);
+    expect(t.gmd).toBe(0.95);
+    expect(t.gmdDaMeta).toBe(true);
+  });
+  it('lote que nunca mudou de fase: uma fase só, com tudo', async () => {
+    const { id } = await loteRip();
+    await db.fornecimentos.add({ loteId: id, formulaId: 1, data: '2026-03-01', cabecas: 40, pesoRef: 340, kgPrevisto: 100, kgFornecido: 100, custo: 400, criadoEm: 0 });
+    const c = custosDasFasesDoLote(await carregarTudo(), id, '2026-04-30')!;
+    expect(c.fases).toHaveLength(1);
+    expect(c.fases[0].nutricao).toBe(400);
   });
 });
