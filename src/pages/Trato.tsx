@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { desfazerFornecimento, desfazerFornecimentos, registrarFornecimento, registrarFornecimentos } from '../db';
+import { desfazerFornecimento, desfazerFornecimentos, registrarFornecimento, registrarFornecimentos, type DadosFornecimento } from '../db';
 import { DIAS_BUSCA_ABERTOS, fornecimentoDaConta, useDiasEmAberto, useEscala, type DiaEmAberto, type LinhaEscala } from '../hooks';
 import { fmtData, fmtNum, hojeISO, somaDias } from '../calc';
 import { AvisoNutricao, CampoNumero, EntradaData, num, Opcoes, Topo, useAviso } from '../components/ui';
@@ -20,10 +20,11 @@ export function Trato() {
   const [busca] = useSearchParams();
   const [verAbertos, setVerAbertos] = useState(busca.get('ver') === 'abertos');
   useEffect(() => { if (busca.get('ver') === 'abertos') setVerAbertos(true); }, [busca]); // veio do Menu › Tratos em aberto
+  const kgs = useKgDigitado();
 
-  // Total por mistura (o que o vaqueiro precisa levar)
+  // Total por mistura (o que o vaqueiro precisa levar). Lote já marcado conta o que foi fornecido de verdade.
   const porMistura = new Map<string, number>();
-  comDieta.forEach((l) => porMistura.set(l.formula!.nome, (porMistura.get(l.formula!.nome) ?? 0) + l.kgTotal));
+  comDieta.forEach((l) => porMistura.set(l.formula!.nome, (porMistura.get(l.formula!.nome) ?? 0) + (l.fornecimento ? l.fornecimento.kgFornecido : num(kgs.texto(data, l)) ?? 0)));
 
   return (
     <>
@@ -39,19 +40,23 @@ export function Trato() {
         {comDieta.length > 0 && (
           <div className="cartao">
             <div className="linha-lote"><b>{data === hojeISO() ? 'Hoje' : fmtData(data)}</b><span className={`etiqueta ${feitos === comDieta.length ? '' : 'atencao'}`}>{feitos} de {comDieta.length} feitos</span></div>
-            {[...porMistura].map(([nome, kg]) => <div key={nome} className="linha-lote"><span>{nome}</span><b>{fmtNum(kg, 0)} kg</b></div>)}
+            {[...porMistura].map(([nome, kg]) => <div key={nome} className="linha-lote" data-testid="totalMistura"><span>{nome}</span><b>{fmtNum(kg, 0)} kg</b></div>)}
+            {feitos > 0 && <p className="mudo" style={{ margin: '4px 0 0' }}>Lotes já marcados contam o que foi fornecido.</p>}
             {prontos.length > 1 && (
               <button className="btn sec largo" style={{ marginTop: 10 }} data-testid="marcarTodosDia"
-                onClick={() => marcarTodos(prontos.map((l) => fornecimentoDaConta(l, data)), `os ${prontos.length} lotes ${data === hojeISO() ? 'de hoje' : `de ${fmtData(data)}`}`)}>
+                onClick={async () => {
+                  const r = kgs.paraGravar(prontos.map((l) => ({ data, l })));
+                  if (await marcarTodos(r, `os ${prontos.length} lotes ${data === hojeISO() ? 'de hoje' : `de ${fmtData(data)}`}`, 'que está no cartão de cada lote')) kgs.limpar(prontos.map((l) => ({ data, l })));
+                }}>
                 ☑ Marcar todos deste dia ({prontos.length} lotes)
               </button>
             )}
           </div>
         )}
 
-        <TratosEmAberto aberto={verAbertos} setAberto={setVerAbertos} irPara={(d) => { setData(d); window.scrollTo({ top: 0 }); }} />
+        <TratosEmAberto aberto={verAbertos} setAberto={setVerAbertos} irPara={(d) => { setData(d); window.scrollTo({ top: 0 }); }} kgs={kgs} />
 
-        {comDieta.map((l) => <CartaoTrato key={`${l.lote.id}-${data}`} linha={l} data={data} />)}
+        {comDieta.map((l) => <CartaoTrato key={`${l.lote.id}-${data}`} linha={l} data={data} kgs={kgs} />)}
 
         {escala && comDieta.length === 0 && (
           <div className="dica">Nenhum lote com dieta definida. Crie a fórmula em <Link to="/nutricao">Nutrição</Link> e escolha a dieta em cada lote (Editar lote).</div>
@@ -69,16 +74,46 @@ export function Trato() {
   );
 }
 
+/** Texto do campo de kg com a conta do app (ex.: "1234,5"). */
+const textoKg = (kg: number) => (kg ? fmtNum(kg, 1).replace(/\./g, '') : '');
+
+type ParaGravar = { lista: DadosFornecimento[]; erro: string | null };
+
 /**
- * Marca vários tratos de uma vez, com a quantidade da conta do app. Pergunta antes e o aviso tem "Desfazer".
+ * O que a pessoa digitou em "Quanto foi no cocho", por dia e lote. Fica na tela inteira: o cartão do lote, o
+ * "Marcar todos deste dia" e os "Tratos em aberto" usam o mesmo valor. Sem nada digitado, vale a conta do app.
+ * Pedido do Luiz (2026-12-04): o que baixa no estoque e entra no custo é sempre o confirmado, nunca o previsto.
+ */
+function useKgDigitado() {
+  const [digitado, setDigitado] = useState<Map<string, string>>(() => new Map());
+  const chave = (data: string, l: LinhaEscala) => `${data}|${l.lote.id}`;
+  const texto = (data: string, l: LinhaEscala) => digitado.get(chave(data, l)) ?? textoKg(l.kgTotal);
+  const mudar = (data: string, l: LinhaEscala, v: string) => setDigitado((m) => new Map(m).set(chave(data, l), v));
+  const limpar = (itens: { data: string; l: LinhaEscala }[]) => setDigitado((m) => { const n = new Map(m); for (const x of itens) n.delete(chave(x.data, x.l)); return n; });
+  const paraGravar = (itens: { data: string; l: LinhaEscala }[]): ParaGravar => {
+    const lista: DadosFornecimento[] = [];
+    for (const { data, l } of itens) {
+      const kg = num(texto(data, l));
+      if (kg == null || kg < 0) return { lista: [], erro: `Informe quantos kg foram fornecidos ao ${l.lote.nome} em ${fmtData(data)}.` };
+      lista.push(fornecimentoDaConta(l, data, kg));
+    }
+    return { lista, erro: null };
+  };
+  return { texto, mudar, limpar, paraGravar };
+}
+type KgDigitado = ReturnType<typeof useKgDigitado>;
+
+/**
+ * Marca vários tratos de uma vez, cada um com o kg confirmado na tela. Pergunta antes e o aviso tem "Desfazer".
  * Devolve true se marcou.
  */
 function useMarcarTodos() {
   const aviso = useAviso();
-  return async (lista: ReturnType<typeof fornecimentoDaConta>[], oQue: string): Promise<boolean> => {
+  return async ({ lista, erro }: ParaGravar, oQue: string, deOnde: string): Promise<boolean> => {
+    if (erro) { aviso(erro, true); return false; }
     if (!lista.length) { aviso('Nenhum trato escolhido.', true); return false; }
     const kg = lista.reduce((s, x) => s + x.kgFornecido, 0);
-    if (!window.confirm(`Marcar ${oQue} como fornecido? São ${lista.length} trato${lista.length === 1 ? '' : 's'}, ${fmtNum(kg, 0)} kg no total, cada um com a quantidade da conta do app. O estoque baixa.`)) return false;
+    if (!window.confirm(`Marcar ${oQue} como fornecido? São ${lista.length} trato${lista.length === 1 ? '' : 's'}, ${fmtNum(kg, 0)} kg no total, cada um com a quantidade ${deOnde}. O estoque baixa.`)) return false;
     try {
       const r = await registrarFornecimentos(lista);
       const n = r.marcados.length;
@@ -95,7 +130,7 @@ function useMarcarTodos() {
 }
 
 /** Busca os dias com trato em aberto e marca todos (ou os escolhidos) de uma vez. */
-function TratosEmAberto({ aberto, setAberto, irPara }: { aberto: boolean; setAberto: (v: boolean) => void; irPara: (data: string) => void }) {
+function TratosEmAberto({ aberto, setAberto, irPara, kgs }: { aberto: boolean; setAberto: (v: boolean) => void; irPara: (data: string) => void; kgs: KgDigitado }) {
   const [dias, setDias] = useState<string>('15');
   const lista = useDiasEmAberto(Number(dias));
   const veDinheiro = useVeDinheiro();
@@ -107,13 +142,18 @@ function TratosEmAberto({ aberto, setAberto, irPara }: { aberto: boolean; setAbe
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { if (aberto) ref.current?.scrollIntoView({ block: 'start' }); }, [aberto]);
   const chave = (d: string, l: LinhaEscala) => `${d}|${l.lote.id}`;
-  const escolhidos = (lista ?? []).flatMap((d) => d.abertos.filter((l) => !fora.has(chave(d.data, l))).map((l) => fornecimentoDaConta(l, d.data)));
+  const escolhidos = (lista ?? []).flatMap((d) => d.abertos.filter((l) => !fora.has(chave(d.data, l))).map((l) => ({ data: d.data, l })));
   const total = (lista ?? []).reduce((s, d) => s + d.abertos.length + d.semConta.length, 0);
   const trocar = (ks: string[], marcar: boolean) => setFora((f) => { const n = new Set(f); for (const k of ks) { if (marcar) n.delete(k); else n.add(k); } return n; });
 
   const marcar = async () => {
     setOcupado(true);
-    try { if (await marcarTodos(escolhidos, `os tratos em aberto escolhidos (${new Set(escolhidos.map((x) => x.data)).size} dias)`)) setFora(new Set()); }
+    try {
+      if (await marcarTodos(kgs.paraGravar(escolhidos), `os tratos em aberto escolhidos (${new Set(escolhidos.map((x) => x.data)).size} dias)`, 'que está na lista (abra "ver lotes" para conferir ou mudar)')) {
+        setFora(new Set());
+        kgs.limpar(escolhidos);
+      }
+    }
     finally { setOcupado(false); }
   };
 
@@ -124,13 +164,13 @@ function TratosEmAberto({ aberto, setAberto, irPara }: { aberto: boolean; setAbe
       </button>
       {aberto && (
         <>
-          <p className="mudo" style={{ marginTop: 10 }}>Dias em que algum lote com dieta ficou sem o trato marcado. Confira, tire o que não foi dado e marque todos de uma vez.</p>
+          <p className="mudo" style={{ marginTop: 10 }}>Dias em que algum lote com dieta ficou sem o trato marcado. Toque em "ver lotes" para conferir os kg de cada lote (já vem a conta do app; mude se deu outra quantidade), tire o que não foi dado e marque todos de uma vez.</p>
           <div className="campo"><span style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>Procurar nos últimos</span>
             <Opcoes tres valor={dias} aoMudar={(v) => { setDias(v); setFora(new Set()); }} opcoes={DIAS_BUSCA_ABERTOS.map((n) => ({ valor: String(n), rotulo: `${n} dias` }))} />
           </div>
           {lista && lista.length === 0 && <div className="alerta bom"><span className="ic">✅</span><div><b>Nenhum trato em aberto</b>Todos os tratos dos últimos {dias} dias estão marcados.</div></div>}
           {lista?.map((d) => (
-            <DiaAberto key={d.data} d={d} veDinheiro={veDinheiro} chave={chave} fora={fora} trocar={trocar}
+            <DiaAberto key={d.data} d={d} veDinheiro={veDinheiro} chave={chave} fora={fora} trocar={trocar} kgs={kgs}
               aberto={abertoDia === d.data} abrir={() => setAbertoDia(abertoDia === d.data ? null : d.data)} irPara={() => irPara(d.data)} />
           ))}
           {lista && lista.length > 0 && (
@@ -147,13 +187,17 @@ function TratosEmAberto({ aberto, setAberto, irPara }: { aberto: boolean; setAbe
   );
 }
 
-function DiaAberto({ d, veDinheiro, chave, fora, trocar, aberto, abrir, irPara }: {
+function DiaAberto({ d, veDinheiro, chave, fora, trocar, aberto, abrir, irPara, kgs }: {
   d: DiaEmAberto; veDinheiro: boolean; chave: (d: string, l: LinhaEscala) => string; fora: Set<string>; trocar: (ks: string[], marcar: boolean) => void;
-  aberto: boolean; abrir: () => void; irPara: () => void;
+  aberto: boolean; abrir: () => void; irPara: () => void; kgs: KgDigitado;
 }) {
   const ks = d.abertos.map((l) => chave(d.data, l));
   const dentro = ks.filter((k) => !fora.has(k)).length;
-  const kg = d.abertos.filter((l) => !fora.has(chave(d.data, l))).reduce((s, l) => s + l.kgTotal, 0);
+  const escolhidos = d.abertos.filter((l) => !fora.has(chave(d.data, l)));
+  const kgDe = (l: LinhaEscala) => num(kgs.texto(d.data, l)) ?? 0;
+  const kg = escolhidos.reduce((s, l) => s + kgDe(l), 0);
+  // custo pelo kg confirmado (o R$/kg é o da conta do app)
+  const custo = escolhidos.reduce((s, l) => s + (l.kgTotal > 0 ? (l.custoPrevisto / l.kgTotal) * kgDe(l) : 0), 0);
   const emAberto = d.abertos.length + d.semConta.length;
   return (
     <div className="linha-insumo" data-testid="diaAberto">
@@ -165,17 +209,29 @@ function DiaAberto({ d, veDinheiro, chave, fora, trocar, aberto, abrir, irPara }
         </label>
         <span className="etiqueta atencao">{emAberto} de {d.comDieta} em aberto</span>
       </div>
-      <p className="mudo" style={{ margin: '0 0 4px 34px' }}>{fmtNum(kg, 0)} kg{veDinheiro && d.custo > 0 ? ` · ${rs(d.abertos.filter((l) => !fora.has(chave(d.data, l))).reduce((s, l) => s + l.custoPrevisto, 0))}` : ''}
+      <p className="mudo" style={{ margin: '0 0 4px 34px' }} data-testid="kgDiaAberto">{fmtNum(kg, 0)} kg{veDinheiro && d.custo > 0 ? ` · ${rs(custo)}` : ''}
         {' · '}<button className="link" onClick={abrir}>{aberto ? 'esconder lotes' : 'ver lotes'}</button>
         {' · '}<button className="link" onClick={irPara}>abrir o dia</button></p>
       {aberto && (
         <div style={{ marginLeft: 34 }}>
-          {d.abertos.map((l) => (
-            <label key={l.lote.id} className="marcar" style={{ fontSize: 16 }}>
-              <input type="checkbox" checked={!fora.has(chave(d.data, l))} onChange={(e) => trocar([chave(d.data, l)], e.target.checked)} aria-label={`${l.lote.nome} em ${fmtData(d.data)}`} />
-              <span>{l.lote.nome} · {l.formula!.nome} · <b>{fmtNum(l.kgTotal, 1)} kg</b></span>
-            </label>
-          ))}
+          {d.abertos.map((l) => {
+            const dentroLote = !fora.has(chave(d.data, l));
+            const kgL = num(kgs.texto(d.data, l));
+            const mudou = kgL != null && Math.abs(kgL - l.kgTotal) > 0.5;
+            return (
+              <div key={l.lote.id} data-testid="loteAberto">
+                <label className="marcar" style={{ fontSize: 16 }}>
+                  <input type="checkbox" checked={dentroLote} onChange={(e) => trocar([chave(d.data, l)], e.target.checked)} aria-label={`${l.lote.nome} em ${fmtData(d.data)}`} />
+                  <span>{l.lote.nome} · {l.formula!.nome}</span>
+                </label>
+                {dentroLote && (
+                  <CampoNumero rotulo="Quanto foi no cocho (lote todo)" unidade="kg" valor={kgs.texto(d.data, l)} aoMudar={(v) => kgs.mudar(d.data, l, v)}
+                    rotuloAcessivel={`kg para ${l.lote.nome} em ${fmtData(d.data)}`}
+                    dica={mudou ? `A conta do app dava ${fmtNum(l.kgTotal, 1)} kg. Vai gravar o que está no campo.` : 'Já vem com a conta do app. Mude só se deu outra quantidade.'} />
+                )}
+              </div>
+            );
+          })}
           {d.semConta.map((l) => (
             <p key={l.lote.id} className="mudo" style={{ margin: '4px 0' }}>⚠️ {l.lote.nome}: {l.conta.falta ?? 'sem a conta do trato.'} <Link to={`/lotes/${l.lote.id}`}>ver lote</Link></p>
           ))}
@@ -185,19 +241,22 @@ function DiaAberto({ d, veDinheiro, chave, fora, trocar, aberto, abrir, irPara }
   );
 }
 
-function CartaoTrato({ linha: l, data }: { linha: LinhaEscala; data: string }) {
-  // Quando a conta muda (nova pesagem, outra fórmula, mudou o número de cabeças), o campo acompanha.
-  return <CartaoTratoConta key={Math.round(l.kgTotal * 10)} linha={l} data={data} />;
-}
-
-function CartaoTratoConta({ linha: l, data }: { linha: LinhaEscala; data: string }) {
+/**
+ * Cartão do trato de um lote. O campo já vem com a conta do app (e acompanha se a conta mudar, enquanto a pessoa
+ * não digitar nada). O que fica no campo é o que vai ser gravado: baixa no estoque e entra no custo.
+ */
+function CartaoTrato({ linha: l, data, kgs }: { linha: LinhaEscala; data: string; kgs: KgDigitado }) {
   const aviso = useAviso();
   const apagarComDesfazer = useApagar();
-  const [kg, setKg] = useState(l.kgTotal ? fmtNum(l.kgTotal, 1).replace(/\./g, '') : '');
+  const kg = kgs.texto(data, l);
   const [ocupado, setOcupado] = useState(false);
   const feito = !!l.fornecimento;
   const veDinheiro = useVeDinheiro();
   const c = l.conta;
+  const kgCampo = num(kg);
+  // custo do dia pelo kg que está no campo (o R$/kg é o da conta do app)
+  const custoDoCampo = l.kgTotal > 0 ? (l.custoPrevisto / l.kgTotal) * (kgCampo ?? 0) : l.custoPrevisto;
+  const mudou = kgCampo != null && Math.abs(kgCampo - l.kgTotal) > 0.5;
 
   const marcar = async () => {
     setOcupado(true);
@@ -208,8 +267,9 @@ function CartaoTratoConta({ linha: l, data }: { linha: LinhaEscala; data: string
         const kgReal = num(kg);
         if (kgReal == null || kgReal < 0) { aviso('Informe quantos kg foram fornecidos.', true); return; }
         if (!l.pesoRef) { aviso('Pese o lote antes, para o app saber quanto dar.', true); return; }
-        await registrarFornecimento({ loteId: l.lote.id!, data, kgFornecido: kgReal, kgPrevisto: Math.round(l.kgTotal * 100) / 100, cabecas: l.lote.qtdCabecas, pesoRef: Math.round(l.pesoRef * 10) / 10 });
-        aviso(`Trato do ${l.lote.nome} marcado.`);
+        await registrarFornecimento(fornecimentoDaConta(l, data, kgReal));
+        kgs.limpar([{ data, l }]);
+        aviso(`Trato do ${l.lote.nome} marcado: ${fmtNum(kgReal, 1)} kg.`);
       }
     } catch (e) { aviso((e as Error).message, true); }
     finally { setOcupado(false); }
@@ -220,7 +280,16 @@ function CartaoTratoConta({ linha: l, data }: { linha: LinhaEscala; data: string
       <div className="linha-lote"><h3>{l.lote.nome}</h3><span className="num">{l.lote.qtdCabecas} cab</span></div>
       <p className="mudo">{l.formula!.nome}</p>
 
-      {c.falta ? (
+      {feito ? (
+        <div className="trato-total" data-testid="totalTrato">
+          <div className="mudo">Fornecido ao lote {data === hojeISO() ? 'hoje' : 'no dia'}</div>
+          <b>{fmtNum(l.fornecimento!.kgFornecido, 1)} kg</b>
+          <div className="mudo">
+            {l.fornecimento!.cabecas > 0 ? `${fmtNum(l.fornecimento!.kgFornecido / l.fornecimento!.cabecas, 2)} kg por cabeça` : ''}
+            {Math.abs(l.fornecimento!.kgFornecido - l.fornecimento!.kgPrevisto) > 0.5 ? ` · a conta do app dava ${fmtNum(l.fornecimento!.kgPrevisto, 1)} kg` : ''}
+          </div>
+        </div>
+      ) : c.falta ? (
         <div className="alerta atencao"><span className="ic">⚠️</span><div><b>Sem a conta do trato</b>{c.falta}{' '}
           {!c.peso ? <Link to={`/pesar/${l.lote.id}`}>Pesar agora</Link> : <Link to={`/lotes/${l.lote.id}/editar`}>Editar lote</Link>}</div></div>
       ) : (
@@ -233,12 +302,11 @@ function CartaoTratoConta({ linha: l, data }: { linha: LinhaEscala; data: string
           <ContaDoTrato linha={l} />
         </>
       )}
-      {veDinheiro && !c.falta && <p className="mudo">Custo do dia: <b>{rs(feito ? l.fornecimento!.custo : l.custoPrevisto)}</b></p>}
-      {feito ? (
-        <p><b>Fornecido: {fmtNum(l.fornecimento!.kgFornecido, 1)} kg</b>{Math.abs(l.fornecimento!.kgFornecido - l.fornecimento!.kgPrevisto) > 0.5 ? <span className="mudo"> (previsto {fmtNum(l.fornecimento!.kgPrevisto, 1)} kg)</span> : null}</p>
-      ) : (
-        <CampoNumero rotulo="Quanto foi no cocho (lote todo)" unidade="kg" valor={kg} aoMudar={setKg} rotuloAcessivel={`kg para ${l.lote.nome}`}
-          dica={c.falta ? undefined : 'Já vem com a conta do app. Mude só se deu outra quantidade.'} />
+      {feito && !c.falta && <ContaDoTrato linha={l} />}
+      {veDinheiro && (feito || !c.falta) && <p className="mudo">Custo do dia: <b>{rs(feito ? l.fornecimento!.custo : custoDoCampo)}</b></p>}
+      {!feito && (
+        <CampoNumero rotulo="Quanto foi no cocho (lote todo)" unidade="kg" valor={kg} aoMudar={(v) => kgs.mudar(data, l, v)} rotuloAcessivel={`kg para ${l.lote.nome}`}
+          dica={c.falta ? undefined : mudou ? `A conta do app dava ${fmtNum(l.kgTotal, 1)} kg. Vai gravar o que está no campo.` : 'Já vem com a conta do app. Mude só se deu outra quantidade.'} />
       )}
       <button className={`btn largo ${feito ? 'sec' : ''}`} onClick={marcar} disabled={ocupado} role="checkbox" aria-checked={feito} aria-label={`Trato ${l.lote.nome}`}>
         <span style={{ fontSize: 24 }}>{feito ? '☑' : '☐'}</span> {feito ? 'Fornecido (tocar para desfazer)' : 'Marcar como fornecido'}
