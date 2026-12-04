@@ -18,19 +18,25 @@ export async function enviarPdfSimulacao(rel: RelatorioSimulacao, fazenda: strin
  * gerar: monta o relatório com os números que estão na tela (só é chamado no toque, não a cada letra digitada).
  * pronto: false enquanto falta número para a conta; o botão fica apagado e diz o que fazer.
  */
-export function BotaoPdf({ gerar, pronto = true, nome = 'gerarPdf', sobre = 'desta simulação', compacto }: {
+export function BotaoPdf({ gerar, pronto = true, nome = 'gerarPdf', sobre = 'desta simulação', compacto, rotulo = 'Gerar PDF', fazenda: fazendaFixa, faltando }: {
   gerar: (hoje: string) => RelatorioSimulacao | null; pronto?: boolean; nome?: string; sobre?: string;
   /** Só o botão, sem o cartão e a explicação (para listas, um em cada item). */
   compacto?: boolean;
+  /** Texto do botão (sem o 📄). */
+  rotulo?: string;
+  /** Nome da fazenda no alto do PDF. Sem isso, vai o da fazenda quando só tem uma. */
+  fazenda?: string | null;
+  /** O que dizer embaixo do botão enquanto não está pronto. */
+  faltando?: string;
 }) {
   const aviso = useAviso();
   const [ocupado, setOcupado] = useState(false);
   // O nome da fazenda vai no alto do PDF quando só tem uma (com várias, a simulação não é de uma só).
   const fazendas = useLiveQuery(() => db.propriedades.toArray());
-  const fazenda = fazendas?.length === 1 ? fazendas[0].nome : null;
+  const fazenda = fazendaFixa !== undefined ? fazendaFixa : fazendas?.length === 1 ? fazendas[0].nome : null;
   const fazer = async () => {
     const rel = pronto ? gerar(hojeISO()) : null;
-    if (!rel) return aviso('Preencha os números da simulação primeiro.', true);
+    if (!rel) return aviso(faltando ?? 'Preencha os números da simulação primeiro.', true);
     setOcupado(true);
     try {
       const r = await enviarPdfSimulacao(rel, fazenda);
@@ -39,13 +45,13 @@ export function BotaoPdf({ gerar, pronto = true, nome = 'gerarPdf', sobre = 'des
     finally { setOcupado(false); }
   };
   if (compacto) return (
-    <button className="btn sec largo pequeno" style={{ marginTop: 10 }} data-testid={nome} onClick={fazer} disabled={ocupado || !pronto} aria-label={`Gerar PDF ${sobre}`}>📄 Gerar PDF</button>
+    <button className="btn sec largo pequeno" style={{ marginTop: 10 }} data-testid={nome} onClick={fazer} disabled={ocupado || !pronto} aria-label={`${rotulo} ${sobre}`}>📄 {rotulo}</button>
   );
   return (
     <div className="cartao botao-pdf" data-testid={nome}>
-      <button className="btn largo" onClick={fazer} disabled={ocupado || !pronto} aria-label={`Gerar PDF ${sobre}`}>📄 Gerar PDF</button>
+      <button className="btn largo" onClick={fazer} disabled={ocupado || !pronto} aria-label={`${rotulo} ${sobre}`}>📄 {rotulo}</button>
       <p className="mudo" style={{ margin: '8px 0 0', fontSize: 15 }}>
-        {pronto ? `Relatório ${sobre} para imprimir ou mandar pelo WhatsApp.` : 'Preencha os números acima para gerar o PDF.'}
+        {pronto ? `Relatório ${sobre} para imprimir ou mandar pelo WhatsApp.` : faltando ?? 'Preencha os números acima para gerar o PDF.'}
       </p>
     </div>
   );

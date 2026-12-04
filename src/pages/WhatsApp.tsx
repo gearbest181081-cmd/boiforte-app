@@ -4,7 +4,8 @@
 //      mandar para o dono, ou o dono mandar para um grupo.
 //   2. Receber sozinho: o servidor manda todo dia no horário escolhido, mesmo sem ninguém abrir o app
 //      (precisa da nuvem e do WhatsApp ligado no servidor; ver CONFIGURAR.md).
-// O texto é o mesmo nos dois (src/resumoDia.ts). Quem decide quem pode receber é o servidor.
+// O texto é o mesmo nos dois (src/resumoDia.ts). O botão "Gerar relatório em PDF" faz o mesmo resumo em PDF (src/resumoPdf.ts),
+// para imprimir ou mandar como arquivo; funciona sem internet. Quem decide quem pode receber é o servidor.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -13,6 +14,8 @@ import { hojeISO } from '../calc';
 import { montarResumo, mostrarTelefone, telefoneWhatsApp, textoWhatsApp, type DadosResumo, type TipoResumo } from '../resumoDia';
 import { CampoEscolha, CampoTexto, Opcoes, Topo, useAviso, useOnline } from '../components/ui';
 import { linkWhatsApp } from '../exportar';
+import { BotaoPdf } from '../components/BotaoPdf';
+import { pdfResumo } from '../resumoPdf';
 import { usePapel, useEstadoNuvem } from '../nuvem/useNuvem';
 import {
   confirmarWhatsApp, mandarCodigoWhatsApp, meuWhatsApp, nuvemConfigurada, pararWhatsApp, salvarWhatsApp, testarWhatsApp, whatsAppLigado,
@@ -59,11 +62,13 @@ export function WhatsApp() {
   const [numero, setNumero] = useState(lerNumero);
   const veDinheiro = papel !== 'vaqueiro';
   const nomeNuvem = useEstadoNuvem()?.fazenda?.nome;
-  const texto = useMemo(() => {
-    if (!dados) return '';
+  const fazenda = nomeNuvem || dados?.nome || null;
+  const resumoFeito = useMemo(() => {
+    if (!dados) return null;
     const { nome, ...resto } = dados;
-    return textoWhatsApp(montarResumo({ ...resto, fazenda: nomeNuvem || nome, hoje: hojeISO() }, tipo, { dinheiro: veDinheiro }));
+    return montarResumo({ ...resto, fazenda: nomeNuvem || nome, hoje: hojeISO() }, tipo, { dinheiro: veDinheiro });
   }, [dados, tipo, veDinheiro, nomeNuvem]);
+  const texto = resumoFeito ? textoWhatsApp(resumoFeito) : '';
   const tel = telefoneWhatsApp(numero);
 
   return (
@@ -73,6 +78,9 @@ export function WhatsApp() {
         <p className="mudo">O resumo da fazenda e os avisos importantes no WhatsApp: rebanho, trato, vacinas, estoque e tarefas.</p>
         <Opcoes valor={tipo} aoMudar={setTipo} opcoes={[{ valor: 'diario', rotulo: 'Resumo do dia' }, { valor: 'semanal', rotulo: 'Resumo da semana' }]} />
         {dados ? <TextoWhats texto={texto} /> : <p className="mudo">Montando o resumo…</p>}
+        <BotaoPdf nome="pdfResumo" rotulo="Gerar relatório em PDF" sobre={tipo === 'diario' ? 'do resumo do dia' : 'do resumo da semana'}
+          fazenda={fazenda} pronto={!!resumoFeito} faltando="Espere o resumo ficar pronto."
+          gerar={(hoje) => (resumoFeito ? pdfResumo(resumoFeito, fazenda, hoje) : null)} />
 
         <h2>Mandar agora</h2>
         <p className="mudo">Abre o WhatsApp com o resumo já escrito. É só tocar em enviar. Não precisa de conta nenhuma.</p>
