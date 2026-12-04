@@ -30,9 +30,9 @@ function confere(cond, msg) {
   page.on('dialog', (d) => d.accept());
   const foto = (n) => page.screenshot({ path: path.join(FOTOS, n + '.png'), fullPage: true });
   // Toca no "Gerar PDF" do fim da simulação e confere o arquivo baixado (no teste o navegador não tem o compartilhar do celular).
-  const baixarPdfSim = async (pg, nomeEsperado, salvarComo) => {
+  const baixarPdfSim = async (pg, nomeEsperado, salvarComo, testid = 'gerarPdf') => {
     const fsx = require('node:fs');
-    const botao = pg.getByTestId('gerarPdf').getByRole('button');
+    const botao = pg.getByTestId(testid).getByRole('button');
     // o aviso do PDF anterior e a barra de baixo ficam por cima do fim da tela: espera o aviso sumir e põe o botão no meio
     await pg.locator('.toast').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
     await botao.evaluate((e) => e.scrollIntoView({ block: 'center' }));
@@ -770,10 +770,14 @@ function confere(cond, msg) {
     const hrefDono = await page.getByTestId('mandarDono').getAttribute('href');
     confere(/^https:\/\/wa\.me\/5562999998888\?text=/.test(hrefDono || '') && decodeURIComponent(hrefDono).includes('Resumo do dia'), 'botão abre o WhatsApp do dono com o resumo escrito');
     await foto('30-whatsapp-dia');
+    const pdfResumo = await baixarPdfSim(page, /^resumo-do-dia-.*\d{4}-\d{2}-\d{2}\.pdf$/, 'pdf-resumo-do-dia.pdf', 'pdfResumo');
+    const pdfResumoTxt = require('node:fs').readFileSync(pdfResumo).toString('latin1');
+    confere(/Resumo do dia/.test(pdfResumoTxt) && /Rebanho/.test(pdfResumoTxt) && /Trato de hoje/.test(pdfResumoTxt), 'PDF do resumo do dia com rebanho e trato');
     await page.getByRole('radio', { name: 'Resumo da semana' }).click();
     await page.getByText(/Resumo da semana -/).waitFor();
     confere((await page.getByTestId('mandarContato').getAttribute('href')).includes(encodeURIComponent('Resumo da semana')), 'resumo da semana vai no link de escolher contato');
     await foto('31-whatsapp-semana');
+    await baixarPdfSim(page, /^resumo-da-semana-/, 'pdf-resumo-da-semana.pdf', 'pdfResumo');
     await page.goto(URL);
 
     console.log('18b. Lote passa de recria (RIP) para TIP');
