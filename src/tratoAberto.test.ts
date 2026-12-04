@@ -116,6 +116,27 @@ describe('tratos em aberto', () => {
     expect(b).toBeGreaterThan(0);
   });
 
+  it('grava e baixa o kg confirmado pela pessoa, não o previsto pela conta (pedido do Luiz, 2026-12-04)', async () => {
+    const { milho, soja } = await montar('direto', 100);
+    const [lotes, pes, fs, ings] = await tudo();
+    const [d] = diasEmAberto(lotes, pes, fs, ings, [], '2026-12-02', 1);
+    const [la, lb] = d.abertos; // A: conta dá 30 kg; B: 60 kg
+    expect(la.kgTotal).toBeCloseTo(30, 6);
+    const lista = [fornecimentoDaConta(la, d.data, 25), fornecimentoDaConta(lb, d.data, 72.5)];
+    expect(lista[0]).toMatchObject({ kgFornecido: 25, kgPrevisto: 30 });
+    await registrarFornecimentos(lista);
+    const forn = await db.fornecimentos.orderBy('loteId').toArray();
+    expect(forn.map((f) => f.kgFornecido)).toEqual([25, 72.5]);
+    expect(forn.map((f) => f.kgPrevisto)).toEqual([30, 60]);
+    // estoque baixa pelo confirmado: metade milho, metade soja
+    expect(await saldoIngrediente(milho)).toBeCloseTo(-(25 + 72.5) / 2, 6);
+    expect(await saldoIngrediente(soja)).toBeCloseTo(-(25 + 72.5) / 2, 6);
+    // custo pelo confirmado: 25 kg × (R$ 1,50 dos insumos + R$ 0,10 de mão de obra)
+    expect(forn[0].custo).toBeCloseTo(25 * 1.6, 2);
+    // sem kg confirmado, vale a conta do app
+    expect(fornecimentoDaConta(la, d.data).kgFornecido).toBe(30);
+  });
+
   it('se um trato der erro, nenhum é marcado', async () => {
     const { a } = await montar('direto');
     await expect(registrarFornecimentos([

@@ -137,9 +137,13 @@ export function useDiasEmAberto(dias: number, hoje = hojeISO()): DiaEmAberto[] |
   }, [dias, hoje]);
 }
 
-/** O trato da linha, com a quantidade da conta do app (para marcar vários de uma vez). */
-export function fornecimentoDaConta(l: LinhaEscala, data: string) {
-  return { loteId: l.lote.id!, data, kgFornecido: Math.round(l.kgTotal * 10) / 10, kgPrevisto: Math.round(l.kgTotal * 100) / 100, cabecas: l.lote.qtdCabecas, pesoRef: Math.round((l.pesoRef ?? 0) * 10) / 10 };
+/**
+ * O trato da linha para gravar. `kgFornecido` é o que a pessoa confirmou (digitou ou deixou como veio);
+ * sem ele, vale a quantidade da conta do app. O previsto fica gravado à parte, só para comparar.
+ */
+export function fornecimentoDaConta(l: LinhaEscala, data: string, kgFornecido?: number) {
+  const kg = kgFornecido ?? Math.round(l.kgTotal * 10) / 10;
+  return { loteId: l.lote.id!, data, kgFornecido: kg, kgPrevisto: Math.round(l.kgTotal * 100) / 100, cabecas: l.lote.qtdCabecas, pesoRef: Math.round((l.pesoRef ?? 0) * 10) / 10 };
 }
 
 export interface ItemEstoque { tipo: 'insumo' | 'mistura'; id: number; nome: string; precoKg: number; situacao: SituacaoEstoque; consumoPlanejado: number }
