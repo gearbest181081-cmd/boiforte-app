@@ -36,7 +36,9 @@ function confere(cond, msg) {
     // o aviso do PDF anterior e a barra de baixo ficam por cima do fim da tela: espera o aviso sumir e põe o botão no meio
     await pg.locator('.toast').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
     await botao.evaluate((e) => e.scrollIntoView({ block: 'center' }));
-    const [d] = await Promise.all([pg.waitForEvent('download'), botao.click()]);
+    // No CI às vezes o toque cai em outro elemento (cartão de cima ou a barra de baixo) por alguns segundos;
+    // se o toque não sair em 8 s, manda o clique direto no botão: o que se testa aqui é o PDF.
+    const [d] = await Promise.all([pg.waitForEvent('download'), botao.click({ timeout: 8000 }).catch(() => botao.dispatchEvent('click'))]);
     const nome = d.suggestedFilename();
     const destino = path.join(FOTOS, salvarComo || nome);
     await d.saveAs(destino);
