@@ -5,12 +5,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, garantirIngredientesPadrao } from '../db';
 import { calcularFormula, TIPOS, type TipoFormula } from '../nutricao';
 import { compararProdutos, NUTRIENTE_CHAVE, produtoAvulso, type ProdutoComp, type ResultadoComp } from '../comparar';
-import { fmtValor, nivelStatus, ROTULO_STATUS } from '../faixas';
+import { fmtValor, nivelStatus } from '../faixas';
 import { fmtNum } from '../calc';
 import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, useAviso } from '../components/ui';
 import { BotaoFoto } from '../components/Foto';
 import { CATEGORIAS } from './IngredienteForm';
 import { rs } from './Nutricao';
+import { BotaoPdf } from '../components/BotaoPdf';
+import { conclusoesComparar, pdfComparar } from '../simulacaoPdf';
 import type { LeituraRotulo } from '../../supabase/functions/_shared/foto';
 
 const br = (x: number | null | undefined, c = 3) => (x == null || !Number.isFinite(x) ? '' : String(+x.toFixed(c)).replace('.', ','));
@@ -65,7 +67,8 @@ function DaBiblioteca({ pesoKg, cabecas }: { pesoKg: number; cabecas: number }) 
           </label>
         ))}
       </div>
-      {produtos.length >= 2 ? <Resultado res={compararProdutos(produtos, pesoKg, cabecas)} cabecas={cabecas} /> : <p className="mudo">Marque pelo menos duas fórmulas.</p>}
+      {produtos.length >= 2 ? <Resultado res={compararProdutos(produtos, pesoKg, cabecas)} cabecas={cabecas} pesoKg={pesoKg} />
+        : <><p className="mudo">Marque pelo menos duas fórmulas.</p><BotaoPdf pronto={false} gerar={() => null} /></>}
     </>
   );
 }
@@ -92,7 +95,8 @@ function PorRotulo({ pesoKg, cabecas }: { pesoKg: number; cabecas: number }) {
   return (
     <>
       {prods.map((x, i) => <CartaoRotulo key={i} i={i} x={x} pesoKg={pesoKg} muda={(p) => muda(i, p)} />)}
-      {faltando.length ? <p className="mudo">Falta {faltando.join(' e ')}.</p> : <Resultado res={compararProdutos(produtos, pesoKg, cabecas)} cabecas={cabecas} />}
+      {faltando.length ? <><p className="mudo">Falta {faltando.join(' e ')}.</p><BotaoPdf pronto={false} gerar={() => null} /></>
+        : <Resultado res={compararProdutos(produtos, pesoKg, cabecas)} cabecas={cabecas} pesoKg={pesoKg} />}
     </>
   );
 }
@@ -145,42 +149,20 @@ function CartaoRotulo({ i, x, pesoKg, muda }: { i: number; x: Rotulo; pesoKg: nu
 }
 
 const ICONE: Record<string, string> = { bom: '✅', atencao: '🔔', ruim: '⚠️' };
+const ICONE_CONCLUSAO: Record<string, string> = { tiposDiferentes: '🔔', melhorTipo: '🏆', melhorCusto: '💰', criticos: '⚠️' };
 
-function Resultado({ res, cabecas }: { res: ResultadoComp; cabecas: number }) {
+function Resultado({ res, cabecas, pesoKg }: { res: ResultadoComp; cabecas: number; pesoKg: number }) {
   const { linhas, melhorTipo, melhorCusto } = res;
-  const mt = melhorTipo != null ? linhas[melhorTipo] : null;
-  const mc = melhorCusto != null ? linhas[melhorCusto] : null;
   const chaveNome = NUTRIENTE_CHAVE[linhas[0].tipo].nome;
   return (
     <>
       <h2>Resultado</h2>
-      {!res.mesmoTipo && (
-        <div className="alerta atencao"><span className="ic">🔔</span><div><b>Os produtos são de tipos diferentes.</b>Cada um foi conferido com a faixa do seu tipo. O custo-benefício compara o gasto por cabeça por dia.</div></div>
-      )}
-      {mt && (
-        <div className={`alerta ${mt.criticos ? 'atencao' : 'bom'}`} data-testid="melhorTipo">
-          <span className="ic">🏆</span>
-          <div><b>Mais adequado{res.mesmoTipo ? ` para ${TIPOS[mt.tipo].nome.split(' (')[0]}` : ' ao seu tipo'}: {mt.nome}</b>
-            {mt.pontos === 0 ? (mt.avaliacao.some((x) => x.status === 'sem_dado') ? 'Nenhum item fora da faixa entre os que o rótulo informa.' : 'Todos os itens dentro da faixa.') : `${mt.criticos ? `${mt.criticos} item(ns) crítico(s) e ` : ''}${mt.atencao} item(ns) um pouco fora da faixa, o menor número entre os produtos.`}
-          </div>
+      {conclusoesComparar(res).map((c) => (
+        <div key={c.id} className={`alerta ${c.nivel}`} data-testid={c.id === 'melhorTipo' || c.id === 'melhorCusto' ? c.id : undefined}>
+          <span className="ic">{ICONE_CONCLUSAO[c.id ?? ''] ?? ICONE[c.nivel]}</span>
+          <div><b>{c.titulo}</b>{c.texto}</div>
         </div>
-      )}
-      {mc && (
-        <div className={`alerta ${mc.criticos ? 'atencao' : 'bom'}`} data-testid="melhorCusto">
-          <span className="ic">💰</span>
-          <div><b>Melhor custo-benefício: {mc.nome}</b>
-            {res.criterioCusto === 'nutriente'
-              ? `Cada kg de ${chaveNome} sai por ${rs(mc.chave.custoKg)}, o mais barato. Gasto de ${rs(mc.custoDia)} por cabeça por dia.`
-              : `Gasto de ${rs(mc.custoDia)} por cabeça por dia, o menor.`}
-            {mc.criticos ? ' Atenção: todos os produtos têm algum item crítico.' : ''}
-          </div>
-        </div>
-      )}
-      {linhas.some((l) => l.criticos) && (
-        <div className="alerta ruim"><span className="ic">⚠️</span><div><b>Itens críticos</b>
-          {linhas.filter((l) => l.criticos).map((l) => `${l.nome}: ${[...l.avaliacao.filter((a) => a.critico).map((a) => `${a.curto} ${ROTULO_STATUS[a.status].toLowerCase()}`), ...(l.ureiaAcima ? ['ureia acima do limite'] : [])].join(', ')}`).join('. ')}.
-        </div></div>
-      )}
+      ))}
       <div className="cartao rolagem">
         <table className="tab comparar" data-testid="tabelaComparar">
           <thead><tr><th></th>{linhas.map((l, i) => <th key={i} className="n">{l.nome}{i === melhorTipo ? ' 🏆' : ''}{i === melhorCusto ? ' 💰' : ''}</th>)}</tr></thead>
@@ -206,6 +188,7 @@ function Resultado({ res, cabecas }: { res: ResultadoComp; cabecas: number }) {
         </table>
       </div>
       <p className="mudo" style={{ fontSize: 14 }}>✅ dentro da faixa · 🔔 um pouco fora · ⚠️ crítico. As faixas dos minerais dependem do consumo de cada produto. Confirme com o seu nutricionista.</p>
+      <BotaoPdf gerar={(h) => pdfComparar(res, { pesoKg, cabecas }, h)} />
     </>
   );
 }

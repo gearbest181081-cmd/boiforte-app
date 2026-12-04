@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, garantirIngredientesPadrao } from '../db';
+import { db, garantirIngredientesPadrao, lerConfig } from '../db';
 import { avaliarFormula, calcularFormula, FASES_FORMULA, maoDeObraKg, perfilDe, TIPOS } from '../nutricao';
 import { fmtNum } from '../calc';
 import { AvisoNutricao, Opcoes, Topo } from '../components/ui';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
+import { BotaoPdf } from '../components/BotaoPdf';
+import { relatorioFormulaSalva } from '../formulaPdf';
 
 export const rs = (v: number | null | undefined, casas = 2) =>
   v == null || !Number.isFinite(v) ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas });
@@ -19,6 +21,7 @@ export function Nutricao() {
   const papel = usePapel();
   const podeMudar = papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor'; // fórmulas e ingredientes: dono e gerente
   const formulas = useLiveQuery(() => db.formulas.toArray());
+  const config = useLiveQuery(() => lerConfig());
   const usoPorFormula = useLiveQuery(async () => {
     const m: Record<number, number> = {};
     (await db.lotes.filter((l) => !l.encerrado && !!l.formulaId).toArray()).forEach((l) => { m[l.formulaId!] = (m[l.formulaId!] ?? 0) + 1; });
@@ -43,16 +46,21 @@ export function Nutricao() {
               const pior = al.find((a) => a.nivel === 'ruim') ? 'ruim' : al.find((a) => a.nivel === 'atencao') ? 'atencao' : 'bom';
               const base = perfilDe(f.tipo, f.fase).base === 'ms' ? r.ms : r.mn;
               return (
-                <Link key={f.id} to={`/nutricao/formula/${f.id}`} className="cartao">
-                  <div className="linha-lote"><h3>{f.nome}</h3>{veDinheiro && <b>{rs(r.custoKg + maoDeObraKg(f.maoDeObraTon))}/kg</b>}</div>
-                  <div style={{ marginBottom: 6 }}>
-                    {f.fase && <span className="etiqueta" data-testid="etiquetaFase">{FASES_FORMULA[f.fase].curto}</span>}
-                    <span className="etiqueta">{TIPOS[f.tipo].nome.split(' (')[0]}</span>
-                    <span className={`etiqueta ${pior === 'bom' ? '' : pior}`}>{pior === 'bom' ? 'Dentro da faixa' : pior === 'ruim' ? 'Fora da faixa' : 'Atenção'}</span>
-                    {usoPorFormula?.[f.id!] ? <span className="etiqueta">{usoPorFormula[f.id!]} lote(s)</span> : null}
-                  </div>
-                  <div className="mudo">PB {fmtNum(base.pb)}% · NDT {fmtNum(base.ndt)}% · Ca:P {r.caP == null ? '—' : fmtNum(r.caP)}:1</div>
-                </Link>
+                <div key={f.id} className="cartao" data-testid="cartaoFormula">
+                  <Link to={`/nutricao/formula/${f.id}`} className="cartao-link">
+                    <div className="linha-lote"><h3>{f.nome}</h3>{veDinheiro && <b>{rs(r.custoKg + maoDeObraKg(f.maoDeObraTon))}/kg</b>}</div>
+                    <div style={{ marginBottom: 6 }}>
+                      {f.fase && <span className="etiqueta" data-testid="etiquetaFase">{FASES_FORMULA[f.fase].curto}</span>}
+                      <span className="etiqueta">{TIPOS[f.tipo].nome.split(' (')[0]}</span>
+                      <span className={`etiqueta ${pior === 'bom' ? '' : pior}`}>{pior === 'bom' ? 'Dentro da faixa' : pior === 'ruim' ? 'Fora da faixa' : 'Atenção'}</span>
+                      {usoPorFormula?.[f.id!] ? <span className="etiqueta">{usoPorFormula[f.id!]} lote(s)</span> : null}
+                    </div>
+                    <div className="mudo">PB {fmtNum(base.pb)}% · NDT {fmtNum(base.ndt)}% · Ca:P {r.caP == null ? '—' : fmtNum(r.caP)}:1</div>
+                  </Link>
+                  {/* PDF da fórmula salva, sem precisar abrir: para imprimir para quem bate a ração ou mandar no WhatsApp */}
+                  <BotaoPdf compacto nome={`pdfFormula-${f.id}`} sobre={`da fórmula ${f.nome}`} pronto={r.totalKg > 0}
+                    gerar={(h) => relatorioFormulaSalva(f, ingredientes ?? [], config ?? null, veDinheiro, h)} />
+                </div>
               );
             })}
           </>

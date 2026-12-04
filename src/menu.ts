@@ -112,7 +112,7 @@ export const ITENS_MENU: ItemMenu[] = [
   { id: 'relatorios', icone: '📊', titulo: 'Relatórios', curto: 'Relatórios', descricao: 'Desempenho e resultado dos lotes em PDF, Excel e WhatsApp', para: '/relatorios', secao: 'dinheiro', acesso: 'dinheiro',
     palavras: 'relatorio pdf excel planilha whatsapp imprimir mandar desempenho resultado contador' },
   { id: 'simular', icone: '🧮', titulo: 'Simulações', descricao: 'Faça a conta antes de decidir: GMD, segurar o lote, comprar gado', para: '/simular', secao: 'dinheiro', acesso: 'dinheiro',
-    palavras: 'simular simulacao conta calcular decidir segurar comprar gmd travar travada arroba' },
+    palavras: 'simular simulacao conta calcular decidir segurar comprar gmd travar travada arroba agio pdf imprimir' },
   { id: 'mercado', icone: '🏷️', titulo: 'Preço da arroba', descricao: 'Preço da @ e rendimento de carcaça usados nas contas', para: '/mais?ver=mercado', secao: 'dinheiro', acesso: 'dinheiro',
     palavras: 'preco arroba mercado cotacao rendimento carcaca boi gordo valor' },
   { id: 'juros', icone: '📈', titulo: 'Juros e comissão de venda', descricao: 'Quanto o dinheiro renderia aplicado e a comissão de sempre', para: '/mais?ver=juros', secao: 'dinheiro', acesso: 'dinheiro',

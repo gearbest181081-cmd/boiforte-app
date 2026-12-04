@@ -288,15 +288,17 @@ export function gerarPdf(titulo: string, subtitulo: string, blocos: Bloco[]): Ui
       if (fundo) ops.push(`${fundo} rg ${M} ${(y - h + 3).toFixed(2)} ${util} ${h} re f`);
       let x = M;
       partes.forEach((ps, i) => {
-        ps.forEach((s, k) => txt(i > 0 && !t.texto ? x + largs[i] - 2 - larguraTexto(s, tam) : x + 2, y - tam - k * (tam + 1), s, tam, negrito));
+        // a negrito é um pouco mais larga que a conta da larguraTexto (feita para a normal)
+        ps.forEach((s, k) => txt(i > 0 && !t.texto ? x + largs[i] - 2 - larguraTexto(s, tam) * (negrito ? 1.08 : 1) : x + 2, y - tam - k * (tam + 1), s, tam, negrito));
         x += largs[i];
       });
       y -= h;
     };
     precisa(18 + linhaH * 3);
     y -= 6;
-    tituloBloco(t.titulo);
-    desenhaLinha(t.cabecalho, true, '0.9 0.93 0.9', 'cabecalho');
+    if (t.titulo) tituloBloco(t.titulo);
+    // lista de "o que é / quanto" sem cabeçalho: cabeçalho todo vazio não é desenhado
+    if (t.cabecalho.some((c) => c)) desenhaLinha(t.cabecalho, true, '0.9 0.93 0.9', 'cabecalho');
     t.linhas.forEach((l, i) => desenhaLinha(l, false, i % 2 ? '0.97 0.97 0.97' : undefined, t.texto ? 'tudo' : false));
     if (t.linhas.length === 0) { precisa(linhaH); txt(M + 2, y - tam, 'Sem dados.', tam, false, '0.4 0.4 0.4'); y -= linhaH; }
     if (t.nota) {
