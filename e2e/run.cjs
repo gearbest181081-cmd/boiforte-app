@@ -417,6 +417,17 @@ function confere(cond, msg) {
     await page.getByRole('button', { name: 'Salvar fórmula' }).click();
     await page.getByRole('link', { name: /RIP teste/ }).waitFor();
     confere((await page.getByRole('link', { name: /RIP teste/ }).innerText()).includes('RIP'), 'biblioteca mostra a fase da fórmula');
+    {
+      // PDF da fórmula direto da lista da Nutrição, sem abrir a fórmula
+      const cartao = page.getByTestId('cartaoFormula').filter({ hasText: 'RIP teste' });
+      const botaoLista = cartao.getByRole('button', { name: /Gerar PDF da fórmula RIP teste/ });
+      await page.locator('.toast').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+      await botaoLista.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      const [dL] = await Promise.all([page.waitForEvent('download'), botaoLista.click()]);
+      const cL = path.join(FOTOS, 'pdf-formula-da-lista.pdf');
+      await dL.saveAs(cL);
+      confere(require('node:fs').readFileSync(cL).subarray(0, 5).toString() === '%PDF-' && /^formula-rip-teste-/.test(dL.suggestedFilename()), `Nutrição: PDF da fórmula pela lista (${dL.suggestedFilename()})`);
+    }
 
     await page.goto(URL + '#/nutricao/formula/nova');
     await page.locator('input[name=formulaNome]').fill('Só milho');

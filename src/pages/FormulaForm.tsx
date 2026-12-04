@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirFormula, garantirIngredientesPadrao, lerConfig, salvarFormulaComPrecos } from '../db';
-import { avaliarFormula, batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, EB_REFERENCIA_CONFINAMENTO, eTerminacao, faseProvavel, FASES_FORMULA, kgCabDia, LISTA_FASES_FORMULA, maoDeObraKg, perfilDe, rendimentoGanhoPadrao, TIPOS, TIPOS_DA_FASE, type FaseFormula, type TipoFormula } from '../nutricao';
-import { DIAS_ESCALA, referenciaDaFase, riscosDaFase } from '../sugestoesFormula';
+import { batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, EB_REFERENCIA_CONFINAMENTO, eTerminacao, faseProvavel, FASES_FORMULA, kgCabDia, LISTA_FASES_FORMULA, maoDeObraKg, perfilDe, rendimentoGanhoPadrao, TIPOS, TIPOS_DA_FASE, type FaseFormula, type TipoFormula } from '../nutricao';
+import { DIAS_ESCALA, referenciaDaFase } from '../sugestoesFormula';
 import { EscalaDaFormula, SugestoesFormula } from '../components/SugestoesFormula';
 import { fmtNum } from '../calc';
 import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, Entrada, Escolha, num, Opcoes, Topo, useAviso } from '../components/ui';
@@ -13,10 +13,9 @@ import { avaliarNutrientes } from '../faixas';
 import { GradeNutrientes } from '../components/Nutrientes';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 import { BotaoPdf } from '../components/BotaoPdf';
-import { pdfFormula } from '../simulacaoPdf';
+import { alertasDaFormula, relatorioFormula } from '../formulaPdf';
 
 type Linha = { ingredienteId: number; qtd: string };
-const ORDEM_NIVEL = { ruim: 0, atencao: 1, bom: 2 } as const;
 const br = (x: number, c = 2) => x.toLocaleString('pt-BR', { maximumFractionDigits: c });
 
 export function FormulaForm() {
@@ -90,9 +89,7 @@ export function FormulaForm() {
   const faseOk = fase || null;
   const perfil = perfilDe(tipo, faseOk);
   const consumoFrac = (num(consumo) ?? 0) / 100;
-  const alertas = [...avaliarFormula(tipo, r, consumoFrac, faseOk), ...riscosDaFase(faseOk, tipo, r, ings)]
-    .sort((a, b) => ORDEM_NIVEL[a.nivel] - ORDEM_NIVEL[b.nivel]);
-  if (alertas.length > 1) { const i = alertas.findIndex((a) => a.nivel === 'bom'); if (i >= 0) alertas.splice(i, 1); } // risco da fase: não fica "tudo certo"
+  const alertas = alertasDaFormula(tipo, r, consumoFrac, faseOk, ings); // pior primeiro; com risco da fase, não fica "tudo certo"
   const nutrientes = avaliarNutrientes(tipo, r, consumoFrac, faseOk);
   const kgDia = kgCabDia(num(pesoRef) ?? 0, consumoFrac);
   const diaria = kgDia * custoKg;
@@ -151,30 +148,11 @@ export function FormulaForm() {
   };
 
   const ingsOrdenados = (ingredientes ?? []).slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  const composicao = (perfil.base === 'ms' ? `Na matéria seca. Na matéria natural: PB ${fmtNum(r.mn.pb)}%, NDT ${fmtNum(r.mn.ndt)}%. MS da dieta ${fmtNum(r.mn.ms)}%.` : `Na matéria natural. Na matéria seca: PB ${fmtNum(r.ms.pb)}%, NDT ${fmtNum(r.ms.ndt)}%.`)
-    + (r.ureiaPct > 0 ? ` Ureia: ${fmtNum(r.ureiaPct)}%.` : '');
   /** O relatório da fórmula como está na tela (com o que ainda não foi salvo). Sem preço para quem não vê dinheiro. */
-  const relatorio = (hoje: string) => {
-    const nomeIng = (id: number) => ings.find((g) => g.id === id)?.nome ?? '?';
-    const kgB = num(kgBatida) ?? 0;
-    return pdfFormula({
-      nome: nome.trim(), fase: fase ? FASES_FORMULA[fase].nome : null, tipo, consumoPctPV: consumoFrac, base: perfil.base, unidade,
-      ingredientes: itens.filter((i) => i.qtd > 0).map((i) => ({
-        nome: nomeIng(i.ingredienteId), qtd: i.qtd, pct: r.inclusao.find((x) => x.ingredienteId === i.ingredienteId)?.pct ?? 0,
-        precoKg: ings.find((g) => g.id === i.ingredienteId)?.preco ?? null,
-      })),
-      nutrientes, composicao, alertas,
-      dinheiro: veDinheiro && config ? { custoKg, custoInsumosKg: r.custoKg, maoKg, diaria, custoArroba, precoArroba: config.precoArroba } : null,
-      pesoRef: num(pesoRef), gmdRef: num(gmdRef), kgDia,
-      desempenho: desempenho ? { rendimentoGanho: rgFrac, ...desempenho, custoArroba: custoArrobaRg } : null,
-      batida: r.totalKg > 0 && kgB > 0 ? {
-        kg: kgB,
-        itens: batida(r, kgB).map((b) => ({ nome: nomeIng(b.ingredienteId), kg: b.kg, reais: b.kg * (ings.find((g) => g.id === b.ingredienteId)?.preco ?? 0) })),
-        maoDeObra: maoKg > 0 ? kgB * maoKg : null, total: kgB * custoKg,
-      } : null,
-      obs,
-    }, hoje);
-  };
+  const relatorio = (hoje: string) => relatorioFormula({
+    nome, tipo, fase: faseOk, unidade, consumoPctPV: consumoFrac, itens, ingredientes: ings, maoDeObraTon: num(maoTon), rendimentoGanho: terminacao ? rgFrac : null,
+    pesoRef: num(pesoRef), gmdRef: num(gmdRef), kgBatida: num(kgBatida) ?? 0, obs, config: config ?? null, veDinheiro,
+  }, hoje);
 
   return (
     <>

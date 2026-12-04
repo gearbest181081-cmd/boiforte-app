@@ -14,7 +14,7 @@ export type Nivel = 'bom' | 'atencao' | 'ruim';
 /** Conclusão da simulação: o quadro colorido da tela e do PDF. */
 export interface Conclusao { nivel: Nivel; titulo: string; texto: string; id?: string }
 /** O que o botão "Gerar PDF" precisa: o título, o nome do arquivo e o conteúdo. */
-export interface RelatorioSimulacao { titulo: string; nomeArquivo: string; blocos: Bloco[] }
+export interface RelatorioSimulacao { titulo: string; nomeArquivo: string; blocos: Bloco[]; /** Como a data aparece no alto (padrão: "simulação de"). */ rotuloData?: string }
 
 export const rs = (v: number | null | undefined, casas = 2) =>
   v == null || !Number.isFinite(v) ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas });
@@ -24,7 +24,7 @@ const pct = (fracao: number | null | undefined, c = 1) => (fracao == null || !Nu
 const nomeTipo = (t: TipoFormula) => TIPOS[t].nome.split(' (')[0];
 
 /** Subtítulo de todo PDF de simulação: a fazenda e o dia. */
-export const subtituloSimulacao = (fazenda: string | null | undefined, hoje: string) => `${fazenda ? `${fazenda} · ` : ''}simulação de ${fmtData(hoje)}`;
+export const subtituloSimulacao = (fazenda: string | null | undefined, hoje: string, rotuloData = 'simulação de') => `${fazenda ? `${fazenda} · ` : ''}${rotuloData} ${fmtData(hoje)}`;
 
 /** Tabela de duas colunas (o que é e quanto). */
 function lista(titulo: string, itens: ([string, string] | null | false | undefined)[], nota?: string): Tabela {
@@ -474,5 +474,5 @@ export function pdfFormula(f: DadosFormulaPdf, hoje: string): RelatorioSimulacao
   }
   if (f.obs?.trim()) blocos.push({ tipo: 'texto', titulo: 'Observações', texto: f.obs.trim() });
   blocos.push({ tipo: 'texto', texto: `Gerado no app BoiForte em ${fmtData(hoje)}. Faixas de referência: PB, NDT e Ca:P de mercado; Ca, P, cobre e manganês pelo NASEM 2016 e BR-CORTE, descontando o que o pasto costuma dar (Embrapa); fibra pelos rótulos comuns. Confirme com o seu nutricionista.` });
-  return { titulo: `Fórmula: ${f.nome || 'sem nome'}`, nomeArquivo: nomeArquivo('formula', f.nome || 'sem-nome', hoje), blocos };
+  return { titulo: `Fórmula: ${f.nome || 'sem nome'}`, nomeArquivo: nomeArquivo('formula', f.nome || 'sem-nome', hoje), blocos, rotuloData: 'gerado em' };
 }

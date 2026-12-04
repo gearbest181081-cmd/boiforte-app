@@ -10,7 +10,7 @@ import { useAviso } from './ui';
 
 /** Monta o PDF e manda para o compartilhar (ou baixa). Devolve como foi. */
 export async function enviarPdfSimulacao(rel: RelatorioSimulacao, fazenda: string | null | undefined, hoje = hojeISO()) {
-  const bytes = gerarPdf(rel.titulo, subtituloSimulacao(fazenda, hoje), rel.blocos);
+  const bytes = gerarPdf(rel.titulo, subtituloSimulacao(fazenda, hoje, rel.rotuloData), rel.blocos);
   return compartilharArquivo(bytes, `${rel.nomeArquivo}.pdf`, 'application/pdf', rel.titulo);
 }
 
@@ -18,7 +18,11 @@ export async function enviarPdfSimulacao(rel: RelatorioSimulacao, fazenda: strin
  * gerar: monta o relatório com os números que estão na tela (só é chamado no toque, não a cada letra digitada).
  * pronto: false enquanto falta número para a conta; o botão fica apagado e diz o que fazer.
  */
-export function BotaoPdf({ gerar, pronto = true, nome = 'gerarPdf', sobre = 'desta simulação' }: { gerar: (hoje: string) => RelatorioSimulacao | null; pronto?: boolean; nome?: string; sobre?: string }) {
+export function BotaoPdf({ gerar, pronto = true, nome = 'gerarPdf', sobre = 'desta simulação', compacto }: {
+  gerar: (hoje: string) => RelatorioSimulacao | null; pronto?: boolean; nome?: string; sobre?: string;
+  /** Só o botão, sem o cartão e a explicação (para listas, um em cada item). */
+  compacto?: boolean;
+}) {
   const aviso = useAviso();
   const [ocupado, setOcupado] = useState(false);
   // O nome da fazenda vai no alto do PDF quando só tem uma (com várias, a simulação não é de uma só).
@@ -34,6 +38,9 @@ export function BotaoPdf({ gerar, pronto = true, nome = 'gerarPdf', sobre = 'des
     } catch (e) { aviso('Não consegui gerar o PDF: ' + (e as Error).message, true); }
     finally { setOcupado(false); }
   };
+  if (compacto) return (
+    <button className="btn sec largo pequeno" style={{ marginTop: 10 }} data-testid={nome} onClick={fazer} disabled={ocupado || !pronto} aria-label={`Gerar PDF ${sobre}`}>📄 Gerar PDF</button>
+  );
   return (
     <div className="cartao botao-pdf" data-testid={nome}>
       <button className="btn largo" onClick={fazer} disabled={ocupado || !pronto} aria-label={`Gerar PDF ${sobre}`}>📄 Gerar PDF</button>
