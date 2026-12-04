@@ -692,7 +692,7 @@ function confere(cond, msg) {
     console.log('18. Exemplo e tela escura');
     await page.getByRole('link', { name: 'Menu', exact: true }).click();
     await page.getByRole('button', { name: 'Carregar exemplo' }).click();
-    await page.getByText('Fêmea — 4º lote').waitFor();
+    await page.getByText('Fêmea — 4º lote').first().waitFor();
     confere(true, 'exemplo carregado');
     await foto('08-inicio-exemplo');
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -896,7 +896,7 @@ function confere(cond, msg) {
       await page.context().setOffline(true);
       await entrarComo('11111111-1111-4111-8111-111111111111', 'produtor@exemplo.com');
       await page.reload().catch(() => {});
-      await page.getByText('Fêmea — 4º lote').waitFor();
+      await page.getByText('Fêmea — 4º lote').first().waitFor();
       confere(true, 'sem internet, quem já entrou abre o app direto com os dados');
       await page.context().setOffline(false);
       await entrarComo('22222222-2222-4222-8222-222222222222', 'outra@exemplo.com');
@@ -928,7 +928,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p2.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('11111111-1111-4111-8111-111111111111', 'produtor@exemplo.com')); await p2.reload(); }
       await p2.getByRole('link', { name: 'Menu', exact: true }).click();
       await p2.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p2.getByText('Fêmea — 4º lote').waitFor();
+      await p2.getByText('Fêmea — 4º lote').first().waitFor();
       const loteId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
       const formulaId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('formulas').objectStore('formulas').getAll(); t.onsuccess = () => ok(t.result[0]?.id ?? 'nova'); }; }));
       const propId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
@@ -1129,7 +1129,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p3.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('22222222-2222-4222-8222-222222222222', 'rastro@exemplo.com')); await p3.reload(); }
       await p3.getByRole('link', { name: 'Menu', exact: true }).click();
       await p3.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p3.getByText('Fêmea — 4º lote').waitFor();
+      await p3.getByText('Fêmea — 4º lote').first().waitFor();
       await p3.goto(URL + '#/rastreabilidade');
       await p3.getByTestId('notaRastro').waitFor();
       const notaAntes = Number((await p3.getByTestId('notaRastro').innerText()).match(/(\d+) de 100/)[1]);
@@ -1227,7 +1227,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'trazer@exemplo.com')); await p4.reload(); }
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p4.getByText('Fêmea — 4º lote').waitFor();
+      await p4.getByText('Fêmea — 4º lote').first().waitFor();
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.goto(URL + '#/trazer');
       await p4.getByTestId('escolherPlanilha').waitFor();
@@ -1277,7 +1277,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'nota@exemplo.com')); await p4.reload(); }
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p4.getByText('Fêmea — 4º lote').waitFor();
+      await p4.getByText('Fêmea — 4º lote').first().waitFor();
       const notas = path.join(__dirname, '..', 'src', '__notas__');
       await p4.goto(URL + '#/lotes/novo');
       await p4.getByRole('button', { name: /Importar Nova Compra/ }).waitFor();
@@ -1362,7 +1362,7 @@ function confere(cond, msg) {
       await p4.reload();
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p4.getByText('Fêmea — 4º lote').waitFor();
+      await p4.getByText('Fêmea — 4º lote').first().waitFor();
       // Celular ligado a uma fazenda Pro (de mentira).
       await p4.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '44444444-4444-4444-8444-444444444444', nome: 'Fazenda Teste', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
       await p4.goto(URL + '#/mais');
@@ -1408,7 +1408,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p5.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('55555555-5555-4555-8555-555555555555', 'dono@exemplo.com')); await p5.reload(); }
       await p5.getByRole('link', { name: 'Menu', exact: true }).click();
       await p5.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p5.getByText('Fêmea — 4º lote').waitFor();
+      await p5.getByText('Fêmea — 4º lote').first().waitFor();
       // fases: só Cria, RIP, TIP e Confinamento (Recria e Engorda a pasto saíram)
       await p5.goto(URL + '#/lotes/novo');
       await p5.getByRole('radio', { name: 'RIP', exact: true }).waitFor();
@@ -1479,7 +1479,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p6.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('66666666-6666-4666-8666-666666666666', 'dono@exemplo.com')); await p6.reload(); }
       await p6.getByRole('link', { name: 'Menu', exact: true }).click();
       await p6.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p6.getByText('Fêmea — 4º lote').waitFor();
+      await p6.getByText('Fêmea — 4º lote').first().waitFor();
 
       // Núcleo de confinamento com sódio e monensina, digitados como no rótulo
       await p6.goto(URL + '#/nutricao/ingrediente/novo');
@@ -1566,6 +1566,55 @@ function confere(cond, msg) {
       confere(await valor('gastoCabComCompra') >= 3050, 'lote digitado: o total por cabeça já conta a compra (R$ 3.000 + frete)');
       confere(await p6.getByTestId('lancarCompraLote').count() === 0, 'lote digitado com preço não pede para lançar a compra de novo');
       await ctx6.close();
+    }
+
+    console.log('27. Novo ingrediente: escolher a foto da tabela na galeria, com licença na primeira vez');
+    if (nuvemNoBuild) {
+      const ctx7 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      const lidas = [];
+      const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+      await ctx7.route(/supabase\.co/, (r) => {
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+        if (r.request().url().includes('/functions/v1/ler-foto')) {
+          lidas.push(JSON.parse(r.request().postData() || '{}'));
+          const rotulo = { legivel: true, categoria: 'nucleo', nome: 'Núcleo da galeria', ms: 95, pb: 38, ndt: 20, ca: 11, p: 3, fb: null, cobre: 250, manganes: null, sodio: 4.5, monensina: 450, ureia: false, ureiaTeor: null, consumo: null, consumoPctPV: null, observacao: null };
+          return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(rotulo) });
+        }
+        return r.abort();
+      });
+      const p7 = await ctx7.newPage();
+      p7.on('pageerror', (e) => erros.push(e.message));
+      await p7.goto(URL);
+      await p7.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('55555555-5555-4555-8555-555555555555', 'galeria@exemplo.com'));
+      await p7.reload();
+      await p7.getByRole('link', { name: 'Menu', exact: true }).waitFor();
+      await p7.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '66666666-6666-4666-8666-666666666666', nome: 'Fazenda Galeria', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
+      await p7.goto(URL + '#/nutricao/ingrediente/novo');
+      const botaoGaleria = p7.getByRole('button', { name: /Escolher foto da galeria/ });
+      await botaoGaleria.waitFor();
+      confere(await p7.getByRole('button', { name: /Tirar foto da tabela nutricional/ }).isVisible(), 'Novo ingrediente mostra Tirar foto e Escolher da galeria');
+      confere(await p7.getByTestId('fotoDaGaleria').getAttribute('capture') === null, 'o botão da galeria não força a câmera');
+      // Primeira vez: o app pede licença antes de abrir as fotos
+      await botaoGaleria.click();
+      await p7.getByTestId('pedirGaleria').waitFor();
+      confere(true, 'primeira vez: pergunta se pode abrir as fotos do celular');
+      await p7.screenshot({ path: path.join(FOTOS, '36-galeria-pedir-licenca.png'), fullPage: true });
+      await p7.getByRole('button', { name: 'Agora não' }).click();
+      confere(await p7.getByTestId('pedirGaleria').count() === 0, '"Agora não" fecha o pedido sem abrir as fotos');
+      await botaoGaleria.click();
+      const [seletor] = await Promise.all([p7.waitForEvent('filechooser'), p7.getByRole('button', { name: 'Permitir' }).click()]);
+      confere(!seletor.isMultiple(), '"Permitir" abre as fotos para escolher uma');
+      await seletor.setFiles(path.join(__dirname, '..', 'public', 'icon-512.png'));
+      await p7.getByTestId('lidoFoto').waitFor();
+      confere(lidas.length === 1 && lidas[0].tipo === 'rotulo' && lidas[0].fazenda === '66666666-6666-4666-8666-666666666666' && lidas[0].imagem?.length > 100, 'a foto da galeria vai para a leitura da tabela');
+      confere(await p7.locator('input[name=ingNome]').inputValue() === 'Núcleo da galeria' && await p7.locator('input[name=ing_pb]').inputValue() === '38', 'os números lidos da foto da galeria entram no formulário');
+      await p7.screenshot({ path: path.join(FOTOS, '37-galeria-lido.png'), fullPage: true });
+      // Da segunda vez em diante abre direto, sem perguntar de novo (também depois de fechar o app)
+      await p7.reload();
+      await botaoGaleria.waitFor();
+      const [seletor2] = await Promise.all([p7.waitForEvent('filechooser'), botaoGaleria.click()]);
+      confere(await p7.getByTestId('pedirGaleria').count() === 0 && !!seletor2, 'depois de permitir, abre as fotos direto');
+      await ctx7.close();
     }
 
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));
