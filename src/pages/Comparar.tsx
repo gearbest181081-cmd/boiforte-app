@@ -113,7 +113,7 @@ function CartaoRotulo({ i, x, pesoKg, muda }: { i: number; x: Rotulo; pesoKg: nu
   return (
     <div className="cartao" data-testid={`rotulo${i + 1}`}>
       <h3>Produto {i + 1}</h3>
-      <BotaoFoto<LeituraRotulo> tipo="rotulo" rotulo="📷 Foto da tabela nutricional" sempre aoLer={leu} aoErro={(m) => aviso(m, true)} />
+      <BotaoFoto<LeituraRotulo> tipo="rotulo" rotulo="📷 Foto da tabela nutricional" galeria sempre aoLer={leu} aoErro={(m) => aviso(m, true)} />
       {x.lido && <div className="alerta atencao" style={{ marginTop: 8 }}><span className="ic">📷</span><div><b>Lido da foto.</b>Confira os números com o rótulo.{x.consumoRotulo ? ` Consumo no rótulo: ${x.consumoRotulo}.` : ''}</div></div>}
       <CampoTexto rotulo="Nome" valor={x.v.nome} aoMudar={set('nome')} nome={`cmpNome${i}`} />
       <CampoEscolha rotulo="Tipo" nome={`cmpTipo${i}`} valor={x.tipo} aoMudar={(t) => muda({ tipo: t as TipoFormula })}>
