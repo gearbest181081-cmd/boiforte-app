@@ -29,6 +29,24 @@ function confere(cond, msg) {
   page.on('pageerror', (e) => erros.push(e.message));
   page.on('dialog', (d) => d.accept());
   const foto = (n) => page.screenshot({ path: path.join(FOTOS, n + '.png'), fullPage: true });
+  // Toca no "Gerar PDF" do fim da simulação e confere o arquivo baixado (no teste o navegador não tem o compartilhar do celular).
+  const baixarPdfSim = async (pg, nomeEsperado, salvarComo, fotoAntes) => {
+    const fsx = require('node:fs');
+    const botao = pg.getByTestId('gerarPdf').getByRole('button');
+    await botao.scrollIntoViewIfNeeded();
+    if (fotoAntes) {
+      await pg.getByTestId('gerarPdf').evaluate((e) => e.scrollIntoView({ block: 'end' }));
+      await pg.evaluate(() => window.scrollBy(0, 90)); // o botão do fim fica acima da barra de baixo
+      await pg.screenshot({ path: path.join(FOTOS, fotoAntes + '.png') });
+    }
+    const [d] = await Promise.all([pg.waitForEvent('download'), botao.click()]);
+    const nome = d.suggestedFilename();
+    const destino = path.join(FOTOS, salvarComo || nome);
+    await d.saveAs(destino);
+    const ok = fsx.readFileSync(destino).subarray(0, 5).toString() === '%PDF-';
+    confere(ok && nomeEsperado.test(nome), `Gerar PDF: ${nome}`);
+    return destino;
+  };
   // O teste não fala com o servidor de verdade: toda chamada à nuvem falha como se estivesse sem sinal.
   await ctx.route(/supabase\.co/, (r) => r.abort());
   // Sessão de mentira guardada no celular (como a biblioteca guarda depois da entrada pelo e-mail).
@@ -398,6 +416,7 @@ function confere(cond, msg) {
     const esc = await page.getByTestId('escalaFormula').innerText();
     confere(esc.includes('Adaptação 1') && esc.includes('No período'), 'escala de fornecimento com adaptação');
     await foto('10-formula');
+    await baixarPdfSim(page, /^formula-rip-teste-\d{4}-\d{2}-\d{2}\.pdf$/, 'pdf-formula.pdf', '10b-formula-gerar-pdf');
     await page.getByRole('button', { name: 'Salvar fórmula' }).click();
     await page.getByRole('link', { name: /RIP teste/ }).waitFor();
     confere((await page.getByRole('link', { name: /RIP teste/ }).innerText()).includes('RIP'), 'biblioteca mostra a fase da fórmula');
@@ -584,6 +603,10 @@ function confere(cond, msg) {
     await page.locator('input[name=simGmd1]').fill('0,600');
     await page.locator('input[name=simGmd2]').fill('0,800');
     confere((await page.getByTestId('resultadoGmd').innerText()).includes('Antecipa a saída em 62 dias'), 'GMD 0,600 → 0,800 antecipa 62 dias');
+    await baixarPdfSim(page, /^simulacao-mudar-gmd-\d{4}-\d{2}-\d{2}\.pdf$/, 'pdf-mudar-gmd.pdf', '17a-gmd-gerar-pdf');
+    await page.locator('input[name=simGmd2]').fill('');
+    confere(await page.getByTestId('gerarPdf').getByRole('button').isDisabled(), 'sem os números, o Gerar PDF fica apagado e explica');
+    await page.locator('input[name=simGmd2]').fill('0,800');
     await page.getByRole('radio', { name: 'Segurar lote' }).click();
     await page.locator('input[name=segPeso]').fill('450');
     await page.locator('input[name=segGmd]').fill('0,8');
@@ -591,6 +614,7 @@ function confere(cond, msg) {
     await page.locator('input[name=segArrobaTravada]').fill('340');
     // hoje: 15 @ × 320 = 4.800; em 30 dias: 474 kg = 15,8 @ × 340 = 5.372; − 150 = 422
     confere(/Ganha R\$\s422,00/.test(await page.getByTestId('resultadoSegurar').innerText()), 'segurar 30 dias com @ travada a R$ 340 = + R$ 422,00/cab');
+    await baixarPdfSim(page, /^simulacao-segurar-lote-/, 'pdf-segurar-lote.pdf');
     await page.getByRole('radio', { name: 'Comprar gado' }).click();
     confere(/Prejuízo de R\$\s608,53/.test(await page.getByTestId('resultadoCompra').innerText()), 'simulador de compra igual à planilha (− R$ 608,53/cab)');
     // 200 kg a 50% = 6,67 @ × R$ 320 = R$ 2.133,33; pagou R$ 3.260 → ágio R$ 1.126,67 = 3,52 @ = 106 kg em 108 dias = 0,978 kg/dia
@@ -598,6 +622,10 @@ function confere(cond, msg) {
     confere(agio.includes('3,52 @ só para pagar o ágio') && agio.includes('0,978 kg/dia'), 'simulador de compra: 3,52 @ e GMD 0,978 só para pagar o ágio');
     confere(/não paga/.test(agio), 'simulador de compra: GMD 0,750 não paga a compra');
     await foto('17-simular');
+    // sem internet o PDF sai do mesmo jeito: a conta e o arquivo são feitos no celular
+    await ctx.setOffline(true);
+    await baixarPdfSim(page, /^simulacao-comprar-gado-/, 'pdf-comprar-gado.pdf', '17c-compra-gerar-pdf');
+    await ctx.setOffline(false);
     await page.getByRole('radio', { name: /Comparar produtos/ }).click();
     await page.getByRole('radio', { name: /Dois rótulos/ }).click();
     await page.locator('input[name=cmpNome0]').fill('Prot A');
@@ -610,6 +638,7 @@ function confere(cond, msg) {
     const mc = await page.getByTestId('melhorCusto').innerText();
     confere(mc.includes('Prot B') && /R\$\s9,00/.test(mc), 'comparar: melhor custo-benefício = R$ 9,00 por kg de proteína');
     await foto('17b-comparar');
+    await baixarPdfSim(page, /^simulacao-comparar-produtos-/, 'pdf-comparar-produtos.pdf', '17d-comparar-gerar-pdf');
 
     console.log('16. Relatórios em PDF e Excel');
     await page.goto(URL + '#/relatorios');
@@ -826,8 +855,12 @@ function confere(cond, msg) {
     await foto('27-cria-decisoes');
     confere(/touro/i.test(await page.locator('main').innerText()), 'decisões falam dos touros');
     await page.goto(URL + '#/cria/simular');
+    await baixarPdfSim(page, /^simulacao-cria-vender-ou-recriar-/, 'pdf-cria-vender-ou-recriar.pdf', '28a-cria-gerar-pdf');
+    await page.getByRole('radio', { name: 'Reter novilhas' }).click();
+    await baixarPdfSim(page, /^simulacao-cria-reter-novilhas-/, 'pdf-cria-reter-novilhas.pdf');
     await page.getByRole('radio', { name: 'Rebanho 5 anos' }).click();
     await foto('28-cria-simulador');
+    await baixarPdfSim(page, /^simulacao-cria-rebanho-5-anos-/, 'pdf-cria-rebanho.pdf');
     await page.goto(URL + '#/');
 
     console.log('18d. Apagou sem querer: Desfazer no aviso e Lixeira');

@@ -3,11 +3,24 @@ import { Link } from 'react-router-dom';
 import { useAbaNoEndereco } from '../navegacao';
 import { analisarLotes, useTudo, type AnaliseLote } from '../hooks';
 import { seMudarGmd, seSegurar, simularCompra, type ResultadoSimulador } from '../simulacao';
-import { fmtData, fmtNum, hojeISO, somaDias } from '../calc';
+import { fmtNum, hojeISO } from '../calc';
 import { pesoAlvoDoLote } from '../fases';
 import { CampoEscolha, CampoNumero, num, Opcoes, Topo } from '../components/ui';
 import { rs } from './Nutricao';
 import { SimComparar } from './Comparar';
+import { BotaoPdf } from '../components/BotaoPdf';
+import { conclusaoAgio, conclusaoCompra, conclusaoGmd, conclusaoSegurar, pdfCompra, pdfGmd, pdfSegurar, type Conclusao } from '../simulacaoPdf';
+
+const ICONE_NIVEL = { bom: '✅', atencao: '🔔', ruim: '⚠️' } as const;
+/** Quadro colorido com a conclusão (as mesmas palavras vão para o PDF). */
+function QuadroConclusao({ c, icone, testId }: { c: Conclusao; icone?: string; testId?: string }) {
+  return (
+    <div className={`alerta ${c.nivel}`} data-testid={testId}>
+      <span className="ic">{icone ?? ICONE_NIVEL[c.nivel]}</span>
+      <div><b>{c.titulo}</b>{c.texto}</div>
+    </div>
+  );
+}
 
 const txt = (v: number | null | undefined, casas = 3) => (v == null || !Number.isFinite(v) ? '' : String(+v.toFixed(casas)).replace('.', ','));
 
@@ -67,6 +80,7 @@ function SimGmd({ a }: { a: AnaliseLote | null }) {
   const [custo, setCusto] = useState(txt(a ? custoDiaCabeca(a) : null, 2));
   const r = seMudarGmd(num(peso) ?? 0, num(alvo) ?? 0, num(g1) ?? 0, num(g2) ?? 0, num(custo) ?? 0);
   const hoje = hojeISO();
+  const e = { peso: num(peso) ?? 0, alvo: num(alvo) ?? 0, gmdAgora: num(g1) ?? 0, gmdNovo: num(g2) ?? 0, custoDia: num(custo) ?? 0, lote: a?.info.lote.nome, cabecas: a?.dre.cabecasAtuais };
   return (
     <>
       <div className="cartao">
@@ -79,16 +93,9 @@ function SimGmd({ a }: { a: AnaliseLote | null }) {
         </div>
         <CampoNumero rotulo="Custo por cabeça por dia" valor={custo} aoMudar={setCusto} unidade="R$" nome="simCustoDia" dica="Trato, mão de obra, pasto. Vazio = não calcula economia." />
       </div>
-      {r ? (
-        <div className={`alerta ${r.antecipa >= 0 ? 'bom' : 'ruim'}`} data-testid="resultadoGmd">
-          <span className="ic">{r.antecipa >= 0 ? '⏩' : '⏪'}</span>
-          <div>
-            <b>{r.antecipa >= 0 ? `Antecipa a saída em ${r.antecipa} dias` : `Atrasa a saída em ${-r.antecipa} dias`}</b>
-            Hoje: {r.diasAtual} dias (saída em {fmtData(somaDias(hoje, r.diasAtual))}). Com o GMD novo: {r.diasNovo} dias (saída em {fmtData(somaDias(hoje, r.diasNovo))}).
-            {num(custo) ? ` ${r.economiaCab >= 0 ? 'Economia' : 'Gasto a mais'} de ${rs(Math.abs(r.economiaCab))} por cabeça${a ? `, ${rs(Math.abs(r.economiaCab) * a.dre.cabecasAtuais)} no lote` : ''}.` : ''}
-          </div>
-        </div>
-      ) : <p className="mudo">Preencha os pesos (saída maior que hoje) e os dois GMD.</p>}
+      {r ? <QuadroConclusao c={conclusaoGmd(e, r, hoje)} icone={r.antecipa >= 0 ? '⏩' : '⏪'} testId="resultadoGmd" />
+        : <p className="mudo">Preencha os pesos (saída maior que hoje) e os dois GMD.</p>}
+      <BotaoPdf pronto={!!r} gerar={(h) => (r ? pdfGmd(e, r, h) : null)} />
     </>
   );
 }
@@ -104,6 +111,7 @@ function SimSegurar({ a, precoArroba, rendimento }: { a: AnaliseLote | null; pre
   const p = { pesoHoje: num(peso) ?? 0, gmd: num(gmd) ?? 0, dias: Math.round(num(dias) ?? 0), rendimento, arrobaHoje: num(hojeP) ?? 0, arrobaTravada: num(trav) ?? 0, custoDiaCab: num(custo) ?? 0 };
   const ok = p.pesoHoje > 0 && p.dias > 0 && p.arrobaHoje > 0 && p.arrobaTravada > 0;
   const r = ok ? seSegurar(p) : null;
+  const e = { ...p, lote: a?.info.lote.nome, cabecas: a?.dre.cabecasAtuais };
   return (
     <>
       <div className="cartao">
@@ -118,16 +126,9 @@ function SimSegurar({ a, precoArroba, rendimento }: { a: AnaliseLote | null; pre
         </div>
         <p className="mudo">Rendimento de carcaça: {fmtNum(rendimento * 100, 1)}% (muda em <Link to="/mais?ver=mercado">Menu › Preço da arroba</Link>).</p>
       </div>
-      {r ? (
-        <div className={`alerta ${r.retornoCab >= 0 ? 'bom' : 'ruim'}`} data-testid="resultadoSegurar">
-          <span className="ic">{r.retornoCab >= 0 ? '💰' : '⚠️'}</span>
-          <div>
-            <b>{r.retornoCab >= 0 ? `Ganha ${rs(r.retornoCab)} a mais por cabeça` : `Perde ${rs(-r.retornoCab)} por cabeça`}</b>
-            Vendendo hoje: {rs(r.receitaHoje)}/cab. Daqui a {p.dias} dias, com {fmtNum(r.pesoFuturo, 0)} kg: {rs(r.receitaFutura)}/cab, menos {rs(r.custo)} de custo.
-            {a ? ` No lote todo (${a.dre.cabecasAtuais} cab): ${rs(r.retornoCab * a.dre.cabecasAtuais)}.` : ''}
-          </div>
-        </div>
-      ) : <p className="mudo">Preencha peso, dias e os preços da @.</p>}
+      {r ? <QuadroConclusao c={conclusaoSegurar(e, r)} icone={r.retornoCab >= 0 ? '💰' : '⚠️'} testId="resultadoSegurar" />
+        : <p className="mudo">Preencha peso, dias e os preços da @.</p>}
+      <BotaoPdf pronto={!!r} gerar={(h) => (r ? pdfSegurar(e, r, h) : null)} />
     </>
   );
 }
@@ -167,13 +168,7 @@ function SimCompra({ precoArroba, rendimento, oportunidade }: { precoArroba: num
       </div>
       {r && (
         <>
-          <div className={`alerta ${r.lucro >= 0 ? 'bom' : 'ruim'}`} data-testid="resultadoCompra">
-            <span className="ic">{r.lucro >= 0 ? '💰' : '⚠️'}</span>
-            <div>
-              <b>{r.lucro >= 0 ? `Lucro de ${rs(r.lucro)} por cabeça` : `Prejuízo de ${rs(-r.lucro)} por cabeça`}</b>
-              {cab > 1 ? `${rs(r.lucro * cab)} nas ${cab} cabeças. ` : ''}Margem de {fmtNum(r.margemCusto * 100, 1)}% sobre o custo ({fmtNum(r.margemMes * 100, 2)}% ao mês).
-            </div>
-          </div>
+          <QuadroConclusao c={conclusaoCompra(r, cab)} icone={r.lucro >= 0 ? '💰' : '⚠️'} testId="resultadoCompra" />
           <PagarAgio r={r} gmd={e.gmd} dias={e.dias} />
           <div className="cartao rolagem">
             <table className="tab">
@@ -194,6 +189,8 @@ function SimCompra({ precoArroba, rendimento, oportunidade }: { precoArroba: num
           </div>
         </>
       )}
+      {!r && <p className="mudo">Preencha peso, preço, dias, @ de venda e rendimento.</p>}
+      <BotaoPdf pronto={!!r} gerar={(h) => (r ? pdfCompra({ ...e, cabecas: cab }, r, h) : null)} />
     </>
   );
 }
@@ -204,23 +201,11 @@ const kgDia = (v: number) => `${fmtNum(v, 3)} kg/dia`;
 function PagarAgio({ r, gmd, dias }: { r: ResultadoSimulador; gmd: number; dias: number }) {
   const temAgio = r.agioTotal > 0.005;
   const empata = r.gmdEmpate != null && gmd >= r.gmdEmpate;
+  const c = conclusaoAgio(r, gmd);
   return (
     <div className="cartao" data-testid="pagarAgio">
       <h3>Quanto o boi precisa ganhar</h3>
-      {temAgio ? (
-        <div className={`alerta ${gmd >= r.gmdPagarAgio ? 'atencao' : 'ruim'}`} data-testid="agioArrobas">
-          <span className="ic">🐂</span>
-          <div>
-            <b>{fmtNum(r.arrobasPagarAgio, 2)} @ só para pagar o ágio</b>
-            Você paga {rs(r.agioTotal)} a mais por cabeça do que valem as @ dele hoje. São {fmtNum(r.kgPagarAgio, 0)} kg de peso vivo para ganhar.
-          </div>
-        </div>
-      ) : (
-        <div className="alerta bom" data-testid="agioArrobas">
-          <span className="ic">👍</span>
-          <div><b>Sem ágio nesta compra</b>A @ do animal sai mais barata que a @ de venda. Não tem ágio para pagar.</div>
-        </div>
-      )}
+      <QuadroConclusao c={c.agio} icone={temAgio ? '🐂' : '👍'} testId="agioArrobas" />
       <table className="tab">
         <tbody>
           {temAgio && (
@@ -236,15 +221,7 @@ function PagarAgio({ r, gmd, dias }: { r: ResultadoSimulador; gmd: number; dias:
           {r.arrobasEmpate != null && <tr><td>@ para ganhar em {dias} dias para se pagar</td><td className="n">{fmtNum(r.arrobasEmpate, 2)} @</td></tr>}
         </tbody>
       </table>
-      {r.gmdEmpate == null ? (
-        <p className="mudo">Nenhum GMD paga: cada kg que o boi ganha custa mais do que vale. Baixe o custo do suplemento ou o consumo.</p>
-      ) : (
-        <p className="mudo" style={{ color: empata ? 'var(--ok)' : 'var(--alerta)' }}>
-          {empata
-            ? `Seu GMD esperado de ${kgDia(gmd)} passa do mínimo com folga de ${kgDia(gmd - r.gmdEmpate)}.`
-            : `Seu GMD esperado de ${kgDia(gmd)} não paga. Faltam ${kgDia(r.gmdEmpate - gmd)}, ou pague menos na compra.`}
-        </p>
-      )}
+      <p className="mudo" style={r.gmdEmpate == null ? undefined : { color: empata ? 'var(--ok)' : 'var(--alerta)' }}>{c.gmd}</p>
     </div>
   );
 }

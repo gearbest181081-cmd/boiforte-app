@@ -12,6 +12,8 @@ import { rs } from './Nutricao';
 import { avaliarNutrientes } from '../faixas';
 import { GradeNutrientes } from '../components/Nutrientes';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
+import { BotaoPdf } from '../components/BotaoPdf';
+import { pdfFormula } from '../simulacaoPdf';
 
 type Linha = { ingredienteId: number; qtd: string };
 const ORDEM_NIVEL = { ruim: 0, atencao: 1, bom: 2 } as const;
@@ -149,6 +151,30 @@ export function FormulaForm() {
   };
 
   const ingsOrdenados = (ingredientes ?? []).slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const composicao = (perfil.base === 'ms' ? `Na matéria seca. Na matéria natural: PB ${fmtNum(r.mn.pb)}%, NDT ${fmtNum(r.mn.ndt)}%. MS da dieta ${fmtNum(r.mn.ms)}%.` : `Na matéria natural. Na matéria seca: PB ${fmtNum(r.ms.pb)}%, NDT ${fmtNum(r.ms.ndt)}%.`)
+    + (r.ureiaPct > 0 ? ` Ureia: ${fmtNum(r.ureiaPct)}%.` : '');
+  /** O relatório da fórmula como está na tela (com o que ainda não foi salvo). Sem preço para quem não vê dinheiro. */
+  const relatorio = (hoje: string) => {
+    const nomeIng = (id: number) => ings.find((g) => g.id === id)?.nome ?? '?';
+    const kgB = num(kgBatida) ?? 0;
+    return pdfFormula({
+      nome: nome.trim(), fase: fase ? FASES_FORMULA[fase].nome : null, tipo, consumoPctPV: consumoFrac, base: perfil.base, unidade,
+      ingredientes: itens.filter((i) => i.qtd > 0).map((i) => ({
+        nome: nomeIng(i.ingredienteId), qtd: i.qtd, pct: r.inclusao.find((x) => x.ingredienteId === i.ingredienteId)?.pct ?? 0,
+        precoKg: ings.find((g) => g.id === i.ingredienteId)?.preco ?? null,
+      })),
+      nutrientes, composicao, alertas,
+      dinheiro: veDinheiro && config ? { custoKg, custoInsumosKg: r.custoKg, maoKg, diaria, custoArroba, precoArroba: config.precoArroba } : null,
+      pesoRef: num(pesoRef), gmdRef: num(gmdRef), kgDia,
+      desempenho: desempenho ? { rendimentoGanho: rgFrac, ...desempenho, custoArroba: custoArrobaRg } : null,
+      batida: r.totalKg > 0 && kgB > 0 ? {
+        kg: kgB,
+        itens: batida(r, kgB).map((b) => ({ nome: nomeIng(b.ingredienteId), kg: b.kg, reais: b.kg * (ings.find((g) => g.id === b.ingredienteId)?.preco ?? 0) })),
+        maoDeObra: maoKg > 0 ? kgB * maoKg : null, total: kgB * custoKg,
+      } : null,
+      obs,
+    }, hoje);
+  };
 
   return (
     <>
@@ -310,6 +336,7 @@ export function FormulaForm() {
         )}
 
         <CampoTexto rotulo="Observações" valor={obs} aoMudar={setObs} nome="formulaObs" multilinha />
+        <BotaoPdf pronto={r.totalKg > 0 && itens.some((i) => i.qtd > 0)} gerar={relatorio} sobre="desta fórmula" />
         <button className="btn largo" onClick={salvar}>Salvar fórmula</button>
         {editando && (
           <div className="botoes">

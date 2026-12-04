@@ -6,6 +6,12 @@ import { ativoCria, cabecas, KG_ARROBA_VIVO, projetarRebanho, reterNovilhas, ven
 import { fmtNum } from '../calc';
 import { CampoEscolha, CampoNumero, Indicador, num, Opcoes, Topo } from '../components/ui';
 import { rs } from './Nutricao';
+import { BotaoPdf } from '../components/BotaoPdf';
+import { conclusaoDesmama, conclusaoNovilhas, pdfDesmama, pdfNovilhas, pdfRebanho, type Conclusao } from '../simulacaoPdf';
+
+function Quadro({ c, icone }: { c: Conclusao; icone: string }) {
+  return <div className={`alerta ${c.nivel}`}><span className="ic">{icone}</span><div><b>{c.titulo}</b>{c.texto}</div></div>;
+}
 
 type Aba = 'desmama' | 'novilhas' | 'rebanho';
 
@@ -46,10 +52,11 @@ function SimDesmama({ base }: { base: Base }) {
     arroba: br(base.arroba, 2), mort: '2', juros: br(base.juros * 100, 2),
   });
   const set = (k: keyof typeof v) => (x: string) => setV({ ...v, [k]: x });
-  const r = venderOuRecriar({
+  const e = {
     cabecas: num(v.cabecas) ?? 0, pesoDesmama: num(v.peso) ?? 0, precoBezerroKg: num(v.precoKg) ?? 0, diasRecria: num(v.dias) ?? 0, gmd: num(v.gmd) ?? 0,
     custoCabDia: num(v.custo) ?? 0, precoArrobaVenda: num(v.arroba) ?? 0, mortalidade: pct(v.mort), jurosMes: pct(v.juros),
-  });
+  };
+  const r = venderOuRecriar(e);
   return (
     <>
       <div className="cartao">
@@ -69,17 +76,14 @@ function SimDesmama({ base }: { base: Base }) {
           <CampoNumero rotulo="Custo do dinheiro" valor={v.juros} aoMudar={set('juros')} unidade="% ao mês" nome="sdJuros" />
         </div>
       </div>
-      <div className={`alerta ${r.melhor === 'recriar' ? 'bom' : 'atencao'}`}>
-        <span className="ic">{r.melhor === 'recriar' ? '📈' : '💰'}</span>
-        <div><b>{r.melhor === 'recriar' ? `Recriar rende ${rs(r.ganhoRecria)} a mais` : `Vender na desmama é melhor por ${rs(-r.ganhoRecria)}`}</b>
-          Recriando, a venda empata com a desmama se a @ viva valer {r.precoEmpate ? rs(r.precoEmpate) : '—'}.</div>
-      </div>
+      <Quadro c={conclusaoDesmama(r)} icone={r.melhor === 'recriar' ? '📈' : '💰'} />
       <div className="grade">
         <Indicador rotulo="Vendendo agora" valor={rs(r.receitaAgora)} />
         <Indicador rotulo="Venda depois da recria" valor={rs(r.receitaRecria)} sub={`${fmtNum(r.pesoFinal, 0)} kg por cabeça`} />
         <Indicador rotulo="Custo da recria" valor={rs(r.custo)} />
         <Indicador rotulo="Custo do dinheiro parado" valor={rs(r.oportunidade)} />
       </div>
+      <BotaoPdf pronto={e.cabecas > 0} gerar={(h) => pdfDesmama(e, r, h, KG_ARROBA_VIVO)} />
     </>
   );
 }
@@ -87,10 +91,11 @@ function SimDesmama({ base }: { base: Base }) {
 function SimNovilhas({ base }: { base: Base }) {
   const [v, setV] = useState({ novilhas: String(base.novilhas || 20), venda: '2600', custo: '70', meses: '24', prenhez: '80', bezerro: '2800', juros: br(base.juros * 100, 2) });
   const set = (k: keyof typeof v) => (x: string) => setV({ ...v, [k]: x });
-  const r = reterNovilhas({
+  const e = {
     novilhas: num(v.novilhas) ?? 0, valorVendaCab: num(v.venda) ?? 0, custoMes: num(v.custo) ?? 0, mesesAtePrimeiroParto: num(v.meses) ?? 0,
     taxaPrenhez: pct(v.prenhez), valorBezerro: num(v.bezerro) ?? 0, jurosMes: pct(v.juros),
-  });
+  };
+  const r = reterNovilhas(e);
   return (
     <>
       <div className="cartao">
@@ -104,16 +109,12 @@ function SimNovilhas({ base }: { base: Base }) {
           <CampoNumero rotulo="Custo do dinheiro" valor={v.juros} aoMudar={set('juros')} unidade="% ao mês" nome="snJuros" />
         </div>
       </div>
-      <div className={`alerta ${r.anosParaPagar != null && r.anosParaPagar <= 4 ? 'bom' : 'atencao'}`}>
-        <span className="ic">🐄</span>
-        <div><b>{r.anosParaPagar == null ? 'Sem retorno com esses números' : `Cada novilha retida se paga em ${fmtNum(r.anosParaPagar, 1)} anos de bezerros`}</b>
-          Reter custa {rs(r.investimentoCab)} por novilha (o que deixou de vender, com juros, mais a criação). Ela devolve uns {rs(r.retornoAnoCab)} por ano em bezerro.
-          {r.anosParaPagar != null && r.anosParaPagar > 4 ? ' Pode valer mais vender e comprar matriz pronta.' : ''}</div>
-      </div>
+      <Quadro c={conclusaoNovilhas(r)} icone="🐄" />
       <div className="grade">
         <Indicador rotulo="Investimento total" valor={rs(r.investimentoTotal)} />
         <Indicador rotulo="Bezerros por ano" valor={r.bezerrosAno} sub="depois do 1º parto" />
       </div>
+      <BotaoPdf pronto={e.novilhas > 0} gerar={(h) => pdfNovilhas(e, r, h)} />
     </>
   );
 }
@@ -124,10 +125,11 @@ function SimRebanho({ base }: { base: Base }) {
     descarte: '15', retencao: '50', idade: '3',
   });
   const set = (k: keyof typeof v) => (x: string) => setV({ ...v, [k]: x });
-  const anos = projetarRebanho({
+  const e = {
     matrizes: num(v.matrizes) ?? 0, novilhas: num(v.novilhas) ?? 0, touros: num(v.touros) ?? 0, natalidade: pct(v.natalidade), mortBezerros: pct(v.mortBez),
-    mortAdultos: pct(v.mortAd), descarte: pct(v.descarte), retencaoFemeas: pct(v.retencao), idadePrimeiraCria: v.idade === '2' ? 2 : 3,
-  });
+    mortAdultos: pct(v.mortAd), descarte: pct(v.descarte), retencaoFemeas: pct(v.retencao), idadePrimeiraCria: (v.idade === '2' ? 2 : 3) as 2 | 3,
+  };
+  const anos = projetarRebanho(e);
   return (
     <>
       <div className="cartao">
@@ -161,6 +163,7 @@ function SimRebanho({ base }: { base: Base }) {
       </div>
       <p className="mudo">Vendidos: machos (M) e fêmeas não retidas (F) na desmama e vacas de descarte (V). Desfrute = vendidos no ano ÷ rebanho no começo do ano.
         No ano 5 são precisos {anos[anos.length - 1]?.tourosNecessarios ?? 0} touros para as matrizes (1 para 25).</p>
+      <BotaoPdf pronto={anos.length > 0 && e.matrizes + e.novilhas > 0} gerar={(h) => pdfRebanho(e, anos, h)} />
     </>
   );
 }
