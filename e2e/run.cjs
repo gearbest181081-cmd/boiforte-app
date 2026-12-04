@@ -225,6 +225,11 @@ function confere(cond, msg) {
     await page.locator('input[name=pesoTotal]').fill('3480');
     await page.locator('input[name=qtdPesada]').fill('10');
     confere((await page.getByTestId('contaMedia').innerText()).includes('348 kg por cabeça'), 'lote todo na balança: 3.480 kg ÷ 10 cab = 348 kg por cabeça');
+    await page.locator('input[name=qtdPesada]').fill('41');
+    await page.getByRole('button', { name: 'Salvar pesagem' }).click();
+    confere((await page.locator('.toast').last().innerText()).includes('Este lote tem 40 cabeças'), 'lote todo: não salva com mais cabeças do que o lote tem');
+    await page.locator('.toast').click({ timeout: 1000 }).catch(() => {});
+    await page.locator('input[name=qtdPesada]').fill('10');
     await page.getByRole('button', { name: /Ler o peso pela foto da balança/ }).click();
     confere(await page.getByTestId('fotoPrecisaNuvem').isVisible(), 'foto da balança explica que precisa da nuvem (plano Pro)');
     await foto('04a-pesar-lote-todo');
@@ -235,6 +240,14 @@ function confere(cond, msg) {
       await page.getByLabel(`Peso ${i + 1}`, { exact: true }).fill(pesos[i]);
     }
     confere(await page.getByText('347,3 kg').isVisible(), 'média de 3 animais = 347,3 kg');
+    confere((await page.getByTestId('contaPesados').innerText()) === '3 de 40 pesados', 'um a um mostra quantos já foram pesados do lote (3 de 40)');
+    // O lote tem 40 cabeças: o + Animal para na 40ª linha.
+    for (let i = 3; i < 40; i++) await page.getByRole('button', { name: '+ Animal' }).click();
+    await page.getByTestId('loteCompleto').waitFor();
+    await page.getByRole('button', { name: '+ Animal' }).click();
+    confere((await page.getByLabel('Peso 41', { exact: true }).count()) === 0, '+ Animal não passa das 40 cabeças do lote');
+    confere((await page.locator('.toast').last().innerText()).includes('Este lote tem 40 cabeças'), 'avisa que o lote só tem 40 cabeças');
+    await foto('04b-um-a-um-lote-completo');
     await page.getByRole('button', { name: 'Salvar pesagem' }).click();
     await page.getByTestId('pesagemSalva').waitFor();
     {
@@ -692,7 +705,7 @@ function confere(cond, msg) {
     console.log('18. Exemplo e tela escura');
     await page.getByRole('link', { name: 'Menu', exact: true }).click();
     await page.getByRole('button', { name: 'Carregar exemplo' }).click();
-    await page.getByText('Fêmea — 4º lote').first().waitFor();
+    await page.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
     confere(true, 'exemplo carregado');
     await foto('08-inicio-exemplo');
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -896,7 +909,7 @@ function confere(cond, msg) {
       await page.context().setOffline(true);
       await entrarComo('11111111-1111-4111-8111-111111111111', 'produtor@exemplo.com');
       await page.reload().catch(() => {});
-      await page.getByText('Fêmea — 4º lote').first().waitFor();
+      await page.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       confere(true, 'sem internet, quem já entrou abre o app direto com os dados');
       await page.context().setOffline(false);
       await entrarComo('22222222-2222-4222-8222-222222222222', 'outra@exemplo.com');
@@ -928,7 +941,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p2.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('11111111-1111-4111-8111-111111111111', 'produtor@exemplo.com')); await p2.reload(); }
       await p2.getByRole('link', { name: 'Menu', exact: true }).click();
       await p2.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p2.getByText('Fêmea — 4º lote').first().waitFor();
+      await p2.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       const loteId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
       const formulaId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('formulas').objectStore('formulas').getAll(); t.onsuccess = () => ok(t.result[0]?.id ?? 'nova'); }; }));
       const propId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
@@ -1129,7 +1142,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p3.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('22222222-2222-4222-8222-222222222222', 'rastro@exemplo.com')); await p3.reload(); }
       await p3.getByRole('link', { name: 'Menu', exact: true }).click();
       await p3.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p3.getByText('Fêmea — 4º lote').first().waitFor();
+      await p3.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       await p3.goto(URL + '#/rastreabilidade');
       await p3.getByTestId('notaRastro').waitFor();
       const notaAntes = Number((await p3.getByTestId('notaRastro').innerText()).match(/(\d+) de 100/)[1]);
@@ -1227,7 +1240,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'trazer@exemplo.com')); await p4.reload(); }
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p4.getByText('Fêmea — 4º lote').first().waitFor();
+      await p4.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.goto(URL + '#/trazer');
       await p4.getByTestId('escolherPlanilha').waitFor();
@@ -1277,7 +1290,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'nota@exemplo.com')); await p4.reload(); }
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p4.getByText('Fêmea — 4º lote').first().waitFor();
+      await p4.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       const notas = path.join(__dirname, '..', 'src', '__notas__');
       await p4.goto(URL + '#/lotes/novo');
       await p4.getByRole('button', { name: /Importar Nova Compra/ }).waitFor();
@@ -1362,7 +1375,7 @@ function confere(cond, msg) {
       await p4.reload();
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p4.getByText('Fêmea — 4º lote').first().waitFor();
+      await p4.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       // Celular ligado a uma fazenda Pro (de mentira).
       await p4.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '44444444-4444-4444-8444-444444444444', nome: 'Fazenda Teste', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
       await p4.goto(URL + '#/mais');
@@ -1408,7 +1421,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p5.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('55555555-5555-4555-8555-555555555555', 'dono@exemplo.com')); await p5.reload(); }
       await p5.getByRole('link', { name: 'Menu', exact: true }).click();
       await p5.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p5.getByText('Fêmea — 4º lote').first().waitFor();
+      await p5.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       // fases: só Cria, RIP, TIP e Confinamento (Recria e Engorda a pasto saíram)
       await p5.goto(URL + '#/lotes/novo');
       await p5.getByRole('radio', { name: 'RIP', exact: true }).waitFor();
@@ -1479,7 +1492,7 @@ function confere(cond, msg) {
       if (nuvemNoBuild) { await p6.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('66666666-6666-4666-8666-666666666666', 'dono@exemplo.com')); await p6.reload(); }
       await p6.getByRole('link', { name: 'Menu', exact: true }).click();
       await p6.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await p6.getByText('Fêmea — 4º lote').first().waitFor();
+      await p6.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
 
       // Núcleo de confinamento com sódio e monensina, digitados como no rótulo
       await p6.goto(URL + '#/nutricao/ingrediente/novo');
