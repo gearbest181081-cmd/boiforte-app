@@ -915,7 +915,7 @@ function confere(cond, msg) {
       await entrarComo('22222222-2222-4222-8222-222222222222', 'outra@exemplo.com');
       await page.reload();
       await page.getByTestId('outraConta').waitFor();
-      confere(!(await page.getByText('Fêmea — 4º lote').count()), 'outra conta no mesmo celular não vê os dados de quem usava antes');
+      confere(!(await page.getByText('Fêmea — 4º lote', { exact: true }).count()), 'outra conta no mesmo celular não vê os dados de quem usava antes');
       await foto('21-outra-conta');
       await page.getByRole('button', { name: /Voltar e entrar com/ }).click();
       await page.getByTestId('entrarSenha').waitFor();
@@ -1627,6 +1627,55 @@ function confere(cond, msg) {
       await botaoGaleria.waitFor();
       const [seletor2] = await Promise.all([p7.waitForEvent('filechooser'), botaoGaleria.click()]);
       confere(await p7.getByTestId('pedirGaleria').count() === 0 && !!seletor2, 'depois de permitir, abre as fotos direto');
+      await ctx7.close();
+    }
+
+    console.log('28. RIP → TIP: quanto custou cada fase, separado');
+    {
+      const ctx7 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctx7.route(/supabase\.co/, (r) => r.abort());
+      const p7 = await ctx7.newPage();
+      p7.on('pageerror', (e) => erros.push(e.message));
+      p7.on('dialog', (d) => d.accept());
+      await p7.goto(URL);
+      if (nuvemNoBuild) { await p7.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('77777777-7777-4777-8777-777777777777', 'dono@exemplo.com')); await p7.reload(); }
+      await p7.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p7.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p7.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
+      await p7.goto(URL + '#/lotes');
+      await p7.getByRole('link', { name: /Macho — 1º lote/ }).click();
+      await p7.getByRole('heading', { name: 'Macho — 1º lote' }).waitFor();
+      confere(await p7.getByTestId('custoFases').count() === 0, 'lote que nunca mudou de fase não mostra o cartão das fases');
+      await p7.getByRole('link', { name: 'Passar para TIP' }).click();
+      await p7.locator('input[name=dataMudanca]').fill('2026-11-10');
+      await p7.locator('input[name=pesoMudanca]').fill('232');
+      await p7.getByTestId('custoFaseAtual').waitFor();
+      const resumoRip = await p7.getByTestId('custoFaseAtual').innerText();
+      confere(/Quanto a RIP custou/.test(resumoRip) && /28\/09\/2026 a 10\/11\/2026/.test(resumoRip), `na hora de passar, mostra quanto a RIP custou (${resumoRip.split('\n').slice(0, 2).join(' ')})`);
+      const totalRip = Number((await p7.getByTestId('custoFaseAtualTotal').innerText()).replace(/[^\d]/g, ''));
+      confere(totalRip > 0, `total da RIP R$ ${totalRip}`);
+      const arrobaRip = (await p7.getByTestId('custoFaseAtualArroba').innerText()).trim();
+      await p7.getByText('Exemplo carregado.').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+      await p7.getByTestId('custoFaseAtual').evaluate((e) => e.scrollIntoView({ block: 'end' }));
+      await p7.screenshot({ path: path.join(FOTOS, '36-quanto-a-rip-custou.png') });
+      await p7.getByRole('button', { name: 'Passar lote para TIP' }).click();
+      await p7.getByTestId('custoFases').waitFor();
+      const v7 = async (id) => Number((await p7.getByTestId(id).innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
+      const rip = await v7('custoFase-rip'), tip = await v7('custoFase-tip'), soma = await v7('custoFasesSoma');
+      confere(rip === totalRip, `depois de passar, a RIP continua com o mesmo custo (R$ ${rip})`);
+      confere(tip > 0, `a TIP tem os gastos dela (R$ ${tip})`);
+      confere(Math.abs(rip + tip - soma) <= 1, `RIP + TIP = soma das fases (R$ ${soma})`);
+      confere((await p7.getByTestId('faseArrobaGeral-rip').innerText()).trim() === arrobaRip, `custo da @ da RIP igual antes e depois de passar (${arrobaRip})`);
+      const glg = await v7('gastoLoteGeral');
+      confere(Math.abs(soma - glg) <= 1, `soma das fases bate com o gasto até hoje do lote (R$ ${glg})`);
+      for (const k of ['faseDiariaGeral', 'faseArrobaGeral']) confere(await v7(`${k}-rip`) > 0 && await v7(`${k}-tip`) > 0, `${k} da RIP e da TIP`);
+      confere(/RIP com a compra/.test(await p7.getByTestId('custoFasesCompra').innerText()), 'mostra a compra à parte e a RIP com a compra');
+      await p7.getByRole('heading', { name: 'Quanto custou cada fase' }).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+      await p7.screenshot({ path: path.join(FOTOS, '37-custo-das-fases.png') });
+      await p7.getByTestId('custoFases').screenshot({ path: path.join(FOTOS, '38-custo-das-fases-detalhe.png') });
+      await p7.getByRole('radio', { name: 'Dinheiro' }).click();
+      await p7.getByTestId('custoFases').waitFor();
+      confere(true, 'a aba Dinheiro também mostra quanto custou cada fase');
       await ctx7.close();
     }
 

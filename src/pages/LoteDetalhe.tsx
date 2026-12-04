@@ -1,8 +1,10 @@
+import { useMemo } from 'react';
 import { useAbaNoEndereco } from '../navegacao';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS } from '../db';
-import { montarInfo } from '../hooks';
+import { custosDasFasesDoLote, montarInfo } from '../hooks';
+import { CartaoCustoFases } from '../components/CustoFases';
 import { arrobas, diasEntre, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, resumo } from '../calc';
 import { precoMinimoArrobaAnimal, quantoSaiPorCabeca, type DreLote } from '../financeiro';
 import { calcularFormula, custoArrobaNutricao, custoKgDaFormula } from '../nutricao';
@@ -28,6 +30,11 @@ export function LoteDetalhe() {
   const veDinheiro = useVeDinheiro();
   const analise = useAnaliseDoLote(loteId);
   const precoMinimo = precoMinimoDe(analise);
+  // Lote que já mudou de fase (RIP → TIP): os gastos de cada fase separados
+  const custoFases = useMemo(() => {
+    if (!veDinheiro || !analise || !analise.a.info.lote.fases?.length) return null;
+    return custosDasFasesDoLote(analise.t, loteId);
+  }, [veDinheiro, analise, loteId]);
   // A aba fica no endereço (?aba=saude): o Menu e os avisos abrem direto nela e o Voltar de outra tela volta para ela.
   // ?acao=venda | compra já abre o formulário na aba Dinheiro.
   const { aba: abaPedida, acao, trocar: setAba } = useAbaNoEndereco('resumo');
@@ -144,6 +151,7 @@ export function LoteDetalhe() {
             </div>
             {pesagens.length > 0 && <Link to={`/lotes/${lote.id}/relatorio`} className="btn sec largo" style={{ marginBottom: 14 }}>Relatório de pesagem (PDF, Excel, WhatsApp)</Link>}
             {(lote.fases?.length ?? 0) > 0 && <CartaoFases lote={lote} pontos={pontos} />}
+            {veDinheiro && custoFases && <CartaoCustoFases c={custoFases} precoArroba={analise!.t.precoArroba} rendimento={analise!.t.rendimento} />}
             {lote.obs && <div className="cartao"><b>Observações</b><p>{lote.obs}</p></div>}
             <h2>Outras opções do lote</h2>
             <div className="botoes" style={{ marginTop: 0 }}>
