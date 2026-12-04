@@ -1581,7 +1581,56 @@ function confere(cond, msg) {
       await ctx6.close();
     }
 
-    console.log('27. RIP → TIP: quanto custou cada fase, separado');
+    console.log('27. Novo ingrediente: escolher a foto da tabela na galeria, com licença na primeira vez');
+    if (nuvemNoBuild) {
+      const ctx7 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      const lidas = [];
+      const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+      await ctx7.route(/supabase\.co/, (r) => {
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+        if (r.request().url().includes('/functions/v1/ler-foto')) {
+          lidas.push(JSON.parse(r.request().postData() || '{}'));
+          const rotulo = { legivel: true, categoria: 'nucleo', nome: 'Núcleo da galeria', ms: 95, pb: 38, ndt: 20, ca: 11, p: 3, fb: null, cobre: 250, manganes: null, sodio: 4.5, monensina: 450, ureia: false, ureiaTeor: null, consumo: null, consumoPctPV: null, observacao: null };
+          return r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(rotulo) });
+        }
+        return r.abort();
+      });
+      const p7 = await ctx7.newPage();
+      p7.on('pageerror', (e) => erros.push(e.message));
+      await p7.goto(URL);
+      await p7.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('55555555-5555-4555-8555-555555555555', 'galeria@exemplo.com'));
+      await p7.reload();
+      await p7.getByRole('link', { name: 'Menu', exact: true }).waitFor();
+      await p7.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '66666666-6666-4666-8666-666666666666', nome: 'Fazenda Galeria', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
+      await p7.goto(URL + '#/nutricao/ingrediente/novo');
+      const botaoGaleria = p7.getByRole('button', { name: /Escolher foto da galeria/ });
+      await botaoGaleria.waitFor();
+      confere(await p7.getByRole('button', { name: /Tirar foto da tabela nutricional/ }).isVisible(), 'Novo ingrediente mostra Tirar foto e Escolher da galeria');
+      confere(await p7.getByTestId('fotoDaGaleria').getAttribute('capture') === null, 'o botão da galeria não força a câmera');
+      // Primeira vez: o app pede licença antes de abrir as fotos
+      await botaoGaleria.click();
+      await p7.getByTestId('pedirGaleria').waitFor();
+      confere(true, 'primeira vez: pergunta se pode abrir as fotos do celular');
+      await p7.screenshot({ path: path.join(FOTOS, '36-galeria-pedir-licenca.png'), fullPage: true });
+      await p7.getByRole('button', { name: 'Agora não' }).click();
+      confere(await p7.getByTestId('pedirGaleria').count() === 0, '"Agora não" fecha o pedido sem abrir as fotos');
+      await botaoGaleria.click();
+      const [seletor] = await Promise.all([p7.waitForEvent('filechooser'), p7.getByRole('button', { name: 'Permitir' }).click()]);
+      confere(!seletor.isMultiple(), '"Permitir" abre as fotos para escolher uma');
+      await seletor.setFiles(path.join(__dirname, '..', 'public', 'icon-512.png'));
+      await p7.getByTestId('lidoFoto').waitFor();
+      confere(lidas.length === 1 && lidas[0].tipo === 'rotulo' && lidas[0].fazenda === '66666666-6666-4666-8666-666666666666' && lidas[0].imagem?.length > 100, 'a foto da galeria vai para a leitura da tabela');
+      confere(await p7.locator('input[name=ingNome]').inputValue() === 'Núcleo da galeria' && await p7.locator('input[name=ing_pb]').inputValue() === '38', 'os números lidos da foto da galeria entram no formulário');
+      await p7.screenshot({ path: path.join(FOTOS, '37-galeria-lido.png'), fullPage: true });
+      // Da segunda vez em diante abre direto, sem perguntar de novo (também depois de fechar o app)
+      await p7.reload();
+      await botaoGaleria.waitFor();
+      const [seletor2] = await Promise.all([p7.waitForEvent('filechooser'), botaoGaleria.click()]);
+      confere(await p7.getByTestId('pedirGaleria').count() === 0 && !!seletor2, 'depois de permitir, abre as fotos direto');
+      await ctx7.close();
+    }
+
+    console.log('28. RIP → TIP: quanto custou cada fase, separado');
     {
       const ctx7 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
       await ctx7.route(/supabase\.co/, (r) => r.abort());
