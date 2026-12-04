@@ -31,11 +31,9 @@ function lista(titulo: string, itens: ([string, string] | null | false | undefin
   return { titulo, cabecalho: ['', ''], linhas: itens.filter((x): x is [string, string] => !!x), larguras: [3, 2], nota };
 }
 const quadro = (c: Conclusao): Bloco => ({ tipo: 'texto', titulo: c.titulo, texto: c.texto, nivel: c.nivel });
-/** Lembrete no fim de todo PDF. */
-const fecho = (hoje: string, extra?: string): Bloco => ({
-  tipo: 'texto',
-  texto: `Simulação feita no app BoiForte em ${fmtData(hoje)}. Nada foi salvo nem mudou os lotes: são contas para ajudar a decidir.${extra ? ` ${extra}` : ''} Confira com o seu técnico antes de fechar negócio.`,
-});
+/** Lembrete no fim de todo PDF (vai em letra pequena embaixo dos números usados). */
+const fecho = (hoje: string) =>
+  `Simulação feita no app BoiForte em ${fmtData(hoje)}. Nada foi salvo nem mudou os lotes: são contas para ajudar a decidir. Confira com o seu técnico antes de fechar negócio.`;
 const arquivo = (nome: string, hoje: string, ...extra: (string | null | undefined)[]) => nomeArquivo('simulacao', nome, ...extra.filter((x): x is string => !!x), hoje);
 
 // ---------- Mudar o GMD ----------
@@ -73,8 +71,7 @@ export function pdfGmd(e: EntradaGmd, r: ResultadoGmd, hoje: string): RelatorioS
         ['GMD de agora', kgDia(e.gmdAgora)],
         ['GMD novo', kgDia(e.gmdNovo)],
         ['Custo por cabeça por dia', e.custoDia ? rs(e.custoDia) : 'não informado'],
-      ]),
-      fecho(hoje),
+      ], fecho(hoje)),
     ],
   };
 }
@@ -119,8 +116,7 @@ export function pdfSegurar(e: EntradaSegurar, r: ResultadoSegurar, hoje: string)
         ['@ se vender hoje', rs(e.arrobaHoje)],
         ['@ travada', rs(e.arrobaTravada)],
         ['Rendimento de carcaça', pct(e.rendimento)],
-      ]),
-      fecho(hoje),
+      ], fecho(hoje)),
     ],
   };
 }
@@ -202,8 +198,7 @@ export function pdfCompra(e: EntradaCompraPdf, r: ResultadoSimulador, hoje: stri
         ['Outros no período', `${rs(e.outrosCab)} por cabeça`],
         ['Custo do dinheiro', `${fmtNum(e.oportunidadeMes * 100, 2)}% ao mês`],
         ['Cabeças', String(e.cabecas)],
-      ]),
-      fecho(hoje),
+      ], fecho(hoje)),
     ],
   };
 }
@@ -271,8 +266,7 @@ export function pdfComparar(res: ResultadoComp, p: { pesoKg: number; cabecas: nu
         ['Peso do animal', kg(p.pesoKg)],
         ['Cabeças', String(p.cabecas)],
         ...linhas.map((l): [string, string] => [`Consumo de ${l.nome}`, `${fmtNum(l.consumoPctPV * 100, 3)}% do peso vivo`]),
-      ]),
-      fecho(hoje),
+      ], fecho(hoje)),
     ],
   };
 }
@@ -322,8 +316,7 @@ export function pdfDesmama(e: EntradaDesmamaPdf, r: ResultadoDesmamaPdf, hoje: s
         ['Preço de venda', `${rs(e.precoArrobaVenda)}/@ viva`],
         ['Mortalidade', pct(e.mortalidade)],
         ['Custo do dinheiro', `${fmtNum(e.jurosMes * 100, 2)}% ao mês`],
-      ], `Arroba de peso vivo = ${kgArrobaViva} kg.`),
-      fecho(hoje),
+      ], `Arroba de peso vivo = ${kgArrobaViva} kg. ${fecho(hoje)}`),
     ],
   };
 }
@@ -363,8 +356,7 @@ export function pdfNovilhas(e: EntradaNovilhasPdf, r: ResultadoNovilhasPdf, hoje
         ['Prenhez', pct(e.taxaPrenhez, 0)],
         ['Valor do bezerro desmamado', rs(e.valorBezerro)],
         ['Custo do dinheiro', `${fmtNum(e.jurosMes * 100, 2)}% ao mês`],
-      ]),
-      fecho(hoje),
+      ], fecho(hoje)),
     ],
   };
 }
@@ -401,8 +393,7 @@ export function pdfRebanho(e: EntradaRebanhoPdf, anos: AnoProjecao[], hoje: stri
         ['Descarte de vacas', `${pct(e.descarte, 0)} ao ano`],
         ['Fêmeas retidas', `${pct(e.retencaoFemeas, 0)} das bezerras`],
         ['Idade da novilha no 1º parto', `${e.idadePrimeiraCria} anos`],
-      ]),
-      fecho(hoje),
+      ], fecho(hoje)),
     ],
   };
 }
