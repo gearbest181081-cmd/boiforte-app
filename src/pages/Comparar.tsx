@@ -1,10 +1,12 @@
-// Simulação › Comparar produtos: fórmulas da biblioteca ou dois produtos pela foto do rótulo (ou digitados).
+// Simulação › Comparar produtos: fórmulas da biblioteca, ingredientes cadastrados (compra: milho × DDG, dois núcleos)
+// ou dois produtos pela foto do rótulo (ou digitados).
 // Nada aqui é salvo.
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useSearchParams } from 'react-router-dom';
 import { db, garantirIngredientesPadrao, lerConfig } from '../db';
 import { calcularFormula, TIPOS, type TipoFormula } from '../nutricao';
-import { compararProdutos, GMD_REFERENCIA, NUTRIENTE_CHAVE, produtoAvulso, type ProdutoComp, type ResultadoComp } from '../comparar';
+import { compararIngredientes, compararProdutos, GMD_REFERENCIA, NOME_CHAVE_COMPRA, NUTRIENTE_CHAVE, produtoAvulso, type ChaveCompra, type ProdutoComp, type ResultadoComp, type ResultadoIng } from '../comparar';
 import { fmtValor, nivelStatus } from '../faixas';
 import { fmtNum } from '../calc';
 import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, useAviso } from '../components/ui';
@@ -12,14 +14,18 @@ import { BotaoFoto } from '../components/Foto';
 import { CATEGORIAS } from './IngredienteForm';
 import { rs } from './Nutricao';
 import { BotaoPdf } from '../components/BotaoPdf';
-import { conclusoesComparar, pdfComparar } from '../simulacaoPdf';
+import { conclusoesComparar, conclusoesIngredientes, pdfComparar, pdfCompararIngredientes } from '../simulacaoPdf';
 import type { LeituraRotulo } from '../../supabase/functions/_shared/foto';
 
 const br = (x: number | null | undefined, c = 3) => (x == null || !Number.isFinite(x) ? '' : String(+x.toFixed(c)).replace('.', ','));
 const TIPOS_LISTA = (Object.keys(TIPOS) as TipoFormula[]);
 
 export function SimComparar() {
-  const [modo, setModo] = useState<'biblioteca' | 'foto'>('biblioteca');
+  // ?modo=ingredientes: a aba Ingredientes da Nutrição abre direto aqui
+  const [params] = useSearchParams();
+  const [modo, setModo] = useState<'biblioteca' | 'ingredientes' | 'foto'>(() => (params.get('modo') === 'ingredientes' ? 'ingredientes' : 'biblioteca'));
+  const modoUrl = params.get('modo');
+  useEffect(() => { if (modoUrl === 'ingredientes') setModo('ingredientes'); }, [modoUrl]);
   const [peso, setPeso] = useState('300');
   const [cab, setCab] = useState('1');
   const pesoKg = num(peso) ?? 0;
@@ -30,18 +36,23 @@ export function SimComparar() {
     <>
       <div className="cartao">
         <h3>Qual produto vale mais a pena?</h3>
-        <p className="mudo">Compare fórmulas que você já cadastrou ou dois produtos pela foto da tabela nutricional.</p>
+        <p className="mudo">Compare fórmulas ou ingredientes que você já cadastrou, ou dois produtos pela foto da tabela nutricional.</p>
         <AvisoNutricao />
-        <Opcoes valor={modo} aoMudar={setModo} opcoes={[
+        <Opcoes valor={modo} aoMudar={setModo} tres opcoes={[
           { valor: 'biblioteca', rotulo: 'Minhas fórmulas', dica: 'da Nutrição' },
+          { valor: 'ingredientes', rotulo: 'Ingredientes', dica: 'milho, DDG, núcleo…' },
           { valor: 'foto', rotulo: 'Dois rótulos', dica: 'foto ou digitando' },
         ]} />
-        <div className="grade" style={{ marginTop: 12 }}>
-          <CampoNumero rotulo="Peso do animal" valor={peso} aoMudar={setPeso} unidade="kg" pesoVivo nome="cmpPeso" />
-          <CampoNumero rotulo="Cabeças" valor={cab} aoMudar={setCab} nome="cmpCab" />
-        </div>
+        {modo !== 'ingredientes' && (
+          <div className="grade" style={{ marginTop: 12 }}>
+            <CampoNumero rotulo="Peso do animal" valor={peso} aoMudar={setPeso} unidade="kg" pesoVivo nome="cmpPeso" />
+            <CampoNumero rotulo="Cabeças" valor={cab} aoMudar={setCab} nome="cmpCab" />
+          </div>
+        )}
       </div>
-      {modo === 'biblioteca' ? <DaBiblioteca pesoKg={pesoKg} cabecas={cabecas} rendimento={rendimento} /> : <PorRotulo pesoKg={pesoKg} cabecas={cabecas} rendimento={rendimento} />}
+      {modo === 'biblioteca' ? <DaBiblioteca pesoKg={pesoKg} cabecas={cabecas} rendimento={rendimento} />
+        : modo === 'ingredientes' ? <DeIngredientes />
+        : <PorRotulo pesoKg={pesoKg} cabecas={cabecas} rendimento={rendimento} />}
     </>
   );
 }
@@ -85,6 +96,113 @@ function DaBiblioteca({ pesoKg, cabecas, rendimento }: { pesoKg: number; cabecas
       )}
       {produtos.length >= 2 ? <Resultado res={compararProdutos(produtos, pesoKg, cabecas, rendimento)} cabecas={cabecas} pesoKg={pesoKg} rendimento={rendimento} />
         : <><p className="mudo">Marque pelo menos duas fórmulas.</p><BotaoPdf pronto={false} gerar={() => null} /></>}
+    </>
+  );
+}
+
+// ---------- Ingredientes cadastrados (compra) ----------
+
+const NOME_CATEGORIA: Record<string, string> = Object.fromEntries(CATEGORIAS.map((c) => [c.valor, c.rotulo.split(' (')[0]]));
+const ORDEM_CAT = CATEGORIAS.map((c) => c.valor as string);
+
+function DeIngredientes() {
+  useEffect(() => { garantirIngredientesPadrao().catch(() => {}); }, []);
+  const ingredientes = useLiveQuery(() => db.ingredientes.toArray());
+  const [sel, setSel] = useState<number[]>([]);
+  const [precos, setPrecos] = useState<Record<number, string>>({});
+  const [porTon, setPorTon] = useState<Record<number, string>>({});
+  if (!ingredientes) return null;
+  if (ingredientes.length < 2) return <div className="dica">Cadastre pelo menos dois ingredientes em Nutrição › Ingredientes para comparar.</div>;
+  const cat = (c?: string) => c ?? 'ingrediente';
+  const lista = ingredientes.slice().sort((a, b) => ORDEM_CAT.indexOf(cat(a.categoria)) - ORDEM_CAT.indexOf(cat(b.categoria)) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const alternar = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 4 ? s : [...s, id]));
+  const escolhidos = sel.map((id) => ingredientes.find((i) => i.id === id)).filter((i) => !!i).map((i) => i!);
+  const temNucleo = escolhidos.some((i) => i.categoria === 'nucleo');
+  const res = escolhidos.length >= 2 ? compararIngredientes(escolhidos.map((i) => ({
+    nome: i.nome,
+    ing: { ...i, preco: num(precos[i.id!] ?? '') ?? i.preco },
+    kgPorTon: i.categoria === 'nucleo' ? num(porTon[i.id!] ?? '') : null,
+  }))) : null;
+  return (
+    <>
+      <div className="cartao">
+        <b>Escolha de 2 a 4 ingredientes</b>
+        <p className="mudo" style={{ fontSize: 14 }}>Ex.: dois núcleos, ou milho moído e DDG. A conta mostra quanto custa cada kg de proteína e de energia.</p>
+        {lista.map((i) => (
+          <label key={i.id} className="campo" style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 6 }}>
+            <input type="checkbox" name="cmpIngrediente" checked={sel.includes(i.id!)} onChange={() => alternar(i.id!)} style={{ width: 28, minHeight: 28 }} />
+            <span style={{ margin: 0 }}>{i.nome} <span className="etiqueta">{NOME_CATEGORIA[cat(i.categoria)] ?? 'Ingrediente'}</span></span>
+          </label>
+        ))}
+      </div>
+      {escolhidos.length > 0 && (
+        <div className="cartao" data-testid="precosIngredientes">
+          <b>Preço de compra</b>
+          <p className="mudo" style={{ fontSize: 14 }}>Tem uma cotação nova? Digite aqui. Vazio = o preço do cadastro. Nada é salvo.</p>
+          <div className="grade">
+            {escolhidos.map((i) => (
+              <CampoNumero key={i.id} rotulo={`Preço de ${i.nome}`} valor={precos[i.id!] ?? ''} aoMudar={(v) => setPrecos((p) => ({ ...p, [i.id!]: v }))}
+                unidade="R$/kg" nome={`cmpPrecoI${i.id}`} dica={precos[i.id!] ? 'Saca de 60 kg: preço da saca ÷ 60' : `Vazio = ${rs(i.preco)}/kg`} />
+            ))}
+          </div>
+          {temNucleo && <>
+            <b style={{ display: 'block', marginTop: 10 }}>Quanto de núcleo vai na mistura</b>
+            <p className="mudo" style={{ fontSize: 14 }}>Está no rótulo (ex.: 40 kg por tonelada). Serve para ver qual núcleo sai mais barato na ração.</p>
+            <div className="grade">
+              {escolhidos.filter((i) => i.categoria === 'nucleo').map((i) => (
+                <CampoNumero key={i.id} rotulo={`${i.nome} por tonelada`} valor={porTon[i.id!] ?? ''} aoMudar={(v) => setPorTon((p) => ({ ...p, [i.id!]: v }))}
+                  unidade="kg/t" nome={`cmpTonI${i.id}`} dica={i.consumo ? `Rótulo: ${i.consumo}` : undefined} />
+              ))}
+            </div>
+          </>}
+        </div>
+      )}
+      {res ? <ResultadoIngredientes res={res} />
+        : <><p className="mudo">Marque pelo menos dois ingredientes.</p><BotaoPdf pronto={false} gerar={() => null} /></>}
+    </>
+  );
+}
+
+const ICONE_ING: Record<string, string> = { barato_pb: '💪', barato_ndt: '⚡', barato_p: '🦴', cadaUm: '🔔', menorPorTon: '💰', semConta: '🔔' };
+const pctBr = (v: number) => `${fmtNum(v, 2)}%`;
+
+function ResultadoIngredientes({ res }: { res: ResultadoIng }) {
+  const { linhas } = res;
+  const destaque = (k: ChaveCompra, i: number) => (res.maisBarato[k] === i ? ' ✅' : '');
+  const mostraTon = linhas.some((l) => l.custoTonRacao != null);
+  return (
+    <>
+      <h2>Resultado</h2>
+      {conclusoesIngredientes(res).map((c) => (
+        <div key={c.id} className={`alerta ${c.nivel}`} data-testid={c.id}>
+          <span className="ic">{ICONE_ING[c.id ?? ''] ?? ICONE[c.nivel]}</span>
+          <div><b>{c.titulo}</b>{c.texto}</div>
+        </div>
+      ))}
+      <div className="cartao rolagem">
+        <table className="tab comparar" data-testid="tabelaIngredientes">
+          <thead><tr><th></th>{linhas.map((l, i) => <th key={i} className="n">{l.nome}</th>)}</tr></thead>
+          <tbody>
+            <tr><td><b>Preço por kg</b></td>{linhas.map((l, i) => <td key={i} className="n"><b>{rs(l.preco)}</b></td>)}</tr>
+            <tr><td>Preço por tonelada</td>{linhas.map((l, i) => <td key={i} className="n">{rs(l.precoTon, 0)}</td>)}</tr>
+            <tr><td>Proteína (PB)</td>{linhas.map((l, i) => <td key={i} className="n">{pctBr(l.pb)}{l.temUreia ? ' *' : ''}</td>)}</tr>
+            <tr><td>Energia (NDT)</td>{linhas.map((l, i) => <td key={i} className="n">{pctBr(l.ndt)}</td>)}</tr>
+            <tr><td>Cálcio</td>{linhas.map((l, i) => <td key={i} className="n">{pctBr(l.ca)}</td>)}</tr>
+            <tr><td>Fósforo</td>{linhas.map((l, i) => <td key={i} className="n">{pctBr(l.p)}</td>)}</tr>
+            <tr><td>Matéria seca</td>{linhas.map((l, i) => <td key={i} className="n">{pctBr(l.ms)}</td>)}</tr>
+            {(['pb', 'ndt', 'p'] as ChaveCompra[]).filter((k) => linhas.some((l) => l.rsKg[k] != null)).map((k) => (
+              <tr key={k} data-testid={`rsKg_${k}`}><td><b>R$ por kg de {NOME_CHAVE_COMPRA[k]}</b></td>{linhas.map((l, i) => <td key={i} className="n"><b>{rs(l.rsKg[k])}</b>{destaque(k, i)}</td>)}</tr>
+            ))}
+            <tr><td>R$ por kg de matéria seca</td>{linhas.map((l, i) => <td key={i} className="n">{rs(l.precoKgMs)}</td>)}</tr>
+            {mostraTon && <>
+              <tr><td>Vai por tonelada de ração</td>{linhas.map((l, i) => <td key={i} className="n">{l.kgPorTon == null ? '—' : `${fmtNum(l.kgPorTon, 1)} kg`}</td>)}</tr>
+              <tr><td><b>Gasto por tonelada de ração</b></td>{linhas.map((l, i) => <td key={i} className="n"><b>{rs(l.custoTonRacao)}</b>{res.menorPorTon === i ? ' ✅' : ''}</td>)}</tr>
+            </>}
+          </tbody>
+        </table>
+      </div>
+      <p className="mudo" style={{ fontSize: 14 }}>✅ mais barato. R$ por kg do nutriente = preço por kg ÷ teor (ex.: R$ 1,60 ÷ 30% de PB = R$ 5,33 por kg de proteína). Teores como no rótulo (matéria natural).{linhas.some((l) => l.temUreia) ? ' * parte da proteína vem de ureia.' : ''} Confirme com o seu nutricionista.</p>
+      <BotaoPdf gerar={(h) => pdfCompararIngredientes(res, h)} />
     </>
   );
 }

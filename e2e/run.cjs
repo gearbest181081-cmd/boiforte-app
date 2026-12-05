@@ -658,6 +658,22 @@ function confere(cond, msg) {
     confere(/Custo da @ produzida/.test(await page.getByTestId('linhaCustoArroba').innerText()), 'comparar: a tabela mostra o custo da @ produzida de cada produto');
     await foto('17b-comparar');
     await baixarPdfSim(page, /^simulacao-comparar-produtos-/, 'pdf-comparar-produtos.pdf');
+    // Comparar ingredientes cadastrados (compra): milho × DDG, com a cotação digitada na hora
+    await page.getByRole('radio', { name: /Ingredientes/ }).click();
+    await page.locator('label', { hasText: 'Milho grão moído' }).locator('input[type=checkbox]').check();
+    await page.locator('label', { hasText: 'DDG de milho' }).locator('input[type=checkbox]').check();
+    const precosIng = page.getByTestId('precosIngredientes');
+    await precosIng.getByLabel('Preço de Milho grão moído', { exact: true }).fill('1,2');
+    await precosIng.getByLabel('Preço de DDG de milho', { exact: true }).fill('1,6');
+    // milho: 1,20 ÷ 8% = R$ 15,00 por kg de PB; DDG: 1,60 ÷ 30% = R$ 5,33. Energia: milho 1,20 ÷ 78% = R$ 1,54
+    const pbIng = await page.getByTestId('barato_pb').innerText();
+    confere(pbIng.includes('DDG de milho') && /R\$\s5,33/.test(pbIng), 'comparar ingredientes: DDG é a proteína mais barata (R$ 5,33 por kg de PB)');
+    const ndtIng = await page.getByTestId('barato_ndt').innerText();
+    confere(ndtIng.includes('Milho grão moído') && /R\$\s1,54/.test(ndtIng), 'comparar ingredientes: milho é a energia mais barata (R$ 1,54 por kg de NDT)');
+    confere(/R\$\s1,18 o kg/.test(await page.getByTestId('cadaUm').innerText()), 'comparar ingredientes: DDG empata na energia a R$ 1,18/kg');
+    await page.getByTestId('tabelaIngredientes').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await foto('17c-comparar-ingredientes');
+    await baixarPdfSim(page, /^simulacao-comparar-ingredientes-/, 'pdf-comparar-ingredientes.pdf');
 
     console.log('16. Relatórios em PDF e Excel');
     await page.goto(URL + '#/relatorios');
@@ -1030,6 +1046,14 @@ function confere(cond, msg) {
         .filter((e) => !e.closest('.com-mic')?.querySelector(':scope > .mic'))
         .map((e) => e.name || e.getAttribute('aria-label') || e.id));
       confere(semMicCmp.length === 0, 'Simulação › Comparar produtos: microfone em todos os campos' + (semMicCmp.length ? ' (falta em ' + semMicCmp.join(', ') + ')' : ''));
+      await p2.getByRole('radio', { name: /Ingredientes/ }).click();
+      await p2.locator('input[name=cmpIngrediente]').first().check();
+      await p2.getByTestId('precosIngredientes').waitFor();
+      const semMicIng = await p2.evaluate(() => [...document.querySelectorAll('main input, main select, main textarea')]
+        .filter((e) => !['checkbox', 'file', 'hidden', 'radio'].includes(e.type) && e.offsetParent !== null)
+        .filter((e) => !e.closest('.com-mic')?.querySelector(':scope > .mic'))
+        .map((e) => e.name || e.getAttribute('aria-label') || e.id));
+      confere(semMicIng.length === 0, 'Comparar ingredientes: microfone em todos os campos' + (semMicIng.length ? ' (falta em ' + semMicIng.join(', ') + ')' : ''));
       await p2.goto(URL);
       confere(!(await p2.getByRole('button', { name: 'Voltar', exact: true }).count()), 'Início não tem Voltar');
       await p2.goto(URL + '#/fazenda');

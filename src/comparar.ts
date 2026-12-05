@@ -107,3 +107,74 @@ export function compararProdutos(produtos: ProdutoComp[], pesoKg: number, cabeca
 export function produtoAvulso(nome: string, tipo: TipoFormula, consumoPctPV: number, ing: Omit<IngredienteNut, 'id' | 'nome'>, ausentes?: ChaveNut[], gmd?: number | null): ProdutoComp {
   return { nome, tipo, consumoPctPV, ausentes, gmd, r: calcularFormula([{ ingredienteId: 1, qtd: 100 }], [{ ...ing, id: 1, nome }]) };
 }
+
+// ---------- Comparar ingredientes (compra) ----------
+// Pedido do Luiz (04/12/2026): comparar dois núcleos, ou milho triturado × DDG, antes de comprar.
+// Tudo na matéria natural, como o preço: R$ por kg do nutriente = preço ÷ (teor ÷ 100).
+
+/** kgPorTon: quanto do ingrediente entra numa tonelada de ração (núcleo); vazio = não conta o gasto por tonelada. */
+export interface IngredienteComp { nome: string; ing: Omit<IngredienteNut, 'id' | 'nome'>; kgPorTon?: number | null }
+
+export type ChaveCompra = 'pb' | 'ndt' | 'p';
+export const NOME_CHAVE_COMPRA: Record<ChaveCompra, string> = { pb: 'proteína (PB)', ndt: 'energia (NDT)', p: 'fósforo' };
+
+export interface LinhaIng {
+  nome: string; preco: number; precoTon: number; ms: number;
+  /** R$ por kg de matéria seca: o que de fato o boi come (silagem tem muita água). */
+  precoKgMs: number | null;
+  pb: number; ndt: number; ca: number; p: number;
+  /** Parte da proteína vem de ureia (nitrogênio não proteico): tem limite de uso. */
+  temUreia: boolean;
+  rsKg: Record<ChaveCompra, number | null>;
+  kgPorTon: number | null; custoTonRacao: number | null;
+}
+
+export interface ResultadoIng {
+  linhas: LinhaIng[];
+  /** índice do mais barato em cada nutriente (só quando pelo menos dois têm o nutriente). */
+  maisBarato: Record<ChaveCompra, number | null>;
+  /** índice do menor preço por kg de matéria seca. */
+  menorPrecoMs: number | null;
+  /** índice do núcleo que sai mais barato na tonelada de ração (quando pelo menos dois têm o kg por tonelada). */
+  menorPorTon: number | null;
+}
+
+/** Mínimo do teor para o nutriente contar na disputa: fósforo só em núcleo e mineral (milho tem 0,25% e não é comprado por isso). */
+const TEOR_MINIMO: Record<ChaveCompra, number> = { pb: 0.5, ndt: 0.5, p: 1 };
+
+export function compararIngredientes(itens: IngredienteComp[]): ResultadoIng {
+  const linhas: LinhaIng[] = itens.map(({ nome, ing, kgPorTon }) => {
+    const preco = ing.preco > 0 ? ing.preco : 0;
+    const rs = (teor: number, k: ChaveCompra) => (preco > 0 && teor >= TEOR_MINIMO[k] ? preco / (teor / 100) : null);
+    const kt = kgPorTon != null && kgPorTon > 0 ? kgPorTon : null;
+    return {
+      nome, preco, precoTon: preco * 1000, ms: ing.ms,
+      precoKgMs: preco > 0 && ing.ms > 0 ? preco / (ing.ms / 100) : null,
+      pb: ing.pb, ndt: ing.ndt, ca: ing.ca, p: ing.p,
+      temUreia: !!ing.ureia || (ing.ureiaTeor ?? 0) > 0,
+      rsKg: { pb: rs(ing.pb, 'pb'), ndt: rs(ing.ndt, 'ndt'), p: rs(ing.p, 'p') },
+      kgPorTon: kt, custoTonRacao: kt != null && preco > 0 ? kt * preco : null,
+    };
+  });
+  const menor = (v: (l: LinhaIng) => number | null) => {
+    const ok = linhas.map((l, i) => ({ i, x: v(l) })).filter((o): o is { i: number; x: number } => o.x != null);
+    if (ok.length < 2) return null;
+    return ok.reduce((a, b) => (b.x < a.x ? b : a)).i;
+  };
+  return {
+    linhas,
+    maisBarato: { pb: menor((l) => l.rsKg.pb), ndt: menor((l) => l.rsKg.ndt), p: menor((l) => l.rsKg.p) },
+    menorPrecoMs: menor((l) => l.precoKgMs),
+    menorPorTon: menor((l) => l.custoTonRacao),
+  };
+}
+
+/**
+ * Preço que empata: até quanto o ingrediente "b" pode custar por kg para entregar o nutriente pelo mesmo preço do "a".
+ * Ex.: se o milho dá o NDT a R$ 1,54/kg, o DDG empata em 1,54 × 77% = R$ 1,19/kg.
+ */
+export function precoQueEmpata(a: LinhaIng, b: LinhaIng, k: ChaveCompra): number | null {
+  const ref = a.rsKg[k];
+  const teor = b[k];
+  return ref != null && teor >= TEOR_MINIMO[k] ? ref * (teor / 100) : null;
+}
