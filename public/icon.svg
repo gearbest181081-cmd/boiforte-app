@@ -1,7 +1,48 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="chifre" x1=".8" y1="1" x2=".2" y2="0">
+      <stop offset="0" stop-color="#e9dcb8"/><stop offset=".6" stop-color="#d9c79a"/><stop offset=".85" stop-color="#6b5b45"/><stop offset="1" stop-color="#2e261e"/>
+    </linearGradient>
+    <linearGradient id="cara" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c9c1b1"/><stop offset=".24" stop-color="#ece7dc"/>
+      <stop offset=".5" stop-color="#faf8f2"/><stop offset=".76" stop-color="#e6e0d4"/><stop offset="1" stop-color="#bfb7a6"/>
+    </linearGradient>
+    <linearGradient id="orelha" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e6e0d3"/><stop offset="1" stop-color="#f4f1ea"/>
+    </linearGradient>
+    <g id="lado">
+      <!-- chifre curto e grosso -->
+      <path d="M178 198C160 192 144 178 138 156C135 146 138 136 146 134C152 134 154 140 156 146C162 158 178 166 200 170C206 182 196 198 178 198Z" fill="url(#chifre)"/>
+      <!-- orelha de Nelore: média, em forma de lança, na horizontal -->
+      <path d="M176 206C150 198 116 208 84 236C81 239 82 243 86 244C118 258 152 262 178 252Z" fill="url(#orelha)"/>
+      <path d="M170 216C148 212 122 222 100 238C124 248 150 251 172 244Z" fill="#b4a996"/>
+      <path d="M162 222C144 222 128 229 114 239C132 243 150 244 164 240Z" fill="#9b907e"/>
+    </g>
+    <g id="olho">
+      <ellipse cx="206" cy="256" rx="34" ry="24" fill="#bdb4a3" opacity=".35"/>
+      <!-- sombra da sobrancelha -->
+      <path d="M174 240C186 228 212 226 236 240C228 244 208 240 190 246Z" fill="#c9c0af"/>
+      <path d="M178 238C194 232 214 234 234 246" stroke="#3a3128" stroke-width="6" fill="none" stroke-linecap="round"/>
+      <!-- olho com contorno escuro do Nelore -->
+      <path d="M182 256C190 243 214 241 228 254C216 266 194 268 182 256Z" fill="#1f1b18"/>
+      <path d="M188 255C195 247 211 246 220 254C211 261 196 262 188 255Z" fill="#3b2a20"/>
+      <circle cx="210" cy="252" r="3.4" fill="#fff"/>
+    </g>
+  </defs>
   <rect width="512" height="512" rx="96" fill="#1f5130"/>
-  <path d="M96 150c30 10 58 8 84-6l-8 46h168l-8-46c26 14 54 16 84 6-12 40-42 66-80 70v104c0 50-40 92-90 92h-0c-50 0-90-42-90-92V220c-38-4-68-30-80-70z" fill="#f6f3ea"/>
-  <circle cx="216" cy="270" r="16" fill="#1f5130"/>
-  <circle cx="296" cy="270" r="16" fill="#1f5130"/>
-  <ellipse cx="256" cy="360" rx="44" ry="30" fill="#e0b14a"/>
+  <use href="#lado"/>
+  <use href="#lado" transform="translate(512 0) scale(-1 1)"/>
+  <!-- cabeça larga e forte -->
+  <path d="M256 158C220 160 184 168 172 188C163 206 164 236 170 262C178 298 190 330 194 362C196 382 192 396 190 412L322 412C320 396 316 382 318 362C322 330 334 298 342 262C348 236 349 206 340 188C328 168 292 160 256 158Z" fill="url(#cara)"/>
+  <!-- topete entre os chifres -->
+  <path d="M206 170C220 180 236 176 246 186C250 178 262 178 266 186C276 176 292 180 306 170C290 164 274 159 256 159C238 159 222 164 206 170Z" fill="#e2dbcd"/>
+  <!-- osso do nariz (luz no meio) -->
+  <path d="M240 210C236 260 236 320 232 376L280 376C276 320 276 260 272 210C264 204 248 204 240 210Z" fill="#fdfcf8" opacity=".45"/>
+  <use href="#olho"/>
+  <use href="#olho" transform="translate(512 0) scale(-1 1)"/>
+  <!-- focinho largo e escuro -->
+  <path d="M194 388C194 374 224 368 256 368C288 368 318 374 318 388L324 428C324 458 296 474 256 474C216 474 188 458 188 428Z" fill="#2e2a27"/>
+  <path d="M202 382C222 374 290 374 310 382C306 392 290 394 256 394C222 394 206 392 202 382Z" fill="#4b4540"/>
+  <path d="M206 420C210 408 226 406 236 416C238 424 230 430 220 430C212 430 206 426 206 420Z" fill="#110f0d"/>
+  <path d="M306 420C302 408 286 406 276 416C274 424 282 430 292 430C300 430 306 426 306 420Z" fill="#110f0d"/>
 </svg>
