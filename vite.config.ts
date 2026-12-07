@@ -10,7 +10,10 @@ function serviceWorker(): Plugin {
     apply: 'build',
     generateBundle(_opts, bundle) {
       const files = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
-      const pub = ['manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+      const pub = [
+        'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
+        'icon-maskable-192.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png',
+      ];
       const version = Date.now().toString(36);
       const template = readFileSync(new URL('./src/sw-template.js', import.meta.url), 'utf8');
       const source = template
