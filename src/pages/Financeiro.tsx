@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirRegistro } from '../db';
 import { saidasComRacao, useTudo } from '../hooks';
 import { CATEGORIAS_DESPESA, CATEGORIAS_RECEITA, drePeriodo, fluxoCaixa, folhaComoFixos, mesNome, NOMES_CATEGORIA, type Categoria } from '../financeiro';
-import { fmtData, hojeISO } from '../calc';
+import { fmtData, hojeISO, somaDias } from '../calc';
+import { FASES, type Lote } from '../db';
+import { faseNaData, nomeCurtoFase, periodosDoLote } from '../fases';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { rs } from './Nutricao';
 import { usePapel } from '../nuvem/useNuvem';
@@ -114,19 +116,35 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
   const lotes = useLiveQuery(() => db.lotes.toArray());
   const [novo, setNovo] = useState(abrir);
   const [tipo, setTipo] = useState<'despesa' | 'receita'>('despesa');
-  const [categoria, setCategoria] = useState<Categoria>('outros');
+  const [busca] = useSearchParams();
+  // ?cat=nutricao: já abre na categoria (ex.: botão de nutrição do lote)
+  const catPedida = busca.get('cat');
+  const [categoria, setCategoria] = useState<Categoria>(catPedida && catPedida in CATEGORIAS_DESPESA && catPedida !== 'compra_animais' ? (catPedida as Categoria) : 'outros');
   const [valor, setValor] = useState('');
   const [data, setData] = useState(hojeISO());
   const [desc, setDesc] = useState('');
-  const [busca] = useSearchParams();
   // ?lote=12: veio do Resumo do lote ("Lançar gasto deste lote"), já escolhe o lote
   const [loteId, setLoteId] = useState(/^\d+$/.test(busca.get('lote') ?? '') ? busca.get('lote')! : '0'); // "12" = lote 12; "g5" = grupo de manejo 5 da Cria
   const grupos = useLiveQuery(() => db.grupos.toArray());
   const nomeLote = (id?: number | null, gid?: number | null) => (gid ? `Cria: ${grupos?.find((g) => g.id === gid)?.nome ?? '?'}` : id ? lotes?.find((l) => l.id === id)?.nome ?? '?' : 'Rateado entre os lotes e a Cria');
   const cats = tipo === 'despesa' ? CATEGORIAS_DESPESA : CATEGORIAS_RECEITA;
+  const loteNum = /^\d+$/.test(loteId) && loteId !== '0' ? Number(loteId) : null;
+  const loteEscolhido = loteNum != null ? lotes?.find((l) => l.id === loteNum) : undefined;
+  const nutricao = tipo === 'despesa' && categoria === 'nutricao';
+  // tratos já marcados no lote: a ração do trato já entra no custo sozinha (avisar para não contar em dobro)
+  const tratosDoLote = useLiveQuery(() => (loteNum != null ? db.fornecimentos.where('loteId').equals(loteNum).toArray() : []), [loteNum]);
+  const dataOk = /^\d{4}-\d{2}-\d{2}$/.test(data);
+  // Lote encerrado (gastos antigos): a data de hoje cai depois da saída; começa na saída do lote.
+  useEffect(() => {
+    if (loteEscolhido?.encerrado && loteEscolhido.dataSaida && data === hojeISO() && loteEscolhido.dataSaida < data) setData(loteEscolhido.dataSaida);
+  }, [loteEscolhido?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const naFase = loteEscolhido && dataOk ? faseNaData(loteEscolhido, data) : null;
+  const tratosNaFase = nutricao && naFase ? (tratosDoLote ?? []).filter((f) => f.data >= (naFase.indice === 0 ? '0000-01-01' : naFase.periodo.inicio) && (!naFase.periodo.fim || f.data <= naFase.periodo.fim)) : [];
   const salvar = async () => {
     const v = num(valor);
     if (!v || v <= 0) return aviso('Informe o valor.', true);
+    if (!dataOk) return aviso('Informe a data.', true);
+    if (tratosNaFase.length && !window.confirm(`Este lote já tem ${tratosNaFase.length} trato(s) marcado(s) nessa fase, e a ração do trato já entra no custo. Lançar mesmo assim? Só lance o que ficou fora do trato, senão conta em dobro.`)) return;
     try {
       await db.lancamentos.add({ data, tipo, categoria, valor: v, descricao: desc.trim() || undefined, loteId: loteId.startsWith('g') ? null : Number(loteId) || null, grupoId: loteId.startsWith('g') ? Number(loteId.slice(1)) : null, origem: 'manual', criadoEm: Date.now() });
       aviso('Lançamento salvo.');
@@ -140,7 +158,9 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
           <Opcoes valor={tipo} aoMudar={(t) => { setTipo(t); setCategoria(t === 'despesa' ? 'outros' : 'outras_receitas'); }} opcoes={[{ valor: 'despesa', rotulo: 'Despesa' }, { valor: 'receita', rotulo: 'Receita' }]} />
           <div style={{ height: 12 }} />
           <CampoEscolha rotulo="Categoria" nome="categoria" valor={categoria} aoMudar={(v) => setCategoria(v as Categoria)}
-            dica={<>Gado se lança no lote: <Link to="/lotes?escolher=venda">venda ou morte</Link> e <Link to="/lotes?escolher=compra">compra</Link>. Ração, sal e remédio: <Link to="/estoque">no Estoque</Link>.</>}>
+            dica={nutricao
+              ? <>Para ração, sal ou suplemento que <b>não passou pelo Estoque e pelo Trato</b>: os gastos de um lote antigo (RIP, TIP ou confinamento que já passou) ou sal comprado e dado direto. O que você compra <Link to="/estoque">no Estoque</Link> e marca no Trato já entra no custo sozinho: não lance de novo.</>
+              : <>Gado se lança no lote: <Link to="/lotes?escolher=venda">venda ou morte</Link> e <Link to="/lotes?escolher=compra">compra</Link>. Ração, sal e remédio: <Link to="/estoque">no Estoque</Link> (ou Nutrição, para gastos antigos).</>}>
             {Object.entries(cats).filter(([k]) => k !== 'compra_animais' && k !== 'venda_animais').map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </CampoEscolha>
           <CampoNumero rotulo="Valor" valor={valor} aoMudar={setValor} unidade="R$" nome="lancValor" />
@@ -150,7 +170,19 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
             <option value="0">Geral da fazenda (ratear por cabeça)</option>
             {lotes?.filter((l) => !l.encerrado).map((l) => <option key={l.id} value={String(l.id)}>{l.nome}</option>)}
             {grupos?.filter((g) => !g.encerrado).map((g) => <option key={'g' + g.id} value={'g' + g.id}>Cria: {g.nome}</option>)}
+            {/* lote encerrado também: para lançar os gastos de uma recria ou engorda antiga */}
+            {!!lotes?.some((l) => l.encerrado) && (
+              <optgroup label="Lotes encerrados (gastos antigos)">
+                {lotes.filter((l) => l.encerrado).map((l) => <option key={l.id} value={String(l.id)}>{l.nome} (encerrado)</option>)}
+              </optgroup>
+            )}
           </CampoEscolha>
+          {tipo === 'despesa' && loteEscolhido && dataOk && <FaseDoGasto lote={loteEscolhido} data={data} aoMudarData={setData} />}
+          {nutricao && loteId === '0' && <p className="mudo" style={{ marginTop: -6 }} data-testid="nutricaoGeral">Nutrição da fazenda toda: vai ser dividida entre os lotes e a Cria pelas cabeças de cada mês e entra como nutrição de cada um.</p>}
+          {tratosNaFase.length > 0 && (
+            <div className="alerta atencao" data-testid="avisoDobro"><span className="ic">⚠️</span><div><b>Cuidado para não contar em dobro</b>
+              Este lote já tem {tratosNaFase.length} trato{tratosNaFase.length === 1 ? '' : 's'} marcado{tratosNaFase.length === 1 ? '' : 's'} nessa fase ({rs(tratosNaFase.reduce((s, f) => s + f.custo, 0))}, de {fmtData(tratosNaFase.reduce((m, f) => (f.data < m ? f.data : m), tratosNaFase[0].data))} a {fmtData(tratosNaFase.reduce((m, f) => (f.data > m ? f.data : m), tratosNaFase[0].data))}). A ração do trato já entra no custo. Lance aqui só o que ficou fora do trato, como sal ou suplemento dado direto.</div></div>
+          )}
           <div className="botoes"><button className="btn" onClick={salvar}>Salvar lançamento</button><button className="btn sec" onClick={() => setNovo(false)}>Cancelar</button></div>
         </div>
       ) : podeLancar && <button className="btn largo" onClick={() => setNovo(true)} style={{ marginBottom: 14 }}>+ Novo lançamento</button>}
@@ -171,6 +203,39 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
           </table>
         )}
       </div>
+    </>
+  );
+}
+
+/**
+ * Em qual fase do lote o gasto entra (pela data, a mesma regra do custo de cada fase). Lote que passou por mais de uma
+ * fase: escolher a fase já põe uma data dentro dela, para lançar os gastos de uma RIP ou TIP antiga sem errar a data.
+ */
+function FaseDoGasto({ lote, data, aoMudarData }: { lote: Lote; data: string; aoMudarData: (d: string) => void }) {
+  const per = periodosDoLote(lote);
+  const { indice, periodo } = faseNaData(lote, data);
+  const hoje = hojeISO();
+  const ate = (p: typeof periodo) => (p.fim ? `a ${fmtData(p.fim)}` : 'até hoje');
+  // fase passada: põe o primeiro dia dela; a fase atual: hoje
+  const nome = (p: typeof periodo) => nomeCurtoFase(p.fase);
+  const escolher = (v: string) => {
+    const p = per[Number(v)];
+    if (!p || faseNaData(lote, data).indice === Number(v)) return;
+    aoMudarData(p.fim ? p.inicio : hoje < p.inicio ? p.inicio : hoje);
+  };
+  return (
+    <>
+      {per.length > 1 && (
+        <CampoEscolha rotulo="Gasto de qual fase do lote?" nome="lancFase" valor={String(indice)} aoMudar={escolher}>
+          {per.map((p, i) => <option key={i} value={String(i)}>{nome(p)}: {fmtData(p.inicio)} {ate(p)}</option>)}
+        </CampoEscolha>
+      )}
+      <p className="mudo" style={{ marginTop: -6 }} data-testid="faseDoGasto">
+        Entra na fase <b>{FASES[periodo.fase] ?? nome(periodo)}</b> do lote ({fmtData(periodo.inicio)} {ate(periodo)}).
+        {data < lote.dataEntrada && <> A data é antes da entrada do lote ({fmtData(lote.dataEntrada)}): conta na primeira fase.</>}
+        {lote.encerrado && lote.dataSaida && data > lote.dataSaida && <> <b style={{ color: 'var(--aviso)' }}>A data é depois da saída do lote ({fmtData(lote.dataSaida)}).</b> Confira a data do gasto.</>}
+        {per.length === 1 && data < somaDias(hoje, -30) && <> Lote antigo que passou pela RIP e depois pela TIP? Marque a mudança no lote (Mudar de fase, com a data de quando mudou) para o custo de cada fase sair separado.</>}
+      </p>
     </>
   );
 }

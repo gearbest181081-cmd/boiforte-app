@@ -152,7 +152,7 @@ export function LoteDetalhe() {
             </div>
             {pesagens.length > 0 && <Link to={`/lotes/${lote.id}/relatorio`} className="btn sec largo" style={{ marginBottom: 14 }}>Relatório de pesagem (PDF, Excel, WhatsApp)</Link>}
             {(lote.fases?.length ?? 0) > 0 && <CartaoFases lote={lote} pontos={pontos} />}
-            {veDinheiro && custoFases && <CartaoCustoFases c={custoFases} precoArroba={analise!.t.precoArroba} rendimento={analise!.t.rendimento} />}
+            {veDinheiro && custoFases && <CartaoCustoFases c={custoFases} precoArroba={analise!.t.precoArroba} rendimento={analise!.t.rendimento} saida={lote.encerrado ? lote.dataSaida : null} />}
             {lote.obs && <div className="cartao"><b>Observações</b><p>{lote.obs}</p></div>}
             <h2>Outras opções do lote</h2>
             <div className="botoes" style={{ marginTop: 0 }}>
@@ -270,7 +270,8 @@ function diariaDaNutricao(fornecimentos: { custo: number; cabecas: number }[], k
 function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredientes, config, dre }: any & { dre?: DreLote }) {
   const veDinheiro = useVeDinheiro();
   const papel = usePapel();
-  const podeLancarGasto = !lote.encerrado && papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor';
+  // Lote encerrado também: assim dá para lançar os gastos de uma recria ou engorda antiga (pedido do Luiz).
+  const podeLancarGasto = papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor';
   const custoTotal = fornecimentos.reduce((s: number, f: any) => s + f.custo, 0);
   const kgTotal = fornecimentos.reduce((s: number, f: any) => s + f.kgFornecido, 0);
   const r = formula ? calcularFormula(formula.itens, ingredientes) : null;
@@ -278,7 +279,13 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
   const consumo = conta.consumoPctPV;
   const kgCab = conta.kgCab;
   const custoKg = formula ? custoKgDaFormula(formula, r) : 0;
-  const { diaria, real: diariaReal } = diariaDaNutricao(fornecimentos, kgCab, custoKg, !!formula);
+  const pelosTratos = diariaDaNutricao(fornecimentos, kgCab, custoKg, !!formula);
+  // Nutrição lançada à mão (categoria Nutrição: lote antigo, sal dado direto...) e a parte da lançada como geral da fazenda
+  const nutLancada = dre ? dre.nutricaoPartes.lancada + dre.nutricaoPartes.rateada : 0;
+  const comLancada = nutLancada > 0.005 && !!dre && dre.cabecaDias > 0;
+  // Com nutrição lançada, a diária é tudo o que o lote gastou com nutrição ÷ cabeças por dia desde a entrada.
+  const diaria = comLancada ? (dre.custos.nutricao ?? 0) / dre.cabecaDias : pelosTratos.diaria;
+  const diariaReal = pelosTratos.real;
   // GMD do último período; sem duas pesagens ainda, a meta do lote.
   const gmd = gmdRef ?? (lote.gmdMeta || null);
   const custoArroba = diaria != null ? custoArrobaNutricao(diaria, gmd, config.rendimento) : null;
@@ -288,13 +295,17 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
     <>
       <h2>Nutrição</h2>
       {!formula && !fornecimentos.length ? (
-        <div className="cartao"><p className="mudo" style={{ margin: 0 }}>Sem dieta definida. <Link to={`/lotes/${lote.id}/editar`}>Definir dieta</Link></p></div>
+        <div className="cartao">
+          <p className="mudo" style={{ margin: 0 }}>Sem dieta definida. <Link to={`/lotes/${lote.id}/editar`}>Definir dieta</Link></p>
+          {veDinheiro && nutLancada > 0.005 && <p style={{ margin: '8px 0 0' }} data-testid="nutricaoLancada">Nutrição lançada: <b>{rs(nutLancada)}</b></p>}
+        </div>
       ) : (
       <div className="cartao">
         <p>{formula ? <><b>{formula.nome}</b> · {fmtNum(consumo * 100, 2)}% PV · {fmtNum(kgCab, 2)} kg/cab/dia hoje{conta.kgTotal > 0 ? <> · <b>{fmtNum(conta.kgTotal, 0)} kg</b> para o lote</> : null}</> : 'Dieta removida'}</p>
         {veDinheiro ? <div className="grade">
           <div><div className="mudo">Gasto com trato</div><b>{rs(custoTotal)}</b><div className="mudo" style={{ fontSize: 13 }}>{fmtNum(kgTotal, 0)} kg fornecidos</div></div>
           <div><div className="mudo">Por cabeça</div><b>{rs(lote.qtdCabecas ? custoTotal / lote.qtdCabecas : null)}</b></div>
+          {nutLancada > 0.005 && <div><div className="mudo">Nutrição lançada</div><b data-testid="nutricaoLancada">{rs(nutLancada)}</b><div className="mudo" style={{ fontSize: 13 }}>fora do trato</div></div>}
         </div> : <p className="mudo">{fmtNum(kgTotal, 0)} kg fornecidos</p>}
         {veDinheiro && custoArroba != null && custoArroba > config.precoArroba && (
           <div className="alerta ruim" style={{ marginTop: 10 }}><span className="ic">⚠️</span><div><b>Nutrição mais cara que a arroba</b>Cada @ produzida custa {rs(custoArroba)} só de trato, acima do preço de {rs(config.precoArroba, 0)}. Reveja a fórmula ou o GMD.</div></div>
@@ -349,8 +360,9 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
               </div>
             )}
             <p className="mudo" style={{ fontSize: 14, marginTop: 12, marginBottom: 0 }}>
-              {diaria == null ? 'Sem dieta no lote: a nutrição fica zerada.' : diariaReal ? `Diária da nutrição pela média de ${fornecimentos.length} trato(s) marcado(s).` : 'Diária da nutrição prevista pela fórmula (marque os tratos para ver o real).'}
-              {' '}O gasto até hoje é só o que já foi lançado (tratos marcados, mão de obra e demais gastos), dividido pelas cabeças que passaram pelo lote.
+              {comLancada ? `Diária da nutrição: tudo o que o lote gastou com nutrição (${fornecimentos.length ? 'tratos marcados e ' : ''}nutrição lançada) dividido pelas cabeças de cada dia desde a entrada.`
+                : diaria == null ? 'Sem dieta no lote: a nutrição fica zerada.' : diariaReal ? `Diária da nutrição pela média de ${fornecimentos.length} trato(s) marcado(s).` : 'Diária da nutrição prevista pela fórmula (marque os tratos para ver o real).'}
+              {' '}O gasto até hoje é só o que já foi lançado (tratos marcados, nutrição lançada, mão de obra e demais gastos), dividido pelas cabeças que passaram pelo lote.
               {' '}Mão de obra: o que foi lançado no lote e os salários divididos por cabeça. Demais gastos: vacinas, remédios, pasto, frete e os gastos gerais da fazenda divididos por cabeça.
               {' '}A diária, a @ e o gasto geral não contam a compra do gado.
               {quanto.arroba.geral == null ? ' Para o custo da @, pese o lote duas vezes ou ponha a meta de GMD.' : ` A @ é pelo GMD ${gmdRef != null ? 'do último período' : 'da meta'} (${fmtGmd(gmd)}) e rendimento de ${fmtNum(config.rendimento * 100, 0)}%.`}

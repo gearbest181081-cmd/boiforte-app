@@ -180,7 +180,7 @@ export function useEstoque(hoje = hojeISO()): ItemEstoque[] | undefined {
 }
 
 // ---------- Financeiro e análise dos lotes ----------
-import { custosPorFase, dreLote, folhaComoFixos, ratear, variacao, type CustosDasFases, type DreLote, type PeriodoFase } from './financeiro';
+import { custosPorFase, dreLote, ehNutricao, folhaComoFixos, ratear, variacao, type CustosDasFases, type DreLote, type PeriodoFase } from './financeiro';
 import { emCarencia, pendenciasSanidade, liberacaoAbate } from './sanidade';
 import { lerConfigFin, lerConfig as lerConfigMercado } from './db';
 import type { Lancamento, CustoFixo, Venda, EventoSanitario, Lembrete, Animal, Funcionario, Grupo } from './db';
@@ -228,13 +228,17 @@ export function analisarLotes(t: Tudo, ate = hojeISO()): AnaliseLote[] {
   // se dividem entre a Cria e os lotes pelas cabeças, sem a Cria ficar de graça.
   const cria = loteCria(t);
   const todos = cria ? [...loteFin, cria] : loteFin;
-  const rateio = ratear(todos, t.vendas, t.lancamentos, t.custosFixos, ate);
+  // Nutrição lançada como geral da fazenda: rateada por cabeça como os outros gastos gerais, mas entra como nutrição.
+  const { gerais, nutricao } = separarNutricao(t.lancamentos);
+  const rateio = ratear(todos, t.vendas, gerais, t.custosFixos, ate);
+  const rateioNutricao = ratear(todos, t.vendas, nutricao, [], ate);
   const rateioFolha = ratear(todos, t.vendas, [], folhaComoFixos(t.funcionarios), ate);
   return t.lotes.map((l, i) => {
     const pes = t.pesagens.filter((p) => p.loteId === l.id);
     const dre = dreLote({
       lote: loteFin[i], pontos: pontosDoLote(pes), gmdMeta: l.gmdMeta, saidas: t.vendas, lancamentos: t.lancamentos,
-      fornecimentos: t.fornecimentos, rateio: rateio.get(l.id!) ?? 0, rateioFolha: rateioFolha.get(l.id!) ?? 0, precoArroba: t.precoArroba, rendimento: t.rendimento,
+      fornecimentos: t.fornecimentos, rateio: rateio.get(l.id!) ?? 0, rateioFolha: rateioFolha.get(l.id!) ?? 0,
+      rateioNutricao: rateioNutricao.get(l.id!) ?? 0, precoArroba: t.precoArroba, rendimento: t.rendimento,
       taxaOportunidadeMes: t.oportunidadeMes, ate,
     });
     return { info: montarInfo(l, pes, ate), dre, liberacao: liberacaoAbate(t.sanidade, l.id!) };
@@ -252,9 +256,11 @@ export function custosDasFasesDoLote(t: Tudo, loteId: number, ate = hojeISO(), g
   const cria = loteCria(t);
   const todos = cria ? [...loteFin, cria] : loteFin;
   const folha = folhaComoFixos(t.funcionarios);
+  const { gerais, nutricao } = separarNutricao(t.lancamentos);
   const rateioAte = (d: string) => ({
-    fixos: ratear(todos, t.vendas, t.lancamentos, t.custosFixos, d).get(loteId) ?? 0,
+    fixos: ratear(todos, t.vendas, gerais, t.custosFixos, d).get(loteId) ?? 0,
     folha: ratear(todos, t.vendas, [], folha, d).get(loteId) ?? 0,
+    nutricao: ratear(todos, t.vendas, nutricao, [], d).get(loteId) ?? 0,
   });
   const trechos = trechosDeFase(l, pontosDoLote(t.pesagens.filter((p) => p.loteId === loteId)), ate);
   const periodos: PeriodoFase[] = trechos.map((tr, i) => {
@@ -269,6 +275,13 @@ export function custosDasFasesDoLote(t: Tudo, loteId: number, ate = hojeISO(), g
     lote: loteFin.find((x) => x.id === loteId)!, periodos, saidas: t.vendas, lancamentos: t.lancamentos,
     fornecimentos: t.fornecimentos, rateioAte, rendimento: t.rendimento, ate,
   });
+}
+
+/** Separa a nutrição lançada à mão dos outros lançamentos (no rateio dos gerais ela entra como nutrição, não como "demais"). */
+function separarNutricao<T extends { tipo: string; categoria: string }>(ls: T[]): { gerais: T[]; nutricao: T[] } {
+  const gerais: T[] = [], nutricao: T[] = [];
+  for (const l of ls) (ehNutricao(l) ? nutricao : gerais).push(l);
+  return { gerais, nutricao };
 }
 
 /** Id do "lote" que representa o rebanho da Cria no rateio. */

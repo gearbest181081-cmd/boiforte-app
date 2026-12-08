@@ -3,7 +3,7 @@
 // a dieta, o peso alvo e o GMD esperado. A mudança fica guardada no histórico do lote (lote.fases),
 // para ver depois quanto o lote ganhou em cada fase.
 import { db, FASES, pontosDoLote, type Fase, type Lote, type MudancaFase, type Pesagem } from './db';
-import { diasEntre, hojeISO, ordenar, pesoEstimado, type PontoPeso } from './calc';
+import { diasEntre, hojeISO, ordenar, pesoEstimado, somaDias, type PontoPeso } from './calc';
 import type { FaseFormula, TipoFormula } from './nutricao';
 
 /** GMD de referência por fase (tabela de referência da planilha, ajustável). */
@@ -134,3 +134,39 @@ function trecho(fase: Fase, inicio: string, fim: string | null, pesoInicio: numb
   const ganho = pesoInicio != null && pesoFim != null ? pesoFim - pesoInicio : null;
   return { fase, inicio, fim, dias, pesoInicio, pesoFim, ganho, gmd: ganho != null && dias > 0 ? ganho / dias : null, dieta };
 }
+
+export interface PeriodoDoLote {
+  fase: Fase;
+  /** Primeiro dia da fase (a entrada do lote, na primeira). */
+  inicio: string;
+  /** Último dia da fase (véspera da mudança; na última de um lote encerrado, a saída). null: fase atual. */
+  fim: string | null;
+}
+
+/** As fases por que o lote passou, com o primeiro e o último dia de cada uma (só pelas datas, sem pesagens). */
+export function periodosDoLote(lote: Pick<Lote, 'fase' | 'fases' | 'dataEntrada'> & { encerrado?: boolean; dataSaida?: string | null }): PeriodoDoLote[] {
+  const mud = [...(lote.fases ?? [])].sort((a, b) => a.data.localeCompare(b.data));
+  const out: PeriodoDoLote[] = [];
+  let inicio = lote.dataEntrada;
+  let fase: Fase = mud[0]?.de ?? lote.fase;
+  for (const m of mud) {
+    if (m.data > inicio) out.push({ fase, inicio, fim: somaDias(m.data, -1) }); // duas mudanças no mesmo dia: a do meio some
+    inicio = m.data > inicio ? m.data : inicio;
+    fase = m.para;
+  }
+  // lote encerrado: a última fase vai até a saída
+  out.push({ fase, inicio, fim: lote.encerrado && lote.dataSaida && lote.dataSaida >= inicio ? lote.dataSaida : null });
+  return out;
+}
+
+/**
+ * Em qual fase do lote cai um gasto desta data (a mesma regra do custo de cada fase): até a véspera da mudança é da
+ * fase velha; do dia da mudança em diante, da nova. Antes da entrada do lote: a primeira fase.
+ */
+export function faseNaData(lote: Parameters<typeof periodosDoLote>[0], data: string): { indice: number; periodo: PeriodoDoLote } {
+  const per = periodosDoLote(lote);
+  let i = 0;
+  while (i < per.length - 1 && data > (per[i].fim ?? data)) i++;
+  return { indice: i, periodo: per[i] };
+}
+

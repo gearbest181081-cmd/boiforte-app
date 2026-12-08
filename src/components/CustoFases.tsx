@@ -7,11 +7,12 @@ import type { Fase } from '../db';
 import { rs } from '../pages/Nutricao';
 
 const nome = (f: string) => (f ? nomeCurtoFase(f as Fase) : 'Lote');
-const periodo = (f: CustoFase) => `${fmtData(f.inicio)} a ${f.fim ? fmtData(f.fim) : 'hoje'}`;
+const periodo = (f: CustoFase, saida?: string | null) => `${fmtData(f.inicio)} a ${f.fim ? fmtData(f.fim) : saida ? fmtData(saida) : 'hoje'}`;
 const cor = (v: number | null, preco: number) => (v != null && v > preco ? 'var(--alerta)' : undefined);
 
 /** Cartão do Resumo e da aba Dinheiro do lote: uma coluna por fase. */
-export function CartaoCustoFases({ c, precoArroba, rendimento }: { c: CustosDasFases; precoArroba: number; rendimento: number }) {
+/** saida: lote encerrado (a última fase vai até a saída, não até hoje). */
+export function CartaoCustoFases({ c, precoArroba, rendimento, saida }: { c: CustosDasFases; precoArroba: number; rendimento: number; saida?: string | null }) {
   const fs = c.fases;
   if (!fs.length) return null;
   const temMeta = fs.some((f) => f.gmdDaMeta);
@@ -28,9 +29,9 @@ export function CartaoCustoFases({ c, precoArroba, rendimento }: { c: CustosDasF
         <div className="grade">
           {fs.map((f, i) => (
             <div key={i} className="indicador">
-              <div className="rotulo">{nome(f.fase)} {f.fim ? 'custou' : 'até hoje'}</div>
+              <div className="rotulo">{nome(f.fase)} {f.fim || saida ? 'custou' : 'até hoje'}</div>
               <div className="valor" data-testid={`custoFase-${f.fase}`}>{rs(f.geral, 0)}</div>
-              <div className="mudo" style={{ fontSize: 13 }}>{rs(f.porCabeca.geral, 0)} por cabeça · {f.dias} dia{f.dias === 1 ? '' : 's'}<br />{periodo(f)}</div>
+              <div className="mudo" style={{ fontSize: 13 }}>{rs(f.porCabeca.geral, 0)} por cabeça · {f.dias} dia{f.dias === 1 ? '' : 's'}<br />{periodo(f, saida)}</div>
             </div>
           ))}
         </div>
@@ -38,7 +39,7 @@ export function CartaoCustoFases({ c, precoArroba, rendimento }: { c: CustosDasF
           <table className="tab quanto-sai custo-fases">
             <thead><tr><th />{fs.map((f, i) => <th key={i} className="n">{nome(f.fase)}</th>)}</tr></thead>
             <tbody>
-              {linha('Nutrição (trato)', (f) => rs(f.nutricao, 0), 'faseNutricao')}
+              {linha('Nutrição', (f) => rs(f.nutricao, 0), 'faseNutricao')}
               {linha('Mão de obra', (f) => rs(f.maoDeObra, 0), 'faseMaoDeObra')}
               {linha('Demais gastos', (f) => rs(f.demais, 0), 'faseDemais')}
               {linha(<b>Total da fase</b>, (f) => <b>{rs(f.geral, 0)}</b>, 'faseTotal')}
@@ -64,7 +65,7 @@ export function CartaoCustoFases({ c, precoArroba, rendimento }: { c: CustosDasF
         <p className="mudo" style={{ fontSize: 14, marginTop: 12, marginBottom: 0 }}>
           Cada gasto entra na fase em que foi lançado: até a véspera da mudança é da fase anterior; do dia da mudança em diante, da fase nova.
           {' '}Mão de obra: o que foi lançado no lote e os salários divididos por cabeça. Demais gastos: vacinas, remédios, pasto, frete e os gastos gerais da fazenda divididos por cabeça.
-          {' '}A diária da nutrição é a média dos tratos marcados na fase. O custo da @ usa o GMD de cada fase e rendimento de {Math.round(rendimento * 100)}%{temMeta ? ' (* fase atual ainda sem duas pesagens: usa a meta de GMD)' : ''}.
+          {' '}Nutrição: os tratos marcados e a nutrição lançada à mão (ração, sal, suplemento fora do trato). A diária da nutrição é a média dos tratos marcados na fase; com nutrição lançada, tudo o que a fase gastou com nutrição dividido pelas cabeças de cada dia. O custo da @ usa o GMD de cada fase e rendimento de {Math.round(rendimento * 100)}%{temMeta ? ' (* fase atual ainda sem duas pesagens: usa a meta de GMD)' : ''}.
           {' '}Não entram a compra do gado nem o custo de oportunidade.
         </p>
       </div>
@@ -85,7 +86,7 @@ export function ResumoCustoFase({ f, fim, precoArroba }: { f: CustoFase; /** dia
         <div className="indicador"><div className="rotulo">Custo da @</div><div className="valor" data-testid="custoFaseAtualArroba" style={{ color: cor(f.arroba.geral, precoArroba) }}>{rs(f.arroba.geral)}</div><div className="mudo" style={{ fontSize: 13 }}>só nutrição {rs(f.arroba.nutricao)}</div></div>
       </div>
       <div className="quanto-partes">
-        <div><span>Nutrição (trato)</span><b>{rs(f.nutricao, 0)}</b></div>
+        <div><span>Nutrição</span><b>{rs(f.nutricao, 0)}</b></div>
         <div><span>Mão de obra</span><b>{rs(f.maoDeObra, 0)}</b></div>
         <div><span>Demais gastos</span><b>{rs(f.demais, 0)}</b></div>
       </div>
