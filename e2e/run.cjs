@@ -1593,6 +1593,36 @@ function confere(cond, msg) {
       await p5.getByRole('button', { name: 'Desfazer' }).click();
       await p5.getByTestId('diaAberto').first().waitFor();
       confere(true, 'Desfazer volta os tratos para em aberto');
+
+      // Filtro por lote (pedido do Luiz, 2026-12-08): ver o trato de um lote só
+      const cartoesTodos = await p5.getByTestId('cartaoTrato').count();
+      const seletor = p5.locator('select[name=loteTrato]');
+      await seletor.scrollIntoViewIfNeeded();
+      await seletor.selectOption({ label: lote1 });
+      await p5.getByTestId('avisoFiltroLote').waitFor();
+      const cartoesFiltro = await p5.getByTestId('cartaoTrato').allInnerTexts();
+      confere(cartoesTodos >= 2 && cartoesFiltro.length === 1 && cartoesFiltro[0].includes(lote1), `filtro por lote mostra só o trato do ${lote1} (${cartoesTodos} → ${cartoesFiltro.length} cartão)`);
+      confere(/[?&]lote=\d+/.test(p5.url()), 'lote escolhido fica no endereço (Voltar mantém o filtro)');
+      const abertoFiltro = p5.getByTestId('tratosEmAberto');
+      confere((await abertoFiltro.getByRole('button').first().innerText()).includes(`do ${lote1}`), 'Tratos em aberto diz de qual lote é');
+      const rotulosKg = await abertoFiltro.getByLabel(/^kg para /).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+      confere(rotulosKg.length >= 1 && rotulosKg.every((r) => r.startsWith(`kg para ${lote1} em `)), `Tratos em aberto só com o ${lote1}, kg já aparece sem "ver lotes" (${rotulosKg.length} dias)`);
+      confere(await abertoFiltro.getByRole('button', { name: 'ver lotes' }).count() === 0, 'no filtro de um lote não precisa de "ver lotes"');
+      const botaoFiltro = await p5.getByTestId('marcarTodosAbertos').innerText();
+      confere(new RegExp(`Marcar ${rotulosKg.length} trato`).test(botaoFiltro), `Marcar todos conta só os do lote escolhido (${botaoFiltro.replace(/^\W+/, '')})`);
+      await p5.locator('.toast').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+      await p5.evaluate(() => window.scrollTo(0, 0));
+      await p5.screenshot({ path: path.join(FOTOS, '31a-trato-filtro-topo.png') });
+      await foto5('31-trato-filtrado-por-lote');
+      await p5.getByTestId('verTodosLotes').click();
+      await p5.getByTestId('avisoFiltroLote').waitFor({ state: 'detached' });
+      confere(await p5.getByTestId('cartaoTrato').count() === cartoesTodos, 'Mostrar todos os lotes volta a lista inteira');
+      // atalho no lote: abre o trato já filtrado
+      const idLote1 = await seletor.locator('option', { hasText: lote1 }).first().getAttribute('value');
+      await p5.goto(URL + `#/lotes/${idLote1}`);
+      await p5.getByTestId('tratoDoLote').click();
+      await p5.getByTestId('avisoFiltroLote').waitFor();
+      confere((await seletor.inputValue()) === idLote1 && await p5.getByTestId('cartaoTrato').count() === 1, 'botão "Ver o trato deste lote" abre o trato só daquele lote');
       await ctx5.close();
     }
 

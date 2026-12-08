@@ -6,7 +6,7 @@ import {
   desfazerFornecimentos, salvarFormulaComPrecos, registrarBatida, comprarInsumo,
 } from './db';
 import { calcularFormula, custoKgDaFormula, maoDeObraKg } from './nutricao';
-import { diasEmAberto, fornecimentoDaConta } from './hooks';
+import { abertosDoLote, diasEmAberto, fornecimentoDaConta } from './hooks';
 import { listarLixeira, restaurar } from './lixeira';
 
 let n = 0;
@@ -135,6 +135,29 @@ describe('tratos em aberto', () => {
     expect(forn[0].custo).toBeCloseTo(25 * 1.6, 2);
     // sem kg confirmado, vale a conta do app
     expect(fornecimentoDaConta(la, d.data).kgFornecido).toBe(30);
+  });
+
+  it('filtro de um lote só: mostra só os dias, o kg e o custo desse lote (pedido do Luiz, 2026-12-08)', async () => {
+    const { a, b } = await montar('direto', 100);
+    // A já recebeu em 01/12; B não
+    await registrarFornecimento({ loteId: a, data: '2026-12-01', kgFornecido: 30, kgPrevisto: 30, cabecas: 10, pesoRef: 300 });
+    const [lotes, pes, fs, ings, forn] = await tudo();
+    const todos = diasEmAberto(lotes, pes, fs, ings, forn, '2026-12-02', 3);
+    expect(abertosDoLote(todos, null)).toBe(todos); // sem lote escolhido, a lista inteira
+    const soA = abertosDoLote(todos, a);
+    expect(soA.map((d) => d.data)).toEqual(['2026-12-02', '2026-11-30']); // 01/12 já foi dado ao A
+    expect(soA.every((d) => d.abertos.every((l) => l.lote.id === a) && d.comDieta === 1)).toBe(true);
+    expect(soA[0].kg).toBeCloseTo(30, 6); // só os 30 kg do A, não os 90 do dia
+    expect(soA[0].custo).toBeCloseTo(30 * 1.6, 6);
+    const soB = abertosDoLote(todos, b);
+    expect(soB.map((d) => d.data)).toEqual(['2026-12-02', '2026-12-01', '2026-11-30']);
+    expect(soB[1].kg).toBeCloseTo(60, 6);
+    // marcar todos do filtro grava só o lote escolhido
+    await registrarFornecimentos(soB.flatMap((d) => d.abertos.map((l) => fornecimentoDaConta(l, d.data))));
+    expect(await db.fornecimentos.where('loteId').equals(a).count()).toBe(1);
+    expect(await db.fornecimentos.where('loteId').equals(b).count()).toBe(3);
+    // lote que não existe: nenhum dia
+    expect(abertosDoLote(todos, 9999)).toEqual([]);
   });
 
   it('se um trato der erro, nenhum é marcado', async () => {
