@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS } from '../db';
 import { custosDasFasesDoLote, montarInfo } from '../hooks';
 import { CartaoCustoFases } from '../components/CustoFases';
-import { arrobas, diasEntre, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, resumo } from '../calc';
+import { arrobas, diasEntre, diasParaUmaArroba, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, resumo } from '../calc';
 import { precoMinimoArrobaAnimal, quantoSaiPorCabeca, type DreLote } from '../financeiro';
 import { calcularFormula, custoArrobaNutricao, custoKgDaFormula } from '../nutricao';
 import { contaTrato } from '../trato';
@@ -127,6 +127,7 @@ export function LoteDetalhe() {
               <Indicador rotulo="GMD desde a entrada" valor={fmtGmd(r.gmdTotal)} sub={r.diasAcompanhados ? `${r.diasAcompanhados} dias` : undefined} />
               <Indicador rotulo="Ganho total" valor={fmtKg(r.ganhoTotal)} sub="por cabeça" />
               <Indicador rotulo="Arrobas por cabeça" valor={r.pesoAtual ? `${fmtNum(arrobas(r.pesoAtual), 1)} @` : '—'} sub="carcaça, rendimento 50%" />
+              <IndicadorDiasArroba gmdUltimo={r.gmdUltimo} gmdTotal={r.gmdTotal} gmdMeta={lote.gmdMeta} rendimento={config.rendimento} />
               {usaPesoAlvo(lote.fase) ? (
                 <Indicador rotulo={`Previsão ${lote.pesoAlvo ?? '—'} kg`} valor={p == null ? '—' : p.jaAtingiu ? 'Atingiu' : fmtData(p.dataPrevista)}
                   sub={p && !p.jaAtingiu ? `faltam ${p.diasFaltando} dias (GMD ${p.origemGmd === 'meta' ? 'da meta' : p.origemGmd === 'ultimo' ? 'do último período' : 'médio'})` : undefined} />
@@ -361,6 +362,26 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
       )}
     </>
   );
+}
+
+/**
+ * Dias para ganhar 1 @ (pedido do Luiz), no Resumo junto do peso e do GMD. Usa o mesmo GMD e o mesmo rendimento do
+ * custo da @ produzida: o do último período (sem ele, desde a entrada; sem pesagens, a meta do lote).
+ */
+function IndicadorDiasArroba({ gmdUltimo, gmdTotal, gmdMeta, rendimento }: { gmdUltimo: number | null; gmdTotal: number | null; gmdMeta?: number | null; rendimento: number }) {
+  const gmd = gmdUltimo ?? gmdTotal ?? (gmdMeta || null);
+  const origem = gmdUltimo != null ? 'do último período' : gmdTotal != null ? 'desde a entrada' : 'da meta do lote';
+  const dias = diasParaUmaArroba(gmd, rendimento);
+  if (dias != null) {
+    const d = Math.round(dias);
+    return <Indicador rotulo="Dias para ganhar 1@" valor={<span data-testid="diasArroba">{d} dia{d === 1 ? '' : 's'}</span>}
+      sub={`pelo GMD ${origem} (${fmtGmd(gmd)})${Math.abs(rendimento - 0.5) > 1e-9 ? `, rendimento ${fmtNum(rendimento * 100, 0)}%` : ''}`} />;
+  }
+  if (gmd != null && gmd <= 0) {
+    return <Indicador rotulo="Dias para ganhar 1@" valor={<span data-testid="diasArroba" style={{ color: 'var(--alerta)' }}>Sem ganho</span>}
+      sub={gmd < 0 ? 'o lote perdeu peso no último período' : 'o lote não ganhou peso no último período'} />;
+  }
+  return <Indicador rotulo="Dias para ganhar 1@" valor={<span data-testid="diasArroba">—</span>} sub="pese o lote duas vezes ou ponha a meta de GMD" />;
 }
 
 const corArroba = (v: number | null, preco: number) => (v != null && v > preco ? 'var(--alerta)' : undefined);

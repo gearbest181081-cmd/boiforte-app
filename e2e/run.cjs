@@ -1667,10 +1667,16 @@ function confere(cond, msg) {
       confere(mo > 0 && dd > 0, 'o salário do vaqueiro entra em mão de obra; arrendamento e cerca em demais gastos');
       const an = await valor('arrobaNutricao'), ag = await valor('arrobaGeral');
       confere(an > 0 && ag > an, `custo da @ produzida: só nutrição R$ ${an}, geral R$ ${ag}`);
+      // Dias para ganhar 1@: nos cartões do Resumo (acima da tabela), com a mesma @ do custo (custo da @ = diária × dias)
+      const dias = await valor('diasArroba');
+      confere(dias > 0 && Math.abs(dias - an / dn) <= 1, `dias para ganhar 1@: ${dias} (custo da @ ÷ diária = ${(an / dn).toFixed(1)})`);
+      confere((await p6.getByTestId('diasArroba').boundingBox()).y < (await p6.getByTestId('quantoSai').boundingBox()).y, 'dias para ganhar 1@ fica acima da tabela');
       const gcn = await valor('gastoCabNutricao'), gcg = await valor('gastoCabGeral'), gln = await valor('gastoLoteNutricao'), glg = await valor('gastoLoteGeral');
       confere(gcn > 0 && gcg > gcn && glg > gln && gln > 0, `gasto até hoje por cabeça (R$ ${gcn} e R$ ${gcg}) e do lote (R$ ${gln} e R$ ${glg})`);
       confere(await valor('gastoCabComCompra') > gcg, 'mostra quanto cada cabeça já custou contando a compra');
       await p6.getByText('Fórmula salva na biblioteca.').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+      await p6.getByTestId('diasArroba').evaluate((e) => e.closest('.grade').scrollIntoView({ block: 'start' }));
+      await p6.screenshot({ path: path.join(FOTOS, '33b-dias-para-1-arroba.png') });
       await p6.getByRole('heading', { name: 'Quanto está saindo por cabeça' }).evaluate((e) => e.scrollIntoView({ block: 'start' }));
       await p6.screenshot({ path: path.join(FOTOS, '33-quanto-sai-por-cabeca.png') });
       await p6.getByTestId('quantoSai').screenshot({ path: path.join(FOTOS, '34-quanto-sai-detalhe.png') });

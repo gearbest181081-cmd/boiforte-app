@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gmd, resumo, projetar, arrobas, desvioMeta, periodos, somaDias, diasEntre, fmtGmd, fmtData } from './calc';
+import { gmd, resumo, projetar, arrobas, diasParaUmaArroba, desvioMeta, periodos, somaDias, diasEntre, fmtGmd, fmtData } from './calc';
 
 const pts = [
   { data: '2026-09-28', peso: 200 },
@@ -61,6 +61,15 @@ describe('Arrobas e meta (mesmas fórmulas da planilha)', () => {
   it('arroba de carcaça = PV × rendimento ÷ 15', () => {
     expect(arrobas(360)).toBe(12);
     expect(arrobas(200, 0.52)).toBeCloseTo(6.9333, 3);
+  });
+  it('dias para ganhar 1 @: 15 kg de carcaça ÷ (GMD × rendimento)', () => {
+    expect(diasParaUmaArroba(1)).toBe(30); // 1 kg/dia, 50%: 30 kg vivo = 1 @
+    expect(diasParaUmaArroba(0.6)).toBeCloseTo(50, 6);
+    expect(diasParaUmaArroba(1.2, 0.55)).toBeCloseTo(15 / 0.66, 6);
+    // a mesma @ do custo da @ produzida: diária ÷ (GMD × rendimento ÷ 15) = diária × dias
+    expect(5 / ((0.9 * 0.5) / 15)).toBeCloseTo(5 * diasParaUmaArroba(0.9, 0.5)!, 6);
+    for (const g of [null, undefined, 0, -0.3]) expect(diasParaUmaArroba(g)).toBeNull();
+    expect(diasParaUmaArroba(1, 0)).toBeNull();
   });
   it('desvio da meta', () => {
     expect(desvioMeta(0.668, 0.75)).toBeCloseTo(-0.1093, 3);
