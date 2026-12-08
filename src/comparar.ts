@@ -1,12 +1,35 @@
 // Comparação de produtos (suplementos, rações, núcleos) dentro da Simulação. Funções puras, testadas em comparar.test.ts.
-import { calcularFormula, custoArrobaNutricao, TIPOS, type IngredienteNut, type ResultadoFormula, type TipoFormula } from './nutricao';
+import { calcularFormula, custoArrobaNutricao, TIPOS, type FaseFormula, type IngredienteNut, type ResultadoFormula, type TipoFormula } from './nutricao';
 import { avaliarNutrientes, type AvaliacaoNut, type ChaveNut } from './faixas';
 
 /**
  * ausentes: nutrientes que o rótulo não trouxe (ficam "sem dado", não contam como zero).
  * gmd: ganho de peso esperado com o produto (kg/dia), para o custo da @ produzida. Vazio = sem essa conta.
+ * gDia: consumo que o produtor informou, em g por cabeça por dia, como vai no cocho (pedido do Luiz: cada dieta e
+ *   fase come diferente). Vazio = o consumo da fórmula (consumoPctPV) × peso do animal.
+ * fase: fase do gado da fórmula (cria, rip, tip); muda as faixas como na Nova Fórmula.
  */
-export interface ProdutoComp { nome: string; tipo: TipoFormula; r: ResultadoFormula; consumoPctPV: number; ausentes?: ChaveNut[]; gmd?: number | null }
+export interface ProdutoComp {
+  nome: string; tipo: TipoFormula; r: ResultadoFormula; consumoPctPV: number; ausentes?: ChaveNut[]; gmd?: number | null;
+  gDia?: number | null; fase?: FaseFormula | null;
+}
+
+/**
+ * Consumo sugerido em g por cabeça por dia, como vai no cocho: peso × consumo da fórmula.
+ * No confinamento o consumo é de matéria seca, então divide pela MS da mistura (igual ao trato).
+ */
+export function consumoSugeridoG(tipo: TipoFormula, consumoPctPV: number, pesoKg: number, msPct?: number | null): number {
+  const kg = pesoKg * consumoPctPV;
+  const ms = TIPOS[tipo].base === 'ms' && msPct != null && msPct > 0 ? msPct / 100 : 1;
+  return (kg / ms) * 1000;
+}
+
+/** Consumo em % do peso vivo (fração) a partir dos g por cabeça por dia como vão no cocho. Volta ao contrário de consumoSugeridoG. */
+export function consumoPctDoG(tipo: TipoFormula, gDia: number, pesoKg: number, msPct?: number | null): number | null {
+  if (!(pesoKg > 0) || !(gDia > 0)) return null;
+  const ms = TIPOS[tipo].base === 'ms' && msPct != null && msPct > 0 ? msPct / 100 : 1;
+  return (gDia / 1000) * ms / pesoKg;
+}
 
 /**
  * GMD de partida de cada tipo de produto, só para preencher a conta do custo da @ (o produtor troca pelo que espera).
@@ -30,8 +53,12 @@ export const NUTRIENTE_CHAVE: Record<TipoFormula, { chave: 'pb' | 'ndt' | 'p'; n
 };
 
 export interface LinhaComp {
-  nome: string; tipo: TipoFormula; custoKg: number; consumoPctPV: number;
-  gDia: number; custoDia: number; custoMes: number;
+  nome: string; tipo: TipoFormula; custoKg: number;
+  /** Consumo usado nas contas: % do peso vivo (fração) e g por cabeça por dia como vai no cocho. */
+  consumoPctPV: number; gDia: number;
+  /** true = o produtor digitou o consumo; false = veio da fórmula (ou do tipo). */
+  consumoInformado: boolean;
+  custoDia: number; custoMes: number;
   avaliacao: AvaliacaoNut[];
   ureiaAcima: boolean;
   criticos: number; atencao: number; pontos: number; // pontos: quanto menor, mais perto das faixas
@@ -54,19 +81,21 @@ export function compararProdutos(produtos: ProdutoComp[], pesoKg: number, cabeca
   const linhas: LinhaComp[] = produtos.map((p) => {
     const ausentes = new Set<ChaveNut>(p.ausentes ?? []);
     if (ausentes.has('ca') || ausentes.has('p')) ausentes.add('caP');
-    const avaliacao = avaliarNutrientes(p.tipo, p.r, p.consumoPctPV).map((a): AvaliacaoNut =>
+    const informado = p.gDia != null && p.gDia > 0;
+    const gDia = informado ? p.gDia! : consumoSugeridoG(p.tipo, p.consumoPctPV, pesoKg, p.r.mn.ms);
+    // as faixas dos minerais dependem do consumo: com o consumo digitado, vale a % do peso que ele dá
+    const consumoPctPV = (informado ? consumoPctDoG(p.tipo, gDia, pesoKg, p.r.mn.ms) : null) ?? p.consumoPctPV;
+    const avaliacao = avaliarNutrientes(p.tipo, p.r, consumoPctPV, p.fase).map((a): AvaliacaoNut =>
       (ausentes.has(a.chave) ? { ...a, valor: null, status: 'sem_dado', critico: false, risco: undefined } : a));
     const max = TIPOS[p.tipo].ureiaMax;
     const ureiaAcima = max != null && p.r.ureiaPct > max;
     const criticos = avaliacao.filter((a) => a.critico).length + (ureiaAcima ? 1 : 0);
     const atencao = avaliacao.filter((a) => !a.critico && (a.status === 'abaixo' || a.status === 'acima' || a.status === 'incompleto')).length;
-    const kgDia = pesoKg * p.consumoPctPV;
-    const custoDia = kgDia * p.r.custoKg;
+    const custoDia = (gDia / 1000) * p.r.custoKg;
     const nc = NUTRIENTE_CHAVE[p.tipo];
     const valor = ausentes.has(nc.chave) ? 0 : p.r.mn[nc.chave]; // preço é na matéria natural, então o nutriente também
     return {
-      nome: p.nome, tipo: p.tipo, custoKg: p.r.custoKg, consumoPctPV: p.consumoPctPV,
-      gDia: kgDia * 1000, custoDia, custoMes: custoDia * 30 * Math.max(1, cabecas),
+      nome: p.nome, tipo: p.tipo, custoKg: p.r.custoKg, consumoPctPV, gDia, consumoInformado: informado, custoDia, custoMes: custoDia * 30 * Math.max(1, cabecas),
       avaliacao, ureiaAcima, criticos, atencao, pontos: criticos * 3 + atencao,
       chave: { nome: nc.nome, valor, custoKg: valor > 0 && p.r.custoKg > 0 ? p.r.custoKg / (valor / 100) : null },
       gmd: p.gmd != null && p.gmd > 0 ? p.gmd : null,

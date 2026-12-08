@@ -776,6 +776,25 @@ function confere(cond, msg) {
     await foto('09-escuro');
     await page.emulateMedia({ colorScheme: 'light' });
 
+    console.log('18-. Comparar Minhas fórmulas com o consumo que o produtor digita');
+    await page.goto(URL + '#/simular');
+    await page.getByRole('radio', { name: /Comparar produtos/ }).click();
+    await page.getByRole('radio', { name: /Minhas fórmulas/ }).click();
+    await page.locator('label', { hasText: 'RIP fêmeas (planilha)' }).locator('input[type=checkbox]').check();
+    await page.locator('label', { hasText: 'Proteico energético machos' }).locator('input[type=checkbox]').check();
+    const cons = page.getByTestId('consumoFormulas');
+    // vazio: 300 kg × 0,7% = 2.100 g da RIP; 300 kg × 0,3% = 900 g do proteico energético
+    confere((await cons.innerText()).includes('Vazio = 2.100 g'), 'Minhas fórmulas: consumo vazio mostra o da fórmula (2.100 g)');
+    await cons.getByLabel('Consumo de Proteico energético machos', { exact: true }).fill('600');
+    const linhaCons = await page.getByTestId('linhaConsumo').innerText();
+    confere(linhaCons.includes('2.100 g/cab/dia') && linhaCons.includes('600 g/cab/dia ✍️'), 'Minhas fórmulas: o consumo digitado (600 g) entra na tabela');
+    confere((await cons.innerText()).includes('= 0,2% do peso vivo'), 'Minhas fórmulas: 600 g em 300 kg = 0,2% do peso vivo');
+    await cons.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+    await foto('17d-comparar-consumo');
+    const pdfCons = await baixarPdfSim(page, /^simulacao-comparar-produtos-/, 'pdf-comparar-consumo.pdf');
+    confere(require('node:fs').statSync(pdfCons).size > 1000, 'PDF da comparação com o consumo digitado');
+    await page.goto(URL);
+
     console.log('18a. WhatsApp do Dono');
     await page.getByRole('link', { name: 'Menu', exact: true }).click();
     await page.getByTestId('menu-whatsapp').click();

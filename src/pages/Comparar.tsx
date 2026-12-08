@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
 import { db, garantirIngredientesPadrao, lerConfig } from '../db';
-import { calcularFormula, TIPOS, type TipoFormula } from '../nutricao';
-import { compararIngredientes, compararProdutos, GMD_REFERENCIA, NOME_CHAVE_COMPRA, NUTRIENTE_CHAVE, produtoAvulso, type ChaveCompra, type ProdutoComp, type ResultadoComp, type ResultadoIng } from '../comparar';
+import { calcularFormula, FASES_FORMULA, TIPOS, type TipoFormula } from '../nutricao';
+import { compararIngredientes, compararProdutos, consumoPctDoG, consumoSugeridoG, GMD_REFERENCIA, NOME_CHAVE_COMPRA, NUTRIENTE_CHAVE, produtoAvulso, type ChaveCompra, type ProdutoComp, type ResultadoComp, type ResultadoIng } from '../comparar';
 import { fmtValor, nivelStatus } from '../faixas';
 import { fmtNum } from '../calc';
 import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, useAviso } from '../components/ui';
@@ -63,13 +63,14 @@ function DaBiblioteca({ pesoKg, cabecas, rendimento }: { pesoKg: number; cabecas
   const ingredientes = useLiveQuery(() => db.ingredientes.toArray());
   const [sel, setSel] = useState<number[]>([]);
   const [gmds, setGmds] = useState<Record<number, string>>({});
+  const [consumos, setConsumos] = useState<Record<number, string>>({});
   if (!formulas || !ingredientes) return null;
   if (formulas.length < 2) return <div className="dica">Cadastre pelo menos duas fórmulas em Nutrição para comparar. Ou use “Dois rótulos”.</div>;
   const lista = formulas.slice().sort((a, b) => a.tipo.localeCompare(b.tipo) || a.nome.localeCompare(b.nome, 'pt-BR'));
   const alternar = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 4 ? s : [...s, id]));
-  const escolhidas = sel.map((id) => formulas.find((f) => f.id === id)).filter((f) => !!f).map((f) => f!);
-  const produtos: ProdutoComp[] = escolhidas.map((f) => ({ nome: f.nome, tipo: f.tipo, consumoPctPV: f.consumoPctPV, r: calcularFormula(f.itens, ingredientes),
-    gmd: num(gmds[f.id!] ?? '') ?? GMD_REFERENCIA[f.tipo] }));
+  const escolhidas = sel.map((id) => formulas.find((f) => f.id === id)).filter((f) => !!f).map((f) => ({ f: f!, r: calcularFormula(f!.itens, ingredientes) }));
+  const produtos: ProdutoComp[] = escolhidas.map(({ f, r }) => ({ nome: f.nome, tipo: f.tipo, fase: f.fase, consumoPctPV: f.consumoPctPV, r,
+    gDia: num(consumos[f.id!] ?? ''), gmd: num(gmds[f.id!] ?? '') ?? GMD_REFERENCIA[f.tipo] }));
   return (
     <>
       <div className="cartao">
@@ -78,20 +79,36 @@ function DaBiblioteca({ pesoKg, cabecas, rendimento }: { pesoKg: number; cabecas
         {lista.map((f) => (
           <label key={f.id} className="campo" style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 6 }}>
             <input type="checkbox" name="cmpFormula" checked={sel.includes(f.id!)} onChange={() => alternar(f.id!)} style={{ width: 28, minHeight: 28 }} />
-            <span style={{ margin: 0 }}>{f.nome} <span className="etiqueta">{TIPOS[f.tipo].nome.split(' (')[0]}</span></span>
+            <span style={{ margin: 0 }}>{f.nome} <span className="etiqueta">{TIPOS[f.tipo].nome.split(' (')[0]}</span>{f.fase && <> <span className="etiqueta">{FASES_FORMULA[f.fase].curto}</span></>}</span>
           </label>
         ))}
       </div>
       {escolhidas.length > 0 && (
-        <div className="cartao" data-testid="gmdFormulas">
-          <b>Ganho de peso esperado com cada uma</b>
-          <p className="mudo" style={{ fontSize: 14 }}>Serve para o custo da @ produzida. Vazio = a referência do tipo.</p>
-          <div className="grade">
-            {escolhidas.map((f) => (
-              <CampoNumero key={f.id} rotulo={`GMD com ${f.nome}`} valor={gmds[f.id!] ?? ''} aoMudar={(v) => setGmds((g) => ({ ...g, [f.id!]: v }))}
-                unidade="kg/d" nome={`cmpGmdF${f.id}`} dica={gmds[f.id!] ? undefined : `Vazio = ${br(GMD_REFERENCIA[f.tipo])} kg/dia`} />
-            ))}
-          </div>
+        <div className="cartao" data-testid="consumoFormulas">
+          <b>Quanto cada cabeça come e quanto ganha</b>
+          <p className="mudo" style={{ fontSize: 14 }}>Cada dieta e cada fase tem um consumo. Digite o que o seu gado come de cada uma, em gramas por cabeça por dia. Vazio = o consumo da fórmula. Nada é salvo.</p>
+          {escolhidas.map(({ f, r }) => {
+            const sugG = consumoSugeridoG(f.tipo, f.consumoPctPV, pesoKg, r.mn.ms);
+            const g = num(consumos[f.id!] ?? '');
+            const pct = g != null && g > 0 ? consumoPctDoG(f.tipo, g, pesoKg, r.mn.ms) : null;
+            const ms = TIPOS[f.tipo].base === 'ms';
+            return (
+              <div key={f.id} data-testid={`consumoF${f.id}`} style={{ borderTop: '1px solid var(--borda)', paddingTop: 8, marginTop: 8 }}>
+                <b>{f.nome}</b> <span className="etiqueta">{TIPOS[f.tipo].nome.split(' (')[0]}</span>{f.fase && <> <span className="etiqueta">{FASES_FORMULA[f.fase].curto}</span></>}
+                <p className="mudo" style={{ fontSize: 14, margin: '4px 0 6px' }}>{TIPOS[f.tipo].descricao}.</p>
+                <div className="grade">
+                  <CampoNumero rotulo="Consumo" rotuloAcessivel={`Consumo de ${f.nome}`} valor={consumos[f.id!] ?? ''} aoMudar={(v) => setConsumos((c) => ({ ...c, [f.id!]: v }))}
+                    unidade="g/cab/dia" nome={`cmpConsumoF${f.id}`}
+                    dica={g != null && g > 0
+                      ? (pct != null ? `= ${br(pct * 100, 3)}% do peso vivo${ms ? ' na matéria seca' : ''}` : 'Informe o peso do animal lá em cima')
+                      : pesoKg > 0 ? `Vazio = ${fmtNum(sugG, 0)} g (${br(f.consumoPctPV * 100, 3)}% do peso${ms ? ' na matéria seca' : ''}, da fórmula)` : 'Vazio = o consumo da fórmula'} />
+                  <CampoNumero rotulo="Ganho de peso (GMD)" rotuloAcessivel={`GMD com ${f.nome}`} valor={gmds[f.id!] ?? ''} aoMudar={(v) => setGmds((x) => ({ ...x, [f.id!]: v }))}
+                    unidade="kg/d" nome={`cmpGmdF${f.id}`} dica={gmds[f.id!] ? 'Serve para o custo da @ produzida' : `Vazio = ${br(GMD_REFERENCIA[f.tipo])} kg/dia`} />
+                </div>
+                {ms && <p className="mudo" style={{ fontSize: 13, margin: 0 }}>Consumo como vai no cocho (com a umidade da mistura).</p>}
+              </div>
+            );
+          })}
         </div>
       )}
       {produtos.length >= 2 ? <Resultado res={compararProdutos(produtos, pesoKg, cabecas, rendimento)} cabecas={cabecas} pesoKg={pesoKg} rendimento={rendimento} />
@@ -305,7 +322,7 @@ function Resultado({ res, cabecas, pesoKg, rendimento }: { res: ResultadoComp; c
           <tbody>
             <tr><td>Tipo</td>{linhas.map((l, i) => <td key={i} className="n">{TIPOS[l.tipo].nome.split(' (')[0]}</td>)}</tr>
             <tr><td>Preço</td>{linhas.map((l, i) => <td key={i} className="n">{rs(l.custoKg)}/kg</td>)}</tr>
-            <tr><td>Consumo</td>{linhas.map((l, i) => <td key={i} className="n">{fmtNum(l.gDia, 0)} g/cab/dia</td>)}</tr>
+            <tr data-testid="linhaConsumo"><td>Consumo</td>{linhas.map((l, i) => <td key={i} className="n">{fmtNum(l.gDia, 0)} g/cab/dia{l.consumoInformado ? ' ✍️' : ''}</td>)}</tr>
             <tr><td><b>Gasto por cabeça/dia</b></td>{linhas.map((l, i) => <td key={i} className="n"><b>{rs(l.custoDia)}</b></td>)}</tr>
             <tr><td>Gasto em 30 dias{cabecas > 1 ? ` (${cabecas} cab)` : ''}</td>{linhas.map((l, i) => <td key={i} className="n">{rs(l.custoMes, 0)}</td>)}</tr>
             <tr><td>GMD esperado</td>{linhas.map((l, i) => <td key={i} className="n">{l.gmd == null ? '—' : `${fmtNum(l.gmd, 3)} kg/dia`}</td>)}</tr>
@@ -325,7 +342,7 @@ function Resultado({ res, cabecas, pesoKg, rendimento }: { res: ResultadoComp; c
           </tbody>
         </table>
       </div>
-      <p className="mudo" style={{ fontSize: 14 }}>✅ dentro da faixa · 🔔 um pouco fora · ⚠️ crítico. As faixas dos minerais dependem do consumo de cada produto. Confirme com o seu nutricionista.</p>
+      <p className="mudo" style={{ fontSize: 14 }}>✅ dentro da faixa · 🔔 um pouco fora · ⚠️ crítico.{linhas.some((l) => l.consumoInformado) ? ' ✍️ consumo que você digitou.' : ''} As faixas dos minerais dependem do consumo de cada produto. Confirme com o seu nutricionista.</p>
       <p className="mudo" style={{ fontSize: 14 }}>Custo da @ produzida = gasto do produto por cabeça por dia ÷ @ ganhas por dia (GMD × {fmtNum(rendimento * 100, 1)}% de rendimento das Configurações ÷ 15). Conta só o produto, sem o pasto e os outros gastos.</p>
       <BotaoPdf gerar={(h) => pdfComparar(res, { pesoKg, cabecas, rendimento }, h)} />
     </>
