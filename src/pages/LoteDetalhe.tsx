@@ -296,6 +296,7 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
           <div><div className="mudo">Gasto com trato</div><b>{rs(custoTotal)}</b><div className="mudo" style={{ fontSize: 13 }}>{fmtNum(kgTotal, 0)} kg fornecidos</div></div>
           <div><div className="mudo">Por cabeça</div><b>{rs(lote.qtdCabecas ? custoTotal / lote.qtdCabecas : null)}</b></div>
         </div> : <p className="mudo">{fmtNum(kgTotal, 0)} kg fornecidos</p>}
+        {formula && !lote.encerrado && <Link to={`/trato?lote=${lote.id}`} className="btn sec pequeno" style={{ marginTop: 10 }} data-testid="tratoDoLote">🪣 Ver o trato deste lote</Link>}
         {veDinheiro && custoArroba != null && custoArroba > config.precoArroba && (
           <div className="alerta ruim" style={{ marginTop: 10 }}><span className="ic">⚠️</span><div><b>Nutrição mais cara que a arroba</b>Cada @ produzida custa {rs(custoArroba)} só de trato, acima do preço de {rs(config.precoArroba, 0)}. Reveja a fórmula ou o GMD.</div></div>
         )}
