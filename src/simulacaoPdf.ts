@@ -256,7 +256,7 @@ export function pdfComparar(res: ResultadoComp, p: { pesoKg: number; cabecas: nu
       ['Destaque', ...linhas.map((_, i) => destaque(i))],
       ['Tipo', ...linhas.map((l) => nomeTipo(l.tipo))],
       ['Preço', ...linhas.map((l) => `${rs(l.custoKg)}/kg`)],
-      ['Consumo', ...linhas.map((l) => `${fmtNum(l.gDia, 0)} g/cab/dia`)],
+      ['Consumo', ...linhas.map((l) => `${fmtNum(l.gDia, 0)} g/cab/dia${l.consumoInformado ? ' (digitado)' : ''}`)],
       ['Gasto por cabeça/dia', ...linhas.map((l) => rs(l.custoDia))],
       [`Gasto em 30 dias${p.cabecas > 1 ? ` (${p.cabecas} cab)` : ''}`, ...linhas.map((l) => rs(l.custoMes, 0))],
       ['GMD esperado', ...linhas.map((l) => (l.gmd == null ? '—' : `${fmtNum(l.gmd, 3)} kg/dia`))],
@@ -276,7 +276,8 @@ export function pdfComparar(res: ResultadoComp, p: { pesoKg: number; cabecas: nu
       lista('Números usados', [
         ['Peso do animal', kg(p.pesoKg)],
         ['Cabeças', String(p.cabecas)],
-        ...linhas.map((l): [string, string] => [`Consumo de ${l.nome}`, `${fmtNum(l.consumoPctPV * 100, 3)}% do peso vivo`]),
+        ...linhas.map((l): [string, string] => [`Consumo de ${l.nome}`,
+          `${fmtNum(l.gDia, 0)} g por cabeça por dia = ${fmtNum(l.consumoPctPV * 100, 3)}% do peso vivo${TIPOS[l.tipo].base === 'ms' ? ' na matéria seca' : ''}${l.consumoInformado ? ' (digitado por você)' : ''}`]),
         ['Rendimento de carcaça', `${fmtNum((p.rendimento ?? 0.5) * 100, 1)}% (custo da @ = gasto do produto ÷ @ ganhas; sem pasto e outros gastos)`],
       ], fecho(hoje)),
     ],

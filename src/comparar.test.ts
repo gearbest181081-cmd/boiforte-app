@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compararIngredientes, compararProdutos, precoQueEmpata, produtoAvulso } from './comparar';
+import { compararIngredientes, compararProdutos, consumoPctDoG, consumoSugeridoG, precoQueEmpata, produtoAvulso } from './comparar';
 import { conclusoesIngredientes, pdfCompararIngredientes } from './simulacaoPdf';
 
 const base = { ms: 92, ndt: 55, ca: 5, p: 1.5, fb: 8, cobre: 200, manganes: 250 };
@@ -70,6 +70,44 @@ describe('comparar produtos', () => {
   });
   it('um produto só não tem vencedor', () => {
     expect(compararProdutos([produtoAvulso('X', 'rip', 0.007, { ...base, pb: 20, preco: 2 })], 300, 1).melhorTipo).toBeNull();
+  });
+});
+
+describe('consumo digitado em g/cab/dia (Minhas fórmulas)', () => {
+  it('vazio = o consumo da fórmula × peso; digitado = vale o que o produtor pôs em tudo', () => {
+    const a = produtoAvulso('RIP', 'rip', 0.007, { ...base, pb: 20, ndt: 70, preco: 2 }, undefined, 0.75);
+    const vazio = compararProdutos([a, a], 300, 10).linhas[0];
+    expect(vazio.consumoInformado).toBe(false);
+    expect(vazio.gDia).toBeCloseTo(2100, 6); // 300 kg × 0,7%
+    // o gado dele come 1,5 kg/cab/dia dessa ração na fase dele
+    const dig = compararProdutos([{ ...a, gDia: 1500 }, a], 300, 10).linhas[0];
+    expect(dig.consumoInformado).toBe(true);
+    expect(dig.gDia).toBe(1500);
+    expect(dig.consumoPctPV).toBeCloseTo(0.005, 9); // 1,5 kg ÷ 300 kg
+    expect(dig.custoDia).toBeCloseTo(3, 6); // 1,5 kg × R$ 2,00
+    expect(dig.custoMes).toBeCloseTo(900, 6); // 10 cab × 30 dias
+    // custo da @: R$ 3,00 ÷ (0,75 × 50% ÷ 15) = R$ 120,00
+    expect(dig.custoArroba).toBeCloseTo(120, 6);
+  });
+  it('consumo digitado muda a faixa dos minerais (depende do consumo)', () => {
+    const sal = produtoAvulso('Sal', 'sal_mineral', 0.0005, { ...base, pb: 0, ndt: 0, ca: 18, p: 8, cobre: 600, manganes: 900, preco: 3 });
+    const faixaP = (g?: number) => compararProdutos([{ ...sal, gDia: g }, sal], 300, 1).linhas[0].avaliacao.find((x) => x.chave === 'p')!.faixa!;
+    // comendo o dobro (300 g em vez de 150 g), o sal precisa de menos fósforo por kg
+    expect(faixaP(300).min!).toBeLessThan(faixaP().min!);
+  });
+  it('a fase da fórmula muda a faixa (RIP pede mais proteína no proteinado)', () => {
+    const p = produtoAvulso('Prot 32', 'proteinado', 0.001, { ...base, pb: 32, preco: 3 });
+    const semFase = compararProdutos([p, p], 300, 1).linhas[0];
+    const naRip = compararProdutos([{ ...p, fase: 'rip' }, p], 300, 1).linhas[0];
+    expect(semFase.avaliacao.find((x) => x.chave === 'pb')!.status).toBe('dentro');
+    expect(naRip.avaliacao.find((x) => x.chave === 'pb')!.status).toBe('abaixo'); // RIP: PB de 35% a 50%
+  });
+  it('confinamento: consumo é de matéria seca, a sugestão vem como vai no cocho', () => {
+    // 400 kg × 2,3% = 9,2 kg de MS; mistura com 60% de MS = 15,33 kg no cocho
+    expect(consumoSugeridoG('confinamento', 0.023, 400, 60)).toBeCloseTo(15333.33, 1);
+    expect(consumoPctDoG('confinamento', 15333.33, 400, 60)).toBeCloseTo(0.023, 6);
+    expect(consumoSugeridoG('proteinado', 0.001, 400, 90)).toBeCloseTo(400, 6); // fora do confinamento não converte
+    expect(consumoPctDoG('rip', 1000, 0)).toBeNull(); // sem peso não dá para converter
   });
 });
 
