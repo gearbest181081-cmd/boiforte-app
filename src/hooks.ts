@@ -126,6 +126,25 @@ export function diasEmAberto(lotes: Lote[], pesagens: Pesagem[], formulas: Formu
   return out;
 }
 
+/**
+ * Só os tratos em aberto de um lote (filtro da tela do Trato). Sem lote escolhido, devolve a lista inteira.
+ * Dias em que esse lote não ficou em aberto saem; kg e custo do dia passam a ser só os do lote.
+ */
+export function abertosDoLote(dias: DiaEmAberto[], loteId: number | null): DiaEmAberto[] {
+  if (loteId == null) return dias;
+  const out: DiaEmAberto[] = [];
+  for (const d of dias) {
+    const abertos = d.abertos.filter((l) => l.lote.id === loteId);
+    const semConta = d.semConta.filter((l) => l.lote.id === loteId);
+    if (!abertos.length && !semConta.length) continue;
+    out.push({
+      data: d.data, abertos, semConta, comDieta: 1,
+      kg: abertos.reduce((s, l) => s + l.kgTotal, 0), custo: abertos.reduce((s, l) => s + l.custoPrevisto, 0),
+    });
+  }
+  return out;
+}
+
 /** Tratos em aberto nos últimos `dias` dias até hoje, atualizando sozinho. */
 export function useDiasEmAberto(dias: number, hoje = hojeISO()): DiaEmAberto[] | undefined {
   return useLiveQuery(async () => {

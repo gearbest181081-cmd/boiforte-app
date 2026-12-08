@@ -48,7 +48,7 @@ export const ITENS_MENU: ItemMenu[] = [
   { id: 'pesar', icone: '⚖️', titulo: 'Pesar o gado', curto: 'Pesar gado', descricao: 'Peso médio, um a um, por brinco ou pela foto da balança', para: '/pesar', secao: 'dia', acesso: 'lanca',
     palavras: 'pesar pesagem peso balanca brinco gmd ganho foto' },
   { id: 'trato', icone: '🪣', titulo: 'Trato do dia', curto: 'Trato', descricao: 'Quanto pôr no cocho de cada lote e marcar o que já foi dado', para: '/trato', secao: 'dia', acesso: 'lanca',
-    palavras: 'trato cocho racao suplemento fornecer fornecimento comida alimentar tratar' },
+    palavras: 'trato cocho racao suplemento fornecer fornecimento comida alimentar tratar filtrar lote so um lote' },
   { id: 'tratoAberto', icone: '📋', titulo: 'Tratos em aberto', descricao: 'Dias com trato sem marcar: confira e marque todos de uma vez', para: '/trato?ver=abertos', secao: 'dia', acesso: 'lanca',
     palavras: 'trato aberto atrasado pendente esqueci marcar todos fornecido dias passados' },
   { id: 'vacina', icone: '💉', titulo: 'Lançar vacina ou remédio', curto: 'Vacina ou remédio', descricao: 'Escolha o lote e registre a aplicação ou agende a próxima dose', para: '/lotes?escolher=saude', secao: 'dia', acesso: 'lanca',
