@@ -126,6 +126,15 @@ export function arrobas(pesoVivo: number, rendimento: number = RENDIMENTO_PADRAO
   return (pesoVivo * rendimento) / 15;
 }
 
+/**
+ * Quantos dias o animal leva para ganhar 1 @ (pedido do Luiz): 15 kg de carcaça ÷ (GMD × rendimento), a mesma @
+ * do custo da @ produzida (com 50% de rendimento, 30 kg de peso vivo). null sem GMD ou com o lote parado/perdendo peso.
+ */
+export function diasParaUmaArroba(gmd: number | null | undefined, rendimento: number = RENDIMENTO_PADRAO): number | null {
+  if (gmd == null || !(gmd > 0) || !(rendimento > 0)) return null;
+  return 15 / (gmd * rendimento);
+}
+
 /** Diferença percentual do GMD real frente à meta (ex.: -0.11 = 11% abaixo). */
 export function desvioMeta(gmdReal: number | null, gmdMeta: number | null | undefined): number | null {
   if (gmdReal == null || gmdMeta == null || gmdMeta <= 0) return null;
