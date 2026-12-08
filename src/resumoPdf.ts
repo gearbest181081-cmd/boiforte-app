@@ -9,7 +9,7 @@ import { nomeArquivo } from './relatorioPesagem';
 
 const ddmm = (iso: string) => fmtData(iso).slice(0, 5);
 /** O PDF só tem as letras comuns: tira os emojis (no papel virariam "?"). */
-const semEmoji = (s: string) => s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}️‍]/gu, '').replace(/\s{2,}/g, ' ').trim();
+export const semEmoji = (s: string) => s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}️‍]/gu, '').replace(/\s{2,}/g, ' ').trim();
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 export function pdfResumo(r: ResumoWhats, fazenda: string | null | undefined, hoje: string): RelatorioSimulacao {

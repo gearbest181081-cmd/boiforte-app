@@ -2,13 +2,13 @@ import { useMemo } from 'react';
 import { useAbaNoEndereco } from '../navegacao';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS } from '../db';
+import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS, type Lote } from '../db';
 import { custosDasFasesDoLote, montarInfo } from '../hooks';
 import { CartaoCustoFases } from '../components/CustoFases';
-import { arrobas, diasEntre, diasParaUmaArroba, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, resumo } from '../calc';
-import { precoMinimoArrobaAnimal, quantoSaiPorCabeca, type DreLote } from '../financeiro';
-import { calcularFormula, custoArrobaNutricao, custoKgDaFormula } from '../nutricao';
-import { contaTrato } from '../trato';
+import { arrobas, diasEntre, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, resumo } from '../calc';
+import { precoMinimoArrobaAnimal } from '../financeiro';
+import { contaNutricaoDoLote, diasArrobaDoLote, notaQuantoSai, pdfResumoLote, textoDiasArroba, type ContaNutricao } from '../loteResumoPdf';
+import { BotaoPdf } from '../components/BotaoPdf';
 import { rs } from './Nutricao';
 import { GraficoCrescimento } from '../components/Grafico';
 import { Indicador, Opcoes, Topo, useAviso } from '../components/ui';
@@ -72,6 +72,11 @@ export function LoteDetalhe() {
   const aba: Aba = abas.includes(abaPedida as Aba) ? (abaPedida as Aba) : 'resumo';
   // RIP (ou recria) pronta para a TIP: o botão aparece em destaque quando o lote chega perto do peso alvo.
   const pertoDoAlvo = lote.fase === 'rip' && !!lote.pesoAlvo && r.pesoAtual != null && r.pesoAtual >= lote.pesoAlvo * 0.95;
+  // Contas do cartão Nutrição e do "Quanto está saindo por cabeça": as mesmas vão para o PDF do resumo.
+  const nutricao = contaNutricaoDoLote({
+    lote, pontos, gmdRef, fornecimentos, formula, ingredientes, config, hoje: hojeISO(),
+    dre: veDinheiro ? analise?.a.dre : null,
+  });
 
   const apagarPesagem = async (pid: number) => {
     if (!window.confirm(`Apagar esta pesagem? ${VAI_PARA_LIXEIRA}`)) return;
@@ -145,7 +150,7 @@ export function LoteDetalhe() {
                   <div style={{ marginTop: 8 }}><Link to={`/lotes/${lote.id}/fase`} className="btn pequeno">Passar para {nomeCurtoFase(PROXIMA_FASE[lote.fase])}</Link></div></div>
               </div>
             )}
-            <CartaoNutricao lote={lote} pontos={pontos} gmdRef={gmdRef} fornecimentos={fornecimentos} formula={formula} ingredientes={ingredientes} config={config} dre={analise?.a.dre} />
+            <CartaoNutricao lote={lote} n={nutricao} gmdRef={gmdRef} config={config} />
             <h2>Curva de crescimento</h2>
             <div className="cartao">
               <GraficoCrescimento pontos={pontos} gmdMeta={lote.gmdMeta} pesoAlvo={pesoAlvoDoLote(lote)} projecao={p} />
@@ -161,6 +166,11 @@ export function LoteDetalhe() {
               <button className="btn sec pequeno" onClick={encerrar}>{lote.encerrado ? 'Reabrir lote' : 'Encerrar lote'}</button>
               <button className="btn perigo pequeno" onClick={apagar}>Apagar</button>
             </div>
+            <BotaoPdf nome="pdfResumoLote" sobre="com todo o resumo do lote" rotulo="Gerar PDF do resumo" fazenda={prop?.nome ?? null}
+              gerar={(hoje) => pdfResumoLote({
+                lote, fazenda: prop?.nome, local, resumo: r, projecao: p, alertas, pontos, pesagens, config, nutricao, veDinheiro,
+                precoMinimo: veDinheiro ? precoMinimo : null, custoFases: veDinheiro ? custoFases : null,
+              }, hoje)} />
           </>
         )}
 
@@ -259,44 +269,26 @@ function ListaAnimais({ loteId, animais, pesagens, gmdMeta, minimo }: { loteId: 
   );
 }
 
-/** Diária da nutrição por cabeça: média dos tratos marcados; sem trato, a prevista pela fórmula. */
-function diariaDaNutricao(fornecimentos: { custo: number; cabecas: number }[], kgCab: number, custoKg: number, temFormula: boolean) {
-  const custoTotal = fornecimentos.reduce((s, f) => s + f.custo, 0);
-  const cabDias = fornecimentos.reduce((s, f) => s + f.cabecas, 0);
-  const real = cabDias ? custoTotal / cabDias : null;
-  return { diaria: real ?? (temFormula ? kgCab * custoKg : null), real: real != null };
-}
-
-function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredientes, config, dre }: any & { dre?: DreLote }) {
+function CartaoNutricao({ lote, n, gmdRef, config }: { lote: Lote; n: ContaNutricao; gmdRef: number | null; config: { precoArroba: number; rendimento: number } }) {
   const veDinheiro = useVeDinheiro();
   const papel = usePapel();
   const podeLancarGasto = !lote.encerrado && papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor';
-  const custoTotal = fornecimentos.reduce((s: number, f: any) => s + f.custo, 0);
-  const kgTotal = fornecimentos.reduce((s: number, f: any) => s + f.kgFornecido, 0);
-  const r = formula ? calcularFormula(formula.itens, ingredientes) : null;
-  const conta = contaTrato({ pontos, data: hojeISO(), gmdMeta: lote.gmdMeta, cabecas: lote.qtdCabecas, consumoLote: lote.consumoPctPV, consumoFormula: formula?.consumoPctPV, tipo: formula?.tipo, resultado: r });
-  const consumo = conta.consumoPctPV;
-  const kgCab = conta.kgCab;
-  const custoKg = formula ? custoKgDaFormula(formula, r) : 0;
-  const { diaria, real: diariaReal } = diariaDaNutricao(fornecimentos, kgCab, custoKg, !!formula);
-  // GMD do último período; sem duas pesagens ainda, a meta do lote.
-  const gmd = gmdRef ?? (lote.gmdMeta || null);
-  const custoArroba = diaria != null ? custoArrobaNutricao(diaria, gmd, config.rendimento) : null;
-  const quanto = veDinheiro && dre ? quantoSaiPorCabeca({ dre, diariaNutricao: diaria, gmd, rendimento: config.rendimento }) : null;
-  const temOutros = !!quanto && quanto.diaria.geral > quanto.diaria.nutricao + 1e-9;
+  const { custoTotal, kgTotal, kgCab, custoArroba, temOutros } = n;
+  const consumo = n.consumoPctPV;
+  const quanto = veDinheiro ? n.quanto : null;
   return (
     <>
       <h2>Nutrição</h2>
-      {!formula && !fornecimentos.length ? (
+      {!n.temDieta ? (
         <div className="cartao"><p className="mudo" style={{ margin: 0 }}>Sem dieta definida. <Link to={`/lotes/${lote.id}/editar`}>Definir dieta</Link></p></div>
       ) : (
       <div className="cartao">
-        <p>{formula ? <><b>{formula.nome}</b> · {fmtNum(consumo * 100, 2)}% PV · {fmtNum(kgCab, 2)} kg/cab/dia hoje{conta.kgTotal > 0 ? <> · <b>{fmtNum(conta.kgTotal, 0)} kg</b> para o lote</> : null}</> : 'Dieta removida'}</p>
+        <p>{n.formulaNome ? <><b>{n.formulaNome}</b> · {fmtNum(consumo * 100, 2)}% PV · {fmtNum(kgCab, 2)} kg/cab/dia hoje{n.kgLoteHoje > 0 ? <> · <b>{fmtNum(n.kgLoteHoje, 0)} kg</b> para o lote</> : null}</> : 'Dieta removida'}</p>
         {veDinheiro ? <div className="grade">
           <div><div className="mudo">Gasto com trato</div><b>{rs(custoTotal)}</b><div className="mudo" style={{ fontSize: 13 }}>{fmtNum(kgTotal, 0)} kg fornecidos</div></div>
-          <div><div className="mudo">Por cabeça</div><b>{rs(lote.qtdCabecas ? custoTotal / lote.qtdCabecas : null)}</b></div>
+          <div><div className="mudo">Por cabeça</div><b>{rs(n.porCabeca)}</b></div>
         </div> : <p className="mudo">{fmtNum(kgTotal, 0)} kg fornecidos</p>}
-        {veDinheiro && custoArroba != null && custoArroba > config.precoArroba && (
+        {veDinheiro && n.maisCaraQueArroba && (
           <div className="alerta ruim" style={{ marginTop: 10 }}><span className="ic">⚠️</span><div><b>Nutrição mais cara que a arroba</b>Cada @ produzida custa {rs(custoArroba)} só de trato, acima do preço de {rs(config.precoArroba, 0)}. Reveja a fórmula ou o GMD.</div></div>
         )}
       </div>
@@ -348,13 +340,7 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
                 )}
               </div>
             )}
-            <p className="mudo" style={{ fontSize: 14, marginTop: 12, marginBottom: 0 }}>
-              {diaria == null ? 'Sem dieta no lote: a nutrição fica zerada.' : diariaReal ? `Diária da nutrição pela média de ${fornecimentos.length} trato(s) marcado(s).` : 'Diária da nutrição prevista pela fórmula (marque os tratos para ver o real).'}
-              {' '}O gasto até hoje é só o que já foi lançado (tratos marcados, mão de obra e demais gastos), dividido pelas cabeças que passaram pelo lote.
-              {' '}Mão de obra: o que foi lançado no lote e os salários divididos por cabeça. Demais gastos: vacinas, remédios, pasto, frete e os gastos gerais da fazenda divididos por cabeça.
-              {' '}A diária, a @ e o gasto geral não contam a compra do gado.
-              {quanto.arroba.geral == null ? ' Para o custo da @, pese o lote duas vezes ou ponha a meta de GMD.' : ` A @ é pelo GMD ${gmdRef != null ? 'do último período' : 'da meta'} (${fmtGmd(gmd)}) e rendimento de ${fmtNum(config.rendimento * 100, 0)}%.`}
-            </p>
+            <p className="mudo" style={{ fontSize: 14, marginTop: 12, marginBottom: 0 }}>{notaQuantoSai(n, gmdRef, config.rendimento)}</p>
             {!temOutros && <div className="alerta atencao" style={{ marginTop: 10, marginBottom: 0 }}><span className="ic">💲</span><div><b>Só tem nutrição até agora</b>Lance a mão de obra e os outros gastos deste lote para o geral ficar certo.</div></div>}
             {podeLancarGasto && <Link to={`/financeiro?aba=lancamentos&acao=novo&lote=${lote.id}`} className="btn sec pequeno" style={{ marginTop: 10 }} data-testid="lancarGastoLote">🧾 Lançar gasto deste lote</Link>}
           </div>
@@ -369,19 +355,8 @@ function CartaoNutricao({ lote, pontos, gmdRef, fornecimentos, formula, ingredie
  * custo da @ produzida: o do último período (sem ele, desde a entrada; sem pesagens, a meta do lote).
  */
 function IndicadorDiasArroba({ gmdUltimo, gmdTotal, gmdMeta, rendimento }: { gmdUltimo: number | null; gmdTotal: number | null; gmdMeta?: number | null; rendimento: number }) {
-  const gmd = gmdUltimo ?? gmdTotal ?? (gmdMeta || null);
-  const origem = gmdUltimo != null ? 'do último período' : gmdTotal != null ? 'desde a entrada' : 'da meta do lote';
-  const dias = diasParaUmaArroba(gmd, rendimento);
-  if (dias != null) {
-    const d = Math.round(dias);
-    return <Indicador rotulo="Dias para ganhar 1@" valor={<span data-testid="diasArroba">{d} dia{d === 1 ? '' : 's'}</span>}
-      sub={`pelo GMD ${origem} (${fmtGmd(gmd)})${Math.abs(rendimento - 0.5) > 1e-9 ? `, rendimento ${fmtNum(rendimento * 100, 0)}%` : ''}`} />;
-  }
-  if (gmd != null && gmd <= 0) {
-    return <Indicador rotulo="Dias para ganhar 1@" valor={<span data-testid="diasArroba" style={{ color: 'var(--alerta)' }}>Sem ganho</span>}
-      sub={gmd < 0 ? 'o lote perdeu peso no último período' : 'o lote não ganhou peso no último período'} />;
-  }
-  return <Indicador rotulo="Dias para ganhar 1@" valor={<span data-testid="diasArroba">—</span>} sub="pese o lote duas vezes ou ponha a meta de GMD" />;
+  const t = textoDiasArroba(diasArrobaDoLote(gmdUltimo, gmdTotal, gmdMeta, rendimento), rendimento);
+  return <Indicador rotulo="Dias para ganhar 1@" valor={<span data-testid="diasArroba" style={t.semGanho ? { color: 'var(--alerta)' } : undefined}>{t.valor}</span>} sub={t.sub} />;
 }
 
 const corArroba = (v: number | null, preco: number) => (v != null && v > preco ? 'var(--alerta)' : undefined);
