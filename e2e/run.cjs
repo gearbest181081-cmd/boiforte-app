@@ -1825,6 +1825,17 @@ function confere(cond, msg) {
       await p7.getByRole('heading', { name: 'Quanto custou cada fase' }).evaluate((e) => e.scrollIntoView({ block: 'start' }));
       await p7.screenshot({ path: path.join(FOTOS, '37-custo-das-fases.png') });
       await p7.getByTestId('custoFases').screenshot({ path: path.join(FOTOS, '38-custo-das-fases-detalhe.png') });
+      // No fim do Resumo: PDF com todo o resumo do lote (cartões, nutrição, quanto sai, curva, fases e custo das fases)
+      const ultimoBotao = await p7.locator('main > *').last().getAttribute('data-testid');
+      confere(ultimoBotao === 'pdfResumoLote', `o botão do PDF é o último item do Resumo (${ultimoBotao})`);
+      await p7.locator('.toast').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+      await p7.getByRole('heading', { name: 'Outras opções do lote' }).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await p7.screenshot({ path: path.join(FOTOS, '39-pdf-do-resumo-do-lote.png') });
+      const pdfLote = await baixarPdfSim(p7, /^resumo-do-lote-macho-1-lote-\d{4}-\d{2}-\d{2}\.pdf$/, 'pdf-resumo-do-lote.pdf', 'pdfResumoLote');
+      const txtLote = require('node:fs').readFileSync(pdfLote).toString('latin1');
+      for (const f of ['Resumo do lote: Macho', 'Como o lote est', 'Dias para ganhar 1@', 'Quanto est', 'Curva de crescimento', 'Fases do lote', 'Quanto custou cada fase', 'Compra do gado']) {
+        confere(txtLote.includes(f), `PDF do resumo do lote tem "${f}"`);
+      }
       await p7.getByRole('radio', { name: 'Dinheiro' }).click();
       await p7.getByTestId('custoFases').waitFor();
       confere(true, 'a aba Dinheiro também mostra quanto custou cada fase');
