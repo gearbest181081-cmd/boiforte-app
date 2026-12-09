@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, desfazerSaida, registrarCompraLote, registrarSaida, type Lote } from '../db';
 import { analisarLotes, custosDasFasesDoLote, useTudo, type AnaliseLote, type Tudo } from '../hooks';
@@ -30,6 +31,8 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
       <div className="botoes">
         <button className="btn" onClick={() => setForm(form === 'compra' ? null : 'compra')}>{compra ? 'Refazer compra' : 'Lançar compra'}</button>
         {!lote.encerrado && <button className="btn sec" onClick={() => setForm(form === 'saida' ? null : 'saida')}>Venda ou morte</button>}
+        {/* também no lote encerrado: lançar os gastos de uma recria, TIP ou confinamento antigo */}
+        <Link to={`/financeiro?aba=lancamentos&acao=novo&lote=${lote.id}`} className="btn sec" data-testid="lancarGastoDinheiro">🧾 Lançar gasto</Link>
       </div>
       {form === 'compra' && <FormCompra lote={lote} aoTerminar={() => setForm(null)} />}
       {form === 'saida' && <FormSaida lote={lote} precoArroba={t.precoArroba} rendimento={t.rendimento} comissao={t.comissaoVenda} pesoSugerido={analise.info.resumo.pesoAtual} minimoCab={mostraMinimo ? minimo.porCabeca : null} aoTerminar={() => setForm(null)} />}
@@ -44,7 +47,7 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
         <div className="indicador"><div className="rotulo">Diária por cabeça</div><div className="valor">{rs(d.cabecaDias > 0 ? (d.custoTotal - (d.custos.compra_animais ?? 0)) / d.cabecaDias : null)}</div><div className="mudo" style={{ fontSize: 13 }}>tudo menos a compra</div></div>
       </div>
 
-      {custoFases && <CartaoCustoFases c={custoFases} precoArroba={t.precoArroba} rendimento={t.rendimento} />}
+      {custoFases && <CartaoCustoFases c={custoFases} precoArroba={t.precoArroba} rendimento={t.rendimento} saida={lote.encerrado ? lote.dataSaida : null} />}
 
       <h2>DRE do lote</h2>
       <div className="cartao rolagem">
@@ -52,12 +55,12 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
           <tbody>
             <tr><td>Vendas (líquido)</td><td className="n">{rs(d.receitas)}</td></tr>
             {d.valorRebanho > 0 && <tr><td>Valor do gado no pasto<div className="mudo" style={{ fontSize: 13 }}>{d.cabecasAtuais} cab × {fmtNum(d.pesoAtual, 0)} kg estimados × @ {rs(t.precoArroba, 0)}</div></td><td className="n">{rs(d.valorRebanho)}</td></tr>}
-            {linhas.map(([k, v]) => <tr key={k}><td>− {NOMES_CATEGORIA[k] ?? k}</td><td className="n">{rs(v)}</td></tr>)}
+            {linhas.map(([k, v]) => <tr key={k}><td>− {NOMES_CATEGORIA[k] ?? k}{k === 'nutricao' && <PartesNutricao d={d} />}</td><td className="n">{rs(v)}</td></tr>)}
             <tr><td>− Custo de oportunidade<div className="mudo" style={{ fontSize: 13 }}>{fmtNum(t.oportunidadeMes * 100, 2)}% ao mês sobre o capital médio</div></td><td className="n">{rs(d.oportunidade)}</td></tr>
             <tr><td><b>Resultado</b></td><td className="n"><b style={{ color: d.resultado < 0 ? 'var(--alerta)' : 'var(--ok)' }}>{rs(d.resultado)}</b></td></tr>
           </tbody>
         </table>
-        <p className="mudo" style={{ marginTop: 8 }}>“Custos fixos rateados” inclui o que foi lançado como geral da fazenda, dividido por cabeça-dia.</p>
+        <p className="mudo" style={{ marginTop: 8 }}>“Custos fixos rateados” inclui o que foi lançado como geral da fazenda, dividido por cabeça-dia (a nutrição lançada como geral entra na Nutrição).</p>
       </div>
 
       {vendas && vendas.length > 0 && (
@@ -238,4 +241,16 @@ export function IndicadorPrecoMinimo({ minimo }: { minimo: { m: PrecoMinimo } | 
     <Indicador rotulo="Preço mínimo de venda" valor={<span data-testid="resumoPrecoMinimo">{m.porArroba != null ? `${rs(m.porArroba)}/@` : rs(m.porCabeca, 0)}</span>}
       sub={m.porArroba != null ? `${rs(m.porCabeca, 0)} por cabeça` : 'por cabeça (pese o lote para ver por @)'} />
   );
+}
+
+/** De onde veio a nutrição do lote: tratos marcados, lançada à mão no lote e a parte da lançada como geral da fazenda. */
+function PartesNutricao({ d }: { d: AnaliseLote['dre'] }) {
+  const { tratos, lancada, rateada } = d.nutricaoPartes;
+  const partes = [
+    tratos > 0.005 ? `tratos ${rs(tratos)}` : '',
+    lancada > 0.005 ? `lançada no lote ${rs(lancada)}` : '',
+    rateada > 0.005 ? `geral da fazenda ${rs(rateada)}` : '',
+  ].filter(Boolean);
+  if (!(lancada > 0.005 || rateada > 0.005)) return null; // só tratos: a linha já diz tudo
+  return <div className="mudo" style={{ fontSize: 13 }} data-testid="partesNutricao">{partes.join(' + ')}</div>;
 }

@@ -157,7 +157,7 @@ export function LoteDetalhe() {
             </div>
             {pesagens.length > 0 && <Link to={`/lotes/${lote.id}/relatorio`} className="btn sec largo" style={{ marginBottom: 14 }}>Relatório de pesagem (PDF, Excel, WhatsApp)</Link>}
             {(lote.fases?.length ?? 0) > 0 && <CartaoFases lote={lote} pontos={pontos} />}
-            {veDinheiro && custoFases && <CartaoCustoFases c={custoFases} precoArroba={analise!.t.precoArroba} rendimento={analise!.t.rendimento} />}
+            {veDinheiro && custoFases && <CartaoCustoFases c={custoFases} precoArroba={analise!.t.precoArroba} rendimento={analise!.t.rendimento} saida={lote.encerrado ? lote.dataSaida : null} />}
             {lote.obs && <div className="cartao"><b>Observações</b><p>{lote.obs}</p></div>}
             <h2>Outras opções do lote</h2>
             <div className="botoes" style={{ marginTop: 0 }}>
@@ -272,7 +272,8 @@ function ListaAnimais({ loteId, animais, pesagens, gmdMeta, minimo }: { loteId: 
 function CartaoNutricao({ lote, n, gmdRef, config }: { lote: Lote; n: ContaNutricao; gmdRef: number | null; config: { precoArroba: number; rendimento: number } }) {
   const veDinheiro = useVeDinheiro();
   const papel = usePapel();
-  const podeLancarGasto = !lote.encerrado && papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor';
+  // Lote encerrado também: assim dá para lançar os gastos de uma recria ou engorda antiga (pedido do Luiz).
+  const podeLancarGasto = papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor';
   const { custoTotal, kgTotal, kgCab, custoArroba, temOutros } = n;
   const consumo = n.consumoPctPV;
   const quanto = veDinheiro ? n.quanto : null;
@@ -280,13 +281,17 @@ function CartaoNutricao({ lote, n, gmdRef, config }: { lote: Lote; n: ContaNutri
     <>
       <h2>Nutrição</h2>
       {!n.temDieta ? (
-        <div className="cartao"><p className="mudo" style={{ margin: 0 }}>Sem dieta definida. <Link to={`/lotes/${lote.id}/editar`}>Definir dieta</Link></p></div>
+        <div className="cartao">
+          <p className="mudo" style={{ margin: 0 }}>Sem dieta definida. <Link to={`/lotes/${lote.id}/editar`}>Definir dieta</Link></p>
+          {veDinheiro && n.nutLancada > 0.005 && <p style={{ margin: '8px 0 0' }} data-testid="nutricaoLancada">Nutrição lançada: <b>{rs(n.nutLancada)}</b></p>}
+        </div>
       ) : (
       <div className="cartao">
         <p>{n.formulaNome ? <><b>{n.formulaNome}</b> · {fmtNum(consumo * 100, 2)}% PV · {fmtNum(kgCab, 2)} kg/cab/dia hoje{n.kgLoteHoje > 0 ? <> · <b>{fmtNum(n.kgLoteHoje, 0)} kg</b> para o lote</> : null}</> : 'Dieta removida'}</p>
         {veDinheiro ? <div className="grade">
           <div><div className="mudo">Gasto com trato</div><b>{rs(custoTotal)}</b><div className="mudo" style={{ fontSize: 13 }}>{fmtNum(kgTotal, 0)} kg fornecidos</div></div>
           <div><div className="mudo">Por cabeça</div><b>{rs(n.porCabeca)}</b></div>
+          {n.nutLancada > 0.005 && <div><div className="mudo">Nutrição lançada</div><b data-testid="nutricaoLancada">{rs(n.nutLancada)}</b><div className="mudo" style={{ fontSize: 13 }}>fora do trato</div></div>}
         </div> : <p className="mudo">{fmtNum(kgTotal, 0)} kg fornecidos</p>}
         {n.formulaNome && !lote.encerrado && <Link to={`/trato?lote=${lote.id}`} className="btn sec pequeno" style={{ marginTop: 10 }} data-testid="tratoDoLote">🪣 Ver o trato deste lote</Link>}
         {veDinheiro && n.maisCaraQueArroba && (

@@ -197,6 +197,8 @@ export function lerCategoriaFin(texto: string, tipo: 'despesa' | 'receita'): Cat
   if (tipo === 'receita') return /(venda|vendi|boi|bois|vaca|novilh|garrote|bezerr|gado|abate|frigorifico|arroba)/.test(s) ? 'venda_animais' : 'outras_receitas';
   const regras: [RegExp, Categoria][] = [
     [/(vacina|remedio|vermifug|ivermect|carrapat|antibiot|veterinari|sanidade|aftosa|brucelose|mosca|bicheira|medicamento|seringa)/, 'sanidade'],
+    // nutrição antes de "pasto" e "mão de obra": "sal mineral para o pasto", "ração (trato)"...
+    [/(racao|sal mineral|sal proteinado|\bsal\b|mineral|proteinado|suplement|nucleo|milho|farelo|ureia|silagem|ddg|caroco|polpa citrica|casquinha|\btrato\b|concentrado|creep|nutricao)/, 'nutricao'],
     [/(salario|diarista|diaria|peao|vaqueiro|funcionario|empregado|folha|ferias|decimo|fgts|inss|mao de obra|empreita)/, 'mao_obra'],
     [/(diesel|gasolina|combustivel|oleo|etanol|alcool|energia|luz|eletric|cemig|copel|enel|celesc|cpfl|equatorial|energisa)/, 'combustivel'],
     [/(frete|transporte|caminhao|carreta)/, 'frete'],

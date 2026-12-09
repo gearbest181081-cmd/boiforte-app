@@ -129,7 +129,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
   config: { chave: TXT(40, true), valor: NUM(-1e12, 1e12, true) },
   lancamentos: {
     id: ID(false), data: DATA(), tipo: ENUM(['despesa', 'receita']),
-    categoria: ENUM(['compra_animais', 'pasto', 'sanidade', 'mao_obra', 'frete', 'impostos', 'manutencao', 'combustivel', 'outros', 'venda_animais', 'outras_receitas']),
+    categoria: ENUM(['compra_animais', 'nutricao', 'pasto', 'sanidade', 'mao_obra', 'frete', 'impostos', 'manutencao', 'combustivel', 'outros', 'venda_animais', 'outras_receitas']),
     descricao: TXT(120), valor: NUM(0, 1_000_000_000, true), loteId: ID(false), grupoId: ID(false), origem: ENUM(['manual', 'compra_lote', 'sanidade'], false), refId: ID(false), criadoEm: CRIADO,
     // dados da compra do lote, para o servidor refazer a conta
     compraQtd: NUM(0, 1_000_000, false, true), compraPreco: NUM(0, 10_000_000), compraComissao: NUM(0, 1), compraFrete: NUM(0, 100_000_000), compraNf: NUM(0, 100_000_000),

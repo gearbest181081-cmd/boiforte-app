@@ -82,6 +82,10 @@ export interface ContaNutricao {
   quanto: QuantoSai | null;
   /** Já tem mão de obra ou outro gasto além da nutrição. */
   temOutros: boolean;
+  /** Nutrição lançada à mão (categoria Nutrição: lote antigo, sal dado direto...) + a parte da lançada como geral da fazenda. */
+  nutLancada: number;
+  /** Tem nutrição lançada: a diária é tudo o que o lote gastou com nutrição ÷ cabeças por dia desde a entrada. */
+  comLancada: boolean;
 }
 
 /** As contas do cartão Nutrição e do "Quanto está saindo por cabeça". */
@@ -95,7 +99,10 @@ export function contaNutricaoDoLote(e: EntradaNutricao): ContaNutricao {
   // Diária da nutrição por cabeça: média dos tratos marcados; sem trato, a prevista pela fórmula.
   const cabDias = fornecimentos.reduce((s, f) => s + f.cabecas, 0);
   const real = cabDias ? custoTotal / cabDias : null;
-  const diaria = real ?? (formula ? conta.kgCab * custoKg : null);
+  const nutLancada = e.dre ? e.dre.nutricaoPartes.lancada + e.dre.nutricaoPartes.rateada : 0;
+  const comLancada = nutLancada > 0.005 && !!e.dre && e.dre.cabecaDias > 0;
+  // Com nutrição lançada, a diária é tudo o que o lote gastou com nutrição (tratos + lançada) ÷ cabeça-dias desde a entrada.
+  const diaria = comLancada ? (e.dre!.custos.nutricao ?? 0) / e.dre!.cabecaDias : real ?? (formula ? conta.kgCab * custoKg : null);
   const gmd = e.gmdRef ?? (lote.gmdMeta || null);
   const custoArroba = diaria != null ? custoArrobaNutricao(diaria, gmd, config.rendimento) : null;
   const quanto = e.dre ? quantoSaiPorCabeca({ dre: e.dre, diariaNutricao: diaria, gmd, rendimento: config.rendimento }) : null;
@@ -107,14 +114,16 @@ export function contaNutricaoDoLote(e: EntradaNutricao): ContaNutricao {
     diaria, diariaReal: real != null, gmd, custoArroba,
     maisCaraQueArroba: custoArroba != null && custoArroba > config.precoArroba,
     quanto, temOutros: !!quanto && quanto.diaria.geral > quanto.diaria.nutricao + 1e-9,
+    nutLancada, comLancada,
   };
 }
 
 /** Explicação embaixo da tabela "Quanto está saindo por cabeça" (a mesma da tela e do PDF). */
 export function notaQuantoSai(n: ContaNutricao, gmdUltimoOuTotal: number | null, rendimento: number): string {
   return [
-    n.diaria == null ? 'Sem dieta no lote: a nutrição fica zerada.' : n.diariaReal ? `Diária da nutrição pela média de ${n.tratos} trato(s) marcado(s).` : 'Diária da nutrição prevista pela fórmula (marque os tratos para ver o real).',
-    'O gasto até hoje é só o que já foi lançado (tratos marcados, mão de obra e demais gastos), dividido pelas cabeças que passaram pelo lote.',
+    n.comLancada ? `Diária da nutrição: tudo o que o lote gastou com nutrição (${n.tratos ? 'tratos marcados e ' : ''}nutrição lançada) dividido pelas cabeças de cada dia desde a entrada.`
+      : n.diaria == null ? 'Sem dieta no lote: a nutrição fica zerada.' : n.diariaReal ? `Diária da nutrição pela média de ${n.tratos} trato(s) marcado(s).` : 'Diária da nutrição prevista pela fórmula (marque os tratos para ver o real).',
+    'O gasto até hoje é só o que já foi lançado (tratos marcados, nutrição lançada, mão de obra e demais gastos), dividido pelas cabeças que passaram pelo lote.',
     'Mão de obra: o que foi lançado no lote e os salários divididos por cabeça. Demais gastos: vacinas, remédios, pasto, frete e os gastos gerais da fazenda divididos por cabeça.',
     'A diária, a @ e o gasto geral não contam a compra do gado.',
     n.quanto?.arroba.geral == null ? 'Para o custo da @, pese o lote duas vezes ou ponha a meta de GMD.' : `A @ é pelo GMD ${gmdUltimoOuTotal != null ? 'do último período' : 'da meta'} (${fmtGmd(n.gmd)}) e rendimento de ${fmtNum(rendimento * 100, 0)}%.`,
@@ -204,7 +213,7 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
   }
 
   // Nutrição
-  if (!n.temDieta) blocos.push({ tipo: 'texto', titulo: 'Nutrição', texto: 'Sem dieta definida.' });
+  if (!n.temDieta) blocos.push({ tipo: 'texto', titulo: 'Nutrição', texto: `Sem dieta definida.${veDinheiro && n.nutLancada > 0.005 ? ` Nutrição lançada: ${rs(n.nutLancada)}.` : ''}` });
   else {
     blocos.push(lista('Nutrição', [
       ['Dieta', n.formulaNome ?? 'Dieta removida'],
@@ -214,6 +223,7 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
       ['Já fornecido', `${fmtNum(n.kgTotal, 0)} kg`],
       veDinheiro ? ['Gasto com trato', rs(n.custoTotal)] : null,
       veDinheiro ? ['Gasto com trato por cabeça', rs(n.porCabeca)] : null,
+      veDinheiro && n.nutLancada > 0.005 ? ['Nutrição lançada (fora do trato)', rs(n.nutLancada)] : null,
     ]));
     if (veDinheiro && n.maisCaraQueArroba) {
       blocos.push({ tipo: 'texto', nivel: 'ruim', titulo: 'Nutrição mais cara que a arroba', texto: `Cada @ produzida custa ${rs(n.custoArroba)} só de trato, acima do preço de ${rs(config.precoArroba, 0)}. Reveja a fórmula ou o GMD.` });
@@ -262,6 +272,10 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
     });
   }
 
+  // lote encerrado: a última fase vai até a saída, não até hoje
+  const saida = lote.encerrado && lote.dataSaida ? lote.dataSaida : null;
+  const ateFim = (fim: string | null, curto = false) => (fim ? fmtData(fim) : saida ? fmtData(saida) : 'hoje').slice(0, curto && (fim || saida) ? 5 : undefined);
+
   // Fases do lote (RIP, TIP...)
   if ((lote.fases?.length ?? 0) > 0) {
     // a fase atual come a dieta de hoje (o histórico só guarda a dieta das fases que já acabaram)
@@ -273,7 +287,7 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
       larguras: comDieta ? [0.8, 2.2, 2.2, 0.7, 1.4, 1, 0.9] : [1, 2.6, 0.8, 1.6, 1.1, 1],
       linhas: trechos.map((t) => [
         nomeCurtoFase(t.fase),
-        `${fmtData(t.inicio)} a ${t.fim ? fmtData(t.fim) : 'hoje'}`,
+        `${fmtData(t.inicio)} a ${ateFim(t.fim)}`,
         ...(comDieta ? [t.dieta ?? ''] : []),
         String(t.dias),
         `${t.pesoInicio != null ? fmtNum(t.pesoInicio, 0) : '—'} a ${t.pesoFim != null ? fmtNum(t.pesoFim, 0) : '—'}`,
@@ -292,13 +306,13 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
     const temMeta = fs.some((f) => f.gmdDaMeta);
     blocos.push({
       tipo: 'indicadores', titulo: 'Quanto custou cada fase',
-      itens: fs.map((f) => ({ rotulo: `${nomeFase(f.fase)} ${f.fim ? 'custou' : 'até hoje'}`, valor: rs(f.geral, 0), sub: `${rs(f.porCabeca.geral, 0)} por cabeça · ${f.dias} dia${f.dias === 1 ? '' : 's'}` })),
+      itens: fs.map((f) => ({ rotulo: `${nomeFase(f.fase)} ${f.fim || saida ? 'custou' : 'até hoje'}`, valor: rs(f.geral, 0), sub: `${rs(f.porCabeca.geral, 0)} por cabeça · ${f.dias} dia${f.dias === 1 ? '' : 's'}` })),
     });
     blocos.push({
       titulo: '', cabecalho: ['', ...fs.map((f) => nomeFase(f.fase))], larguras: [3, ...fs.map(() => 1.6)],
       linhas: [
-        linha('Período', (f) => `${fmtData(f.inicio).slice(0, 5)} a ${f.fim ? fmtData(f.fim).slice(0, 5) : 'hoje'}`),
-        linha('Nutrição (trato)', (f) => rs(f.nutricao, 0)),
+        linha('Período', (f) => `${fmtData(f.inicio).slice(0, 5)} a ${ateFim(f.fim, true)}`),
+        linha('Nutrição', (f) => rs(f.nutricao, 0)),
         linha('Mão de obra', (f) => rs(f.maoDeObra, 0)),
         linha('Demais gastos', (f) => rs(f.demais, 0)),
         linha('Total da fase', (f) => rs(f.geral, 0)),
@@ -310,7 +324,8 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
         linha('GMD (kg/dia)', (f) => (f.gmd != null ? `${gmdCurto(f.gmd)}${f.gmdDaMeta ? '*' : ''}` : '—')),
       ],
       nota: 'Cada gasto entra na fase em que foi lançado: até a véspera da mudança é da fase anterior; do dia da mudança em diante, da fase nova. '
-        + `A diária da nutrição é a média dos tratos marcados na fase. O custo da @ usa o GMD de cada fase e rendimento de ${Math.round(config.rendimento * 100)}%`
+        + 'Nutrição: os tratos marcados e a nutrição lançada à mão (ração, sal, suplemento fora do trato). A diária da nutrição é a média dos tratos marcados na fase; com nutrição lançada, tudo o que a fase gastou com nutrição dividido pelas cabeças de cada dia. '
+        + `O custo da @ usa o GMD de cada fase e rendimento de ${Math.round(config.rendimento * 100)}%`
         + `${temMeta ? ' (* fase atual ainda sem duas pesagens: usa a meta de GMD)' : ''}. Não entram a compra do gado nem o custo de oportunidade.`,
     });
     blocos.push(c.compra > 0

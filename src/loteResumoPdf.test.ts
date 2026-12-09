@@ -74,6 +74,19 @@ describe('Contas da nutrição do lote', () => {
     expect(n.temOutros).toBe(true);
     expect(notaQuantoSai(n, r.gmdUltimo, 0.5)).toContain('pela média de 1 trato(s) marcado(s)');
   });
+  it('com nutrição lançada (lote antigo): diária = tudo o que gastou com nutrição ÷ cabeça-dias, na tela e no PDF', () => {
+    const lancNut = [...lanc, { data: '2026-10-01', tipo: 'despesa' as const, categoria: 'nutricao' as const, valor: 1500, loteId: 1 }];
+    const d = dreLote({ lote: loteFin, pontos, gmdMeta: 0.75, saidas: [] as VendaFin[], lancamentos: lancNut, fornecimentos: [{ loteId: 1, data: '2026-10-10', custo: 3000 }], rateio: 0, rateioFolha: 0, precoArroba: 320, rendimento: 0.5, taxaOportunidadeMes: 0.01, ate: HOJE });
+    const n = contaNutricaoDoLote({ lote, pontos, gmdRef: r.gmdUltimo, fornecimentos: forn, formula, ingredientes: ings, config, dre: d, hoje: HOJE });
+    expect(n.nutLancada).toBe(1500);
+    expect(n.comLancada).toBe(true);
+    expect(n.diaria).toBeCloseTo(4500 / d.cabecaDias, 9);
+    expect(n.quanto?.ateHoje.nutricao).toBe(4500);
+    expect(notaQuantoSai(n, r.gmdUltimo, 0.5)).toContain('tratos marcados e nutrição lançada');
+    const sem = contaNutricaoDoLote({ lote, pontos, gmdRef: r.gmdUltimo, fornecimentos: forn, formula, ingredientes: ings, config, dre, hoje: HOJE });
+    expect(sem.nutLancada).toBe(0);
+    expect(sem.comLancada).toBe(false);
+  });
   it('sem dieta e sem trato: nada de nutrição; sem o DRE (quem não vê dinheiro), sem quanto sai', () => {
     const n = contaNutricaoDoLote({ lote, pontos, gmdRef: null, fornecimentos: [], formula: null, ingredientes: [], config, dre: null, hoje: HOJE });
     expect(n.temDieta).toBe(false);

@@ -5,6 +5,9 @@ import { arrobas, diaNum, diasEntre, pesoEstimado, somaDias, type PontoPeso } fr
 
 export const CATEGORIAS_DESPESA = {
   compra_animais: 'Compra de animais',
+  // Nutrição lançada à mão: para o que não passou pelo Estoque e pelo Trato, como um lote antigo (RIP, TIP ou
+  // confinamento já feitos) ou sal/suplemento comprado e dado direto. Soma com os tratos marcados.
+  nutricao: 'Nutrição (ração, sal, suplemento)',
   pasto: 'Pasto / arrendamento',
   sanidade: 'Sanidade',
   mao_obra: 'Mão de obra',
@@ -18,13 +21,16 @@ export const CATEGORIAS_RECEITA = { venda_animais: 'Venda de animais', outras_re
 export type CategoriaDespesa = keyof typeof CATEGORIAS_DESPESA;
 export type CategoriaReceita = keyof typeof CATEGORIAS_RECEITA;
 export type Categoria = CategoriaDespesa | CategoriaReceita;
-export const NOMES_CATEGORIA: Record<string, string> = { ...CATEGORIAS_DESPESA, ...CATEGORIAS_RECEITA, nutricao: 'Nutrição (trato)', fixos: 'Custos fixos rateados', folha: 'Salários dos funcionários', oportunidade: 'Custo de oportunidade' };
+export const NOMES_CATEGORIA: Record<string, string> = { ...CATEGORIAS_DESPESA, ...CATEGORIAS_RECEITA, nutricao: 'Nutrição', fixos: 'Custos fixos rateados', folha: 'Salários dos funcionários', oportunidade: 'Custo de oportunidade' };
 
 export interface LancamentoFin { data: string; tipo: 'despesa' | 'receita'; categoria: Categoria; valor: number; loteId?: number | null; grupoId?: number | null }
 export interface CustoFixoFin { nome: string; valorMensal: number; desde: string; ate?: string | null }
 export interface VendaFin { loteId: number; data: string; tipo: 'venda' | 'morte'; cabecas: number; pesoMedio?: number; valorLiquido: number }
 export interface FornecimentoFin { loteId: number; data: string; custo: number }
 export interface FuncionarioFin { salario: number; encargos?: number; admissao: string; saida?: string | null }
+/** Lançamento de nutrição (ração, sal, suplemento) lançado à mão, sem passar pelo Trato. */
+export const ehNutricao = (l: { tipo: string; categoria: string }) => l.tipo === 'despesa' && l.categoria === 'nutricao';
+
 export interface LoteFin { id: number; nome: string; dataEntrada: string; qtdCabecas: number; encerrado?: boolean; dataSaida?: string | null }
 
 // ---------- Funcionários ----------
@@ -151,11 +157,19 @@ export interface DreLote {
   pesoAtual: number | null;
   /** Soma das cabeças presentes em cada dia, da entrada até `ate` (base da diária por cabeça). */
   cabecaDias: number;
+  /**
+   * De onde veio a nutrição (custos.nutricao é a soma dos três): tratos marcados, lançada à mão no lote
+   * (categoria Nutrição: lote antigo, sal dado direto...) e a parte do lote na nutrição lançada como geral da fazenda.
+   */
+  nutricaoPartes: { tratos: number; lancada: number; rateada: number };
 }
 
 export function dreLote(p: {
   lote: LoteFin; pontos: PontoPeso[]; gmdMeta?: number | null; saidas: VendaFin[]; lancamentos: LancamentoFin[];
-  fornecimentos: FornecimentoFin[]; rateio: number; rateioFolha?: number; precoArroba: number; rendimento: number; taxaOportunidadeMes: number; ate: string;
+  fornecimentos: FornecimentoFin[]; rateio: number; rateioFolha?: number;
+  /** Parte do lote na nutrição lançada como geral da fazenda (rateada por cabeça, como os custos gerais). */
+  rateioNutricao?: number;
+  precoArroba: number; rendimento: number; taxaOportunidadeMes: number; ate: string;
 }): DreLote {
   const { lote, ate } = p;
   const fimLote = lote.dataSaida && lote.dataSaida < ate ? lote.dataSaida : ate;
@@ -171,8 +185,12 @@ export function dreLote(p: {
     if (l.tipo === 'receita') { if (l.categoria !== 'venda_animais') receitas += l.valor; continue; }
     custos[l.categoria] = (custos[l.categoria] ?? 0) + l.valor;
   }
-  const nutricao = p.fornecimentos.filter((f) => f.loteId === lote.id && f.data <= ate).reduce((t, f) => t + f.custo, 0);
-  if (nutricao) custos.nutricao = nutricao;
+  // Nutrição = tratos marcados + nutrição lançada à mão no lote (já somada acima em custos.nutricao) + a rateada.
+  const lancada = custos.nutricao ?? 0;
+  const tratos = p.fornecimentos.filter((f) => f.loteId === lote.id && f.data <= ate).reduce((t, f) => t + f.custo, 0);
+  const rateada = p.rateioNutricao ?? 0;
+  const nutricao = tratos + lancada + rateada;
+  if (nutricao) custos.nutricao = nutricao; else delete custos.nutricao;
   if (p.rateio) custos.fixos = p.rateio;
   if (p.rateioFolha) custos.folha = p.rateioFolha;
   const custoTotal = Object.values(custos).reduce((a, b) => a + b, 0);
@@ -197,6 +215,7 @@ export function dreLote(p: {
     custoCabeca: cabecasEntrada ? (custoTotal + oportunidade) / cabecasEntrada : null,
     pesoEntrada, pesoAtual,
     cabecaDias: cabecaDias(lote, p.saidas, lote.dataEntrada, fimLote),
+    nutricaoPartes: { tratos, lancada, rateada },
   };
 }
 
@@ -295,7 +314,9 @@ export interface CustosDasFases {
  * Separa os gastos do lote por fase (pedido do Luiz: quanto custou a RIP e quanto custou a TIP).
  * Cada gasto vai para a fase em que foi lançado: até a véspera da mudança é da fase velha; do dia da mudança
  * em diante é da fase nova. Gastos lançados antes da entrada ficam na primeira fase.
- * - Nutrição: os tratos marcados. Diária da nutrição = trato ÷ cabeças tratadas (média dos tratos, como no Resumo).
+ * - Nutrição: os tratos marcados + a nutrição lançada à mão no lote (categoria Nutrição) + a parte do lote na nutrição
+ *   lançada como geral da fazenda. Diária: só tratos = trato ÷ cabeças tratadas (média dos tratos, como no Resumo);
+ *   com nutrição lançada, tudo ÷ cabeça-dias da fase.
  * - Mão de obra: lançada no lote + salários divididos por cabeça (rateioAte devolve o acumulado até a data).
  * - Demais: vacinas, pasto, frete... lançados no lote + os gastos gerais da fazenda divididos por cabeça.
  * A compra do gado e o custo de oportunidade não entram nas fases. A soma das fases bate com o gasto do lote até `ate`.
@@ -303,8 +324,8 @@ export interface CustosDasFases {
 export function custosPorFase(p: {
   lote: LoteFin; periodos: PeriodoFase[]; saidas: VendaFin[]; lancamentos: LancamentoFin[];
   fornecimentos: (FornecimentoFin & { cabecas?: number })[];
-  /** Rateio acumulado do lote até a data (custos gerais/fixos e folha). */
-  rateioAte: (data: string) => { fixos: number; folha: number };
+  /** Rateio acumulado do lote até a data (custos gerais/fixos, folha e nutrição lançada como geral da fazenda). */
+  rateioAte: (data: string) => { fixos: number; folha: number; nutricao?: number };
   rendimento: number; ate: string;
 }): CustosDasFases {
   const { lote, ate } = p;
@@ -315,8 +336,8 @@ export function custosPorFase(p: {
   const tratos = p.fornecimentos.filter((f) => f.loteId === lote.id && f.data <= ate);
   const compra = meus.filter((l) => l.categoria === 'compra_animais').reduce((s, l) => s + l.valor, 0);
   const cabecasEntrada = lote.qtdCabecas + p.saidas.filter((s) => s.loteId === lote.id).reduce((t, s) => t + s.cabecas, 0);
-  const rateioZero = { fixos: 0, folha: 0 };
-  let rateioAntes = rateioZero;
+  const rateioZero = { fixos: 0, folha: 0, nutricao: 0 };
+  let rateioAntes: { fixos: number; folha: number; nutricao?: number } = rateioZero;
   const fases: CustoFase[] = [];
   per.forEach((f, i) => {
     const prox = per[i + 1]?.inicio ?? null;
@@ -326,6 +347,7 @@ export function custosPorFase(p: {
     const dentro = (d: string) => d >= de && d <= ateGasto;
     const rateioFim = prox ? p.rateioAte(ateGasto) : p.rateioAte(ate);
     const fixos = Math.max(0, rateioFim.fixos - rateioAntes.fixos), folha = Math.max(0, rateioFim.folha - rateioAntes.folha);
+    const nutRateada = Math.max(0, (rateioFim.nutricao ?? 0) - (rateioAntes.nutricao ?? 0));
     rateioAntes = rateioFim;
     if (prox && prox <= f.inicio) return; // duas mudanças no mesmo dia: a fase do meio não durou nada
     const inicio = i === 0 ? lote.dataEntrada : f.inicio;
@@ -335,15 +357,20 @@ export function custosPorFase(p: {
     const dias = Math.max(0, diasEntre(inicio, prox ?? fimLote));
     const ls = meus.filter((l) => dentro(l.data) && l.categoria !== 'compra_animais');
     const maoLanc = ls.filter((l) => l.categoria === 'mao_obra').reduce((s, l) => s + l.valor, 0);
-    const outrosLanc = ls.filter((l) => l.categoria !== 'mao_obra').reduce((s, l) => s + l.valor, 0);
+    const nutLanc = ls.filter((l) => l.categoria === 'nutricao').reduce((s, l) => s + l.valor, 0);
+    const outrosLanc = ls.filter((l) => l.categoria !== 'mao_obra' && l.categoria !== 'nutricao').reduce((s, l) => s + l.valor, 0);
     const tr = tratos.filter((t) => dentro(t.data));
-    const nutricao = tr.reduce((s, t) => s + t.custo, 0);
+    const nutTratos = tr.reduce((s, t) => s + t.custo, 0);
+    const nutricao = nutTratos + nutLanc + nutRateada;
     const cabTratadas = tr.reduce((s, t) => s + (t.cabecas ?? 0), 0);
     const maoDeObra = maoLanc + folha, demais = outrosLanc + fixos;
     const geral = nutricao + maoDeObra + demais;
     const cabecas = diasContados > 0 ? cd / diasContados : 0;
     const porCab = (v: number) => (cabecas > 0 ? v / cabecas : null);
-    const diariaNut = cabTratadas > 0 ? nutricao / cabTratadas : cd > 0 ? nutricao / cd : null;
+    // Só tratos: diária = média dos tratos (÷ cabeças tratadas). Com nutrição lançada à mão (lote antigo, sal dado
+    // direto): tudo o que a fase gastou com nutrição ÷ cabeças por dia da fase.
+    const soTratos = nutLanc + nutRateada < 0.005;
+    const diariaNut = soTratos && cabTratadas > 0 ? nutricao / cabTratadas : cd > 0 ? nutricao / cd : null;
     const diariaGeral = cd > 0 ? (diariaNut ?? 0) + (maoDeObra + demais) / cd : null;
     const arrobasDia = f.gmd != null && f.gmd > 0 && p.rendimento > 0 ? (f.gmd * p.rendimento) / 15 : null;
     fases.push({
@@ -423,8 +450,9 @@ export function drePeriodo(de: string, ate: string, lancamentos: LancamentoFin[]
     const alvo = l.tipo === 'receita' ? receitas : despesas;
     alvo[l.categoria] = (alvo[l.categoria] ?? 0) + l.valor;
   }
+  // nutrição = tratos marcados + a lançada à mão (já somada acima)
   const nut = fornecimentos.filter((f) => f.data >= de && f.data <= ate).reduce((t, f) => t + f.custo, 0);
-  if (nut) despesas.nutricao = nut;
+  if (nut) despesas.nutricao = (despesas.nutricao ?? 0) + nut;
   const fx = fixosNoPeriodo(fixos, de, ate), fl = fixosNoPeriodo(folha, de, ate);
   if (fx) despesas.fixos = fx;
   if (fl) despesas.folha = fl;
