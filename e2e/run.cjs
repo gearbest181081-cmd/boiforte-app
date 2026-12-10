@@ -1631,6 +1631,36 @@ function confere(cond, msg) {
       await p5.getByTestId('tratoDoLote').click();
       await p5.getByTestId('avisoFiltroLote').waitFor();
       confere((await seletor.inputValue()) === idLote1 && await p5.getByTestId('cartaoTrato').count() === 1, 'botão "Ver o trato deste lote" abre o trato só daquele lote');
+
+      // % PV fornecido neste lote (pedido do Luiz, 2026-12-10): no cartão Nutrição do lote, com o % da fórmula ao lado
+      await p5.goto(URL + `#/lotes/${idLote1}`);
+      const cartaoPct = p5.getByTestId('pctPvLote');
+      await cartaoPct.waitFor();
+      confere((await cartaoPct.innerText()).includes('Na fórmula:'), 'cartão Nutrição mostra o % PV da fórmula');
+      confere((await p5.getByTestId('consumoNutricao').innerText()).includes('da fórmula'), 'sem % no lote, vale o da fórmula');
+      await p5.locator('input[name=pctPvLote]').fill('0,9');
+      await p5.getByTestId('pctPvPrevia').waitFor();
+      confere((await p5.getByTestId('pctPvPrevia').innerText()).includes('Com 0,9% PV'), 'prévia do kg/cab/dia antes de salvar');
+      await p5.getByTestId('pctPvLote').scrollIntoViewIfNeeded();
+      await p5.screenshot({ path: path.join(FOTOS, '31c-pct-pv-previa.png') });
+      await p5.getByTestId('salvarPctPv').click();
+      await p5.getByText('Lote passa a receber 0,9% PV no trato.').waitFor();
+      // waitForFunction não serve aqui: no build com a nuvem a página tem CSP sem 'unsafe-eval' e o Playwright usa eval ao repetir a conferência.
+      await p5.getByTestId('consumoNutricao').filter({ hasText: '0,9% PV deste lote' }).waitFor({ timeout: 10000 });
+      confere(true, 'cartão Nutrição passa a usar o % deste lote (0,9% PV)');
+      await p5.locator('.toast').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+      await p5.getByTestId('pctPvLote').scrollIntoViewIfNeeded();
+      await p5.screenshot({ path: path.join(FOTOS, '31b-pct-pv-do-lote.png') });
+      await p5.getByTestId('tratoDoLote').click();
+      await p5.getByTestId('avisoFiltroLote').waitFor();
+      await p5.getByText('Como o app chegou nesse número').first().click();
+      const contaPct = await p5.getByTestId('cartaoTrato').first().innerText();
+      confere(contaPct.includes('0,9%') && contaPct.includes('informado neste lote'), 'trato do dia usa o % PV informado no lote');
+      await p5.getByTestId('cartaoTrato').first().screenshot({ path: path.join(FOTOS, '31d-trato-pct-do-lote.png') });
+      await p5.goto(URL + `#/lotes/${idLote1}`);
+      await p5.getByTestId('usarPctFormula').click();
+      await p5.getByTestId('consumoNutricao').filter({ hasText: 'da fórmula' }).waitFor({ timeout: 10000 });
+      confere(true, '"Usar o da fórmula" volta o lote para o % da fórmula');
       await ctx5.close();
     }
 

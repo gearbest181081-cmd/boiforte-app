@@ -38,6 +38,17 @@ describe('conta do trato', () => {
     const c = contaTrato({ pontos, data: '2026-12-01', cabecas: 10, consumoLote: 0.005, consumoFormula: 0.01, tipo: 'rip' });
     expect(c.origemConsumo).toBe('lote');
     expect(c.kgTotal).toBeCloseTo(16.2, 6);
+    expect(c.consumoFormulaPctPV).toBe(0.01); // o da fórmula vai junto, para a tela mostrar os dois
+  });
+  it('mesma fórmula, lotes com % PV diferentes: cada um recebe o seu', () => {
+    const base = { pontos, data: '2026-12-01', cabecas: 10, consumoFormula: 0.005, tipo: 'proteico_energetico' as const };
+    const semPct = contaTrato({ ...base, consumoLote: null });
+    const com07 = contaTrato({ ...base, consumoLote: 0.007 });
+    expect(semPct.origemConsumo).toBe('formula');
+    expect(semPct.consumoPctPV).toBe(0.005);
+    expect(com07.consumoPctPV).toBe(0.007);
+    expect(com07.kgTotal / semPct.kgTotal).toBeCloseTo(1.4, 9);
+    expect(contaTrato({ ...base, consumoLote: 0 }).origemConsumo).toBe('formula'); // 0 = vazio
   });
   it('confinamento: consumo na matéria seca vira kg da mistura no cocho', () => {
     const ings = [

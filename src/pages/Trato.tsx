@@ -390,7 +390,10 @@ function ContaDoTrato({ linha: l }: { linha: LinhaEscala }) {
   const c = l.conta;
   const p = c.peso!;
   const pct = `${fmtNum(c.consumoPctPV * 100, 3)}%`;
-  const deOnde = c.origemConsumo === 'lote' ? 'do lote' : 'da fórmula';
+  // % PV informado no lote (cartão Nutrição do lote); vazio, o da fórmula.
+  const deOnde = c.origemConsumo === 'lote'
+    ? `informado neste lote${c.consumoFormulaPctPV ? ` (a fórmula tem ${fmtNum(c.consumoFormulaPctPV * 100, 3)}%)` : ''}`
+    : 'da fórmula';
   const gmdTxt = p.origemGmd === 'meta' ? 'GMD meta' : p.origemGmd === 'total' ? 'GMD médio' : 'GMD da última pesagem';
   return (
     <details className="conta-trato">

@@ -4,7 +4,7 @@ import { custosPorFase, dreLote, precoMinimoVenda, type VendaFin } from './finan
 import { gerarPdf } from './exportar';
 import type { Formula, Lote } from './db';
 import { INGREDIENTES_PADRAO, type IngredienteNut } from './nutricao';
-import { contaNutricaoDoLote, diasArrobaDoLote, notaQuantoSai, pdfResumoLote, textoDiasArroba, type EntradaPdfLote } from './loteResumoPdf';
+import { contaNutricaoDoLote, diasArrobaDoLote, notaQuantoSai, pdfResumoLote, textoConsumo, textoDiasArroba, type EntradaPdfLote } from './loteResumoPdf';
 import { subtituloSimulacao, type RelatorioSimulacao } from './simulacaoPdf';
 
 const HOJE = '2026-11-27';
@@ -61,6 +61,27 @@ describe('Dias para ganhar 1@ (cartão do Resumo e PDF)', () => {
     expect(textoDiasArroba(diasArrobaDoLote(1, null, null, 0.55), 0.55).sub).toContain('rendimento 55%');
     expect(textoDiasArroba(diasArrobaDoLote(-0.1, null, null, 0.5), 0.5)).toMatchObject({ valor: 'Sem ganho', semGanho: true, sub: 'o lote perdeu peso no último período' });
     expect(textoDiasArroba(diasArrobaDoLote(null, null, null, 0.5), 0.5).valor).toBe('—');
+  });
+});
+
+describe('% PV fornecido neste lote', () => {
+  it('vazio usa o da fórmula; com % do lote, kg/cab/dia, kg do lote e diária prevista seguem o do lote', () => {
+    const daFormula = contaNutricaoDoLote({ lote, pontos, gmdRef: r.gmdUltimo, fornecimentos: [], formula, ingredientes: ings, config, dre: null, hoje: HOJE });
+    expect(daFormula.consumoDoLote).toBe(false);
+    expect(daFormula.consumoPctPV).toBe(0.015);
+    expect(textoConsumo(daFormula)).toBe('1,5% do peso vivo (da fórmula)');
+    const doLote = contaNutricaoDoLote({ lote: { ...lote, consumoPctPV: 0.012 }, pontos, gmdRef: r.gmdUltimo, fornecimentos: [], formula, ingredientes: ings, config, dre: null, hoje: HOJE });
+    expect(doLote.consumoDoLote).toBe(true);
+    expect(doLote.consumoFormulaPctPV).toBe(0.015);
+    expect(doLote.kgCab).toBeCloseTo(245 * 0.012, 6);
+    expect(doLote.kgLoteHoje).toBeCloseTo(245 * 0.012 * 30, 6);
+    expect(doLote.diaria! / daFormula.diaria!).toBeCloseTo(0.8, 9);
+    expect(textoConsumo(doLote)).toBe('1,2% do peso vivo (deste lote; na fórmula 1,5%)');
+  });
+  it('o PDF do resumo mostra o % do lote e o da fórmula', () => {
+    const nutricao = contaNutricaoDoLote({ lote: { ...lote, consumoPctPV: 0.012 }, pontos, gmdRef: r.gmdUltimo, fornecimentos: forn, formula, ingredientes: ings, config, dre: null, hoje: HOJE });
+    const s = pdfTexto(pdfResumoLote(entrada(false, { nutricao }), HOJE));
+    expect(s).toContain(noPdf('1,2% do peso vivo (deste lote; na fórmula 1,5%)'));
   });
 });
 

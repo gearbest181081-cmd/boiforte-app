@@ -208,7 +208,7 @@ export function LoteForm() {
           {formulas?.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
         </CampoEscolha>
         {f.formulaId ? (
-          <CampoNumero rotulo="Consumo do lote" valor={f.consumo} aoMudar={set('consumo')} unidade="% PV" nome="consumoLote"
+          <CampoNumero rotulo="% PV fornecido neste lote" valor={f.consumo} aoMudar={set('consumo')} unidade="% PV" nome="consumoLote"
             dica={`Deixe em branco para usar o da fórmula (${String(+((formulas?.find((x) => x.id === f.formulaId)?.consumoPctPV ?? 0) * 100).toFixed(3)).replace('.', ',')}% PV). ${TIPOS[formulas?.find((x) => x.id === f.formulaId)?.tipo ?? 'outro'].descricao}`} />
         ) : null}
 
