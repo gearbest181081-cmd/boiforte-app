@@ -310,7 +310,7 @@ export const ID_RATEIO_CRIA = -1;
 export function loteCria(t: Pick<Tudo, 'animais'>) {
   const cria = t.animais.filter(ativoCria);
   if (!cria.length) return null;
-  const inicio = cria.map((a) => a.entrada ?? a.nascimento ?? new Date(a.criadoEm).toISOString().slice(0, 10)).sort()[0];
+  const inicio = cria.map((a) => a.entrada ?? a.nascimento ?? hojeISO(new Date(a.criadoEm))).sort()[0];
   return { id: ID_RATEIO_CRIA, nome: 'Cria', dataEntrada: inicio, qtdCabecas: cria.reduce((s, a) => s + cabecas(a), 0) };
 }
 

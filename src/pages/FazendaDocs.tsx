@@ -13,10 +13,11 @@ import { compartilharArquivo } from '../exportar';
 import { fmtData, fmtNum, hojeISO } from '../calc';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
 import { usePapel } from '../nuvem/useNuvem';
+import { idDaRota } from '../navegacao';
 
 export function FazendaDocs() {
   const { id } = useParams();
-  const prop = useLiveQuery(() => db.propriedades.get(Number(id)), [id]);
+  const prop = useLiveQuery(() => db.propriedades.get(idDaRota(id)), [id]);
   if (prop === undefined) return <Topo titulo="Documentos e localização" />;
   if (!prop) return (<><Topo titulo="Documentos e localização" /><main><p>Fazenda não encontrada.</p><Link to="/fazenda" className="btn sec largo">Ver as fazendas</Link></main></>);
   return (

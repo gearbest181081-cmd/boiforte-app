@@ -77,6 +77,7 @@ export function chaveValida(k: string): boolean {
 
 const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 const limpo = (s: string | null | undefined, max = 120) => {
+  // eslint-disable-next-line no-control-regex -- tira caracteres de controle de texto que vem de fora
   const t = (s ?? '').replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   return t || null;
 };
@@ -350,7 +351,7 @@ export function interpretarNota(n: NotaBruta): DadosNota {
 
   // GTA: costuma vir nas informações complementares ("GTA Nº 123456 SÉRIE E")
   const gta: string[] = [];
-  for (const m of infoS.matchAll(/\bG\.?T\.?A\.?\b\s*(?:N[º°O.]*|NUMERO|NR\.?)?\s*[:\-]?\s*([A-Z]{0,3}[- ]?\d[\d.\-/]{2,24}\d(?:-[A-Z]{2})?)(?:\s*,?\s*SERIE\s*:?\s*([A-Z0-9]{1,3})\b)?/g)) {
+  for (const m of infoS.matchAll(/\bG\.?T\.?A\.?\b\s*(?:N[º°O.]*|NUMERO|NR\.?)?\s*[:-]?\s*([A-Z]{0,3}[- ]?\d[\d.\-/]{2,24}\d(?:-[A-Z]{2})?)(?:\s*,?\s*SERIE\s*:?\s*([A-Z0-9]{1,3})\b)?/g)) {
     const g = m[1].trim() + (m[2] ? ` série ${m[2]}` : '');
     if (!gta.includes(g)) gta.push(g);
   }

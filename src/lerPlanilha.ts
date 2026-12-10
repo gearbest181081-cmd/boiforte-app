@@ -93,6 +93,7 @@ export function lerCsv(bytes: Uint8Array | string): Cel[][] {
   return linhas;
 }
 
+// eslint-disable-next-line no-control-regex -- tira caracteres de controle de texto que vem de fora
 const limparTexto = (s: string): string => s.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, MAX_TEXTO);
 
 // ---------- XLSX ----------

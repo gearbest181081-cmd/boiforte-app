@@ -221,6 +221,7 @@ function checar(campo: string, regra: Regra, v: unknown, rotulo: string): unknow
     case 'texto': {
       if (typeof v !== 'string') throw new ErroValidacao(`${rotulo}: "${campo}" deve ser texto.`);
       // remove caracteres de controle
+      // eslint-disable-next-line no-control-regex -- tira caracteres de controle de texto que vem de fora
       const s = v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
       if (s.length > regra.max) throw new ErroValidacao(`${rotulo}: "${campo}" passou de ${regra.max} letras.`);
       if (!s && regra.obrigatorio) throw new ErroValidacao(`${rotulo}: o campo "${campo}" é obrigatório.`);

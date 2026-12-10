@@ -714,7 +714,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       }
       const texto = `${data ? fmtD(data) : '?'}: ${desc || 'sem descrição'}${val != null ? ` — R$ ${val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}${tipoL ? ` (${tipoL})` : ''}`;
       const k = `${data}|${tipoL}|${Math.round((val ?? 0) * 100)}|${chave(desc)}`;
-      let motivo = dataOk(data, 'Data')
+      const motivo = dataOk(data, 'Data')
         ?? (val == null ? 'Sem valor' : val > 1_000_000_000 ? 'Valor grande demais'
           : !tipoL ? `Não deu para saber se "${txt(cels, 'tipo')}" é despesa ou receita`
           : vistos.has(k) ? 'Já lançado (mesma data, valor e descrição)' : null);

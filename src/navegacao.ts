@@ -12,6 +12,16 @@ export function telaDeCima(caminho: string): string {
   return ABAS.has(p[0]) ? '/' : '/mais';
 }
 
+/**
+ * Número do registro que veio no endereço (/lotes/12 → 12). Endereço com outra coisa no lugar do número
+ * (/lotes/abc, link cortado) vira 0, que não acha nada: a tela mostra "não encontrado" em vez de travar o app
+ * (o banco do celular não aceita procurar por NaN e a tela inteira sumia).
+ */
+export function idDaRota(v: string | null | undefined): number {
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
 // ---------- Para onde cada aviso do Início leva ----------
 import type { Alerta } from './alertas';
 import type { ResumoModulo } from './pasto';

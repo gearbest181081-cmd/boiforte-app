@@ -10,6 +10,7 @@ import { compartilharArquivo, gerarPdf, linkWhatsApp } from '../exportar';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { sigla } from './Fazenda';
 import { usePapel } from '../nuvem/useNuvem';
+import { idDaRota } from '../navegacao';
 
 const ICONE = { bom: '✅', atencao: '⚠️', ruim: '⛔' } as const;
 
@@ -142,7 +143,7 @@ export function GtaForm() {
   const podeMudar = papel !== 'vaqueiro' && papel !== 'consultor';
   const nova = !id || id === 'nova';
   const dados = useLiveQuery(async () => {
-    const gta = nova ? null : await db.gtas.get(Number(id));
+    const gta = nova ? null : await db.gtas.get(idDaRota(id));
     const props = await db.propriedades.toArray();
     const lotes = await db.lotes.toArray();
     return { gta, props, lotes };

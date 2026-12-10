@@ -17,6 +17,7 @@ import { Permissoes } from '../components/Permissoes';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { useSessao } from '../nuvem/sessao';
 import { linkWhatsApp } from '../exportar';
+import { idDaRota } from '../navegacao';
 
 export const FUNCOES = ['Vaqueiro', 'Gerente', 'Tratorista', 'Campeiro', 'Retireiro', 'Serviços gerais', 'Cozinheira'];
 /** 13º (1/12) + férias com 1/3 (1/12 × 4/3), por mês, sobre o salário. */
@@ -96,7 +97,7 @@ function CartaoFuncionario({ f, membro, nuvem }: { f: Funcionario; membro?: Memb
 export function FuncionarioForm() {
   const { id } = useParams();
   const novo = id === 'novo';
-  const f = useLiveQuery(async (): Promise<Funcionario | null> => (novo ? null : (await db.funcionarios.get(Number(id))) ?? null), [id]);
+  const f = useLiveQuery(async (): Promise<Funcionario | null> => (novo ? null : (await db.funcionarios.get(idDaRota(id))) ?? null), [id]);
   if (!novo && f === undefined) return null;
   return <Formulario key={id} f={f ?? null} />;
 }

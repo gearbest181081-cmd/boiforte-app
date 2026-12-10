@@ -13,6 +13,7 @@ import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { armazemNuvem, nuvemConfigurada } from '../nuvem/cliente';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { nomeParaMostrar, useSessao } from '../nuvem/sessao';
+import { idDaRota } from '../navegacao';
 
 type Lugares = { modulos: Modulo[]; piquetes: Piquete[] };
 function useLugares(): Lugares | undefined {
@@ -152,7 +153,7 @@ export function AnotacaoDetalhe() {
   const nav = useNavigate();
   const aviso = useAviso();
   const apagarComDesfazer = useApagar();
-  const a = useLiveQuery(async () => (await db.anotacoes.get(Number(id))) ?? null, [id]);
+  const a = useLiveQuery(async () => (await db.anotacoes.get(idDaRota(id))) ?? null, [id]);
   const lugares = useLugares();
   const { grava, podeApagar, eu } = usePermissoes();
   const [cheia, setCheia] = useState<string | null>(null);

@@ -10,12 +10,13 @@ import { TIPOS } from '../nutricao';
 import { CampoData, CampoEscolha, CampoNumero, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { DIETA_DA_FASE, faseDaFormulaParaLote, GMD_SUGERIDO, mudarFase, nomeCurtoFase, PESO_ALVO_SUGERIDO, PROXIMA_FASE, trechosDeFase, usaPesoAlvo } from '../fases';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
+import { idDaRota } from '../navegacao';
 
 const virgula = (n: number) => String(n).replace('.', ',');
 
 export function MudarFase() {
   const { id } = useParams();
-  const loteId = Number(id);
+  const loteId = idDaRota(id);
   const nav = useNavigate();
   const aviso = useAviso();
   const papel = usePapel();

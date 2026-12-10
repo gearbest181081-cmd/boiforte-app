@@ -1,5 +1,6 @@
+import 'fake-indexeddb/auto';
 import { describe, it, expect } from 'vitest';
-import { paraDoAviso, telaDeCima } from './navegacao';
+import { idDaRota, paraDoAviso, telaDeCima } from './navegacao';
 import type { Alerta } from './alertas';
 import type { ResumoModulo } from './pasto';
 
@@ -38,5 +39,20 @@ describe('para onde o aviso do Início leva', () => {
     expect(paraDoAviso(doSatelite, [r])).toBe('/pasto/piquete/4');
     expect(paraDoAviso(doModulo, [r])).toBe('/pasto');
     expect(paraDoAviso(aviso('Outro aviso'), [r])).toBeUndefined();
+  });
+});
+
+describe('número do registro no endereço (idDaRota)', () => {
+  it('aceita só número inteiro positivo; o resto vira 0 (não acha nada, a tela mostra "não encontrado")', () => {
+    expect(idDaRota('12')).toBe(12);
+    expect(idDaRota('1')).toBe(1);
+    for (const ruim of ['abc', '', '0', '-3', '1.5', '1e400', 'NaN', '12abc', ' ', undefined, null]) expect(idDaRota(ruim)).toBe(0);
+  });
+  it('o banco do celular aceita procurar pelo 0 (por NaN ele dava erro e a tela inteira sumia)', async () => {
+    const { BoiForteDB } = await import('./db');
+    const b = new BoiForteDB('teste-id-rota-' + Math.random());
+    await expect(b.lotes.get(idDaRota('abc'))).resolves.toBeUndefined();
+    await expect(b.lotes.get(Number('abc'))).rejects.toThrow();
+    b.close();
   });
 });

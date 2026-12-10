@@ -170,7 +170,7 @@ export function entrouPorGoogleOuApple(): boolean {
 export function erroDaVolta(endereco: string): string | null {
   const m = /(?:^|[#&?])error_description=([^&#]*)/.exec(endereco) ?? /(?:^|[#&?])error=([^&#]*)/.exec(endereco);
   if (!m) return null;
-  let d = '';
+  let d: string;
   try { d = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch { d = m[1]; }
   if (/otp_expired|expired|invalid/i.test(d) || /error_code=otp_expired/.test(endereco)) return 'O link venceu ou já foi usado. Peça outro ou toque de novo no botão.';
   if (/not enabled|unsupported provider/i.test(d)) return 'Esta forma de entrar ainda não está ligada. Use o e-mail e a senha.';
@@ -295,7 +295,10 @@ async function erroDaFuncao(error: unknown, padrao: string): Promise<Error> {
   const corpo = await ctx?.clone?.().json?.().catch(() => null);
   if (corpo?.erro) return new Error(String(corpo.erro));
   const status = ctx && typeof ctx.status === 'number' ? ctx.status : null;
+  // Registro de propósito: o código e o corpo da resposta ajudam a achar o problema (a pessoa só vê a mensagem simples).
+  // eslint-disable-next-line no-console
   if (status) console.warn('função do servidor', status, await ctx!.text?.().catch(() => ''));
+  // eslint-disable-next-line no-console
   else console.warn('função do servidor', (error as Error)?.message);
   return new Error(`${padrao} (${status ? `erro ${status}` : 'sem conexão'})`);
 }

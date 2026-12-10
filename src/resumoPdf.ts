@@ -9,6 +9,7 @@ import { nomeArquivo } from './relatorioPesagem';
 
 const ddmm = (iso: string) => fmtData(iso).slice(0, 5);
 /** O PDF só tem as letras comuns: tira os emojis (no papel virariam "?"). */
+// eslint-disable-next-line no-misleading-character-class -- tira cada código sozinho (U+FE0F e U+200D que sobram dos emojis)
 export const semEmoji = (s: string) => s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}️‍]/gu, '').replace(/\s{2,}/g, ' ').trim();
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 

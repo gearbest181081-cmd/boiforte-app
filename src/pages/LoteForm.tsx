@@ -11,6 +11,7 @@ import { TIPOS } from '../nutricao';
 import { GMD_SUGERIDO, PESO_ALVO_SUGERIDO, usaPesoAlvo } from '../fases';
 import { entrarNoPiquete, quemEstaNoPiquete } from '../pasto';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { idDaRota } from '../navegacao';
 
 export { GMD_SUGERIDO, PESO_ALVO_SUGERIDO };
 
@@ -61,7 +62,7 @@ export function LoteForm() {
 
   useEffect(() => {
     if (!editando) return;
-    db.lotes.get(Number(id)).then((l) => {
+    db.lotes.get(idDaRota(id)).then((l) => {
       if (!l) return;
       setF({
         nome: l.nome, propriedadeId: l.propriedadeId, piqueteId: l.piqueteId ?? 0, fase: l.fase, sexo: l.sexo, controle: l.controle,

@@ -41,6 +41,14 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
     window.clearTimeout(t.current);
     t.current = window.setTimeout(() => setAviso(null), acao ? 10000 : erro ? 5000 : 2800);
   }, []);
+  // Erro que nenhuma tela tratou (ex.: gravação recusada pela validação num botão sem aviso próprio):
+  // antes sumia e nada aparecia; agora vira um aviso de erro. Mensagem do próprio app aparece como está;
+  // erro técnico (de biblioteca ou do navegador) vira um texto simples.
+  useEffect(() => {
+    const naoTratado = (ev: PromiseRejectionEvent) => mostrar(mensagemDeErro(ev.reason), true);
+    window.addEventListener('unhandledrejection', naoTratado);
+    return () => window.removeEventListener('unhandledrejection', naoTratado);
+  }, [mostrar]);
   return (
     <AvisoCtx.Provider value={mostrar}>
       {children}
@@ -58,6 +66,13 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useAviso = () => useContext(AvisoCtx);
+
+/** Texto para a pessoa a partir de um erro: os erros do app (Error, ErroValidacao) já vêm em português simples. */
+export function mensagemDeErro(e: unknown): string {
+  const x = e as { name?: unknown; message?: unknown } | null | undefined;
+  if (x && typeof x.message === 'string' && x.message.trim() && (x.name === 'Error' || x.name === 'ErroValidacao')) return x.message;
+  return 'Não deu certo. Tente de novo.';
+}
 
 // ---------- Topo ----------
 /**

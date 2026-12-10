@@ -26,8 +26,11 @@ self.addEventListener('fetch', (event) => {
   }
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(req, copy));
+      // Só guarda resposta boa: um erro (404, 500) guardado ficaria no lugar do arquivo até a próxima versão.
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy));
+      }
       return res;
     }))
   );

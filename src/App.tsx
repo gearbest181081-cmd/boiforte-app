@@ -38,6 +38,7 @@ import { TrazerDados } from './pages/TrazerDados';
 import { Consultor } from './pages/Consultor';
 import { WhatsApp } from './pages/WhatsApp';
 import { PassaporteAnimal, Passaportes } from './pages/Passaporte';
+import { ErroNaTela } from './components/ErroNaTela';
 
 export function App() {
   return (
@@ -48,6 +49,7 @@ export function App() {
           <Porta>
             <SincAutomatica />
             <RoloNoTopo />
+            <ErroNaTela>
             <Routes>
               <Route path="/" element={<Inicio />} />
               <Route path="/lotes" element={<Lotes />} />
@@ -101,6 +103,7 @@ export function App() {
               <Route path="/whatsapp" element={<WhatsApp />} />
               <Route path="*" element={<Inicio />} />
             </Routes>
+            </ErroNaTela>
             <nav className="baixo" aria-label="Menu principal">
               <NavLink to="/" end><Icone nome="casa" />Início</NavLink>
               <NavLink to="/lotes"><Icone nome="lotes" />Lotes</NavLink>

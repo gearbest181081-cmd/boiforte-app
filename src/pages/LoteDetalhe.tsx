@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useAbaNoEndereco } from '../navegacao';
+import { idDaRota, useAbaNoEndereco } from '../navegacao';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS, type Lote } from '../db';
@@ -22,7 +22,7 @@ type Aba = 'resumo' | 'pesagens' | 'animais' | 'dinheiro' | 'saude';
 
 export function LoteDetalhe() {
   const { id } = useParams();
-  const loteId = Number(id);
+  const loteId = idDaRota(id);
   const nav = useNavigate();
   const aviso = useAviso();
   const apagarComDesfazer = useApagar();

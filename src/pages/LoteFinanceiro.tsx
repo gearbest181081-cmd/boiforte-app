@@ -228,10 +228,6 @@ export function precoMinimoDe(an: { a: AnaliseLote; t: Tudo } | null | undefined
   return m.cabecas > 0 ? { m, rendimento: an.t.rendimento } : null;
 }
 
-export function usePrecoMinimo(loteId: number): { m: PrecoMinimo; rendimento: number } | null | undefined {
-  return precoMinimoDe(useAnaliseDoLote(loteId));
-}
-
 /** Versão curta para o Resumo do lote. */
 export function IndicadorPrecoMinimo({ minimo }: { minimo: { m: PrecoMinimo } | null | undefined }) {
   if (!minimo) return null;

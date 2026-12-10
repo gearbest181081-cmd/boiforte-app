@@ -14,9 +14,15 @@ import { GradeNutrientes } from '../components/Nutrientes';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 import { BotaoPdf } from '../components/BotaoPdf';
 import { alertasDaFormula, relatorioFormula } from '../formulaPdf';
+import { idDaRota } from '../navegacao';
 
 type Linha = { ingredienteId: number; qtd: string };
 const br = (x: number, c = 2) => x.toLocaleString('pt-BR', { maximumFractionDigits: c });
+/**
+ * Número para pôr de volta num campo: sem o ponto de milhar. Com ele, 1400 kg virava "1.400" e, ao salvar, 1,4 kg
+ * (o campo lê o ponto sem vírgula como decimal). O br() fica só para mostrar na tela.
+ */
+const campo = (x: number, c = 2) => x.toLocaleString('pt-BR', { maximumFractionDigits: c, useGrouping: false });
 
 export function FormulaForm() {
   const apagarComDesfazer = useApagar();
@@ -41,12 +47,12 @@ export function FormulaForm() {
   const [tipo, setTipo] = useState<TipoFormula>(tipoInicial);
   const [unidade, setUnidade] = useState<'pct' | 'kg'>('kg');
   const [modo, setModo] = useState<'direto' | 'batida'>('batida');
-  const [consumo, setConsumo] = useState(br(TIPOS[tipoInicial].consumoPctPV * 100, 3));
+  const [consumo, setConsumo] = useState(campo(TIPOS[tipoInicial].consumoPctPV * 100, 3));
   const [linhas, setLinhas] = useState<Linha[]>([{ ingredienteId: 0, qtd: '' }]);
   const [obs, setObs] = useState('');
   const ref0 = referenciaDaFase(faseInicial || null, tipoInicial);
-  const [pesoRef, setPesoRef] = useState(br(ref0.peso, 0));
-  const [gmdRef, setGmdRef] = useState(br(ref0.gmd));
+  const [pesoRef, setPesoRef] = useState(campo(ref0.peso, 0));
+  const [gmdRef, setGmdRef] = useState(campo(ref0.gmd));
   const [cabecas, setCabecas] = useState('');
   const [diasEscala, setDiasEscala] = useState(String(faseInicial ? DIAS_ESCALA[faseInicial] : 120));
   const [kgBatida, setKgBatida] = useState('1000');
@@ -55,23 +61,23 @@ export function FormulaForm() {
   // Mão de obra para bater a ração, em R$ por tonelada (vazio = a própria fazenda bate).
   const [maoTon, setMaoTon] = useState('');
   // Rendimento do ganho (%), só na TIP e no confinamento. Enquanto a pessoa não mexe, segue o padrão do tipo.
-  const [rg, setRg] = useState(br(rendimentoGanhoPadrao(tipoInicial) * 100, 1));
+  const [rg, setRg] = useState(campo(rendimentoGanhoPadrao(tipoInicial) * 100, 1));
   const [rgMexido, setRgMexido] = useState(false);
 
   useEffect(() => {
     if (!editando) return;
-    db.formulas.get(Number(id)).then((f) => {
+    db.formulas.get(idDaRota(id)).then((f) => {
       if (!f) return;
       setNome(f.nome); setTipo(f.tipo); setUnidade(f.unidade); setModo(f.modo); setObs(f.obs ?? '');
       const fs = f.fase ?? faseProvavel(f.tipo) ?? ''; // fórmula antiga: sugere a fase pelo tipo
       setFase(fs);
       const ref = referenciaDaFase(fs || null, f.tipo);
-      setPesoRef(br(ref.peso, 0)); setGmdRef(br(ref.gmd));
+      setPesoRef(campo(ref.peso, 0)); setGmdRef(campo(ref.gmd));
       if (fs) setDiasEscala(String(DIAS_ESCALA[fs]));
-      setConsumo(br(f.consumoPctPV * 100, 3));
-      setMaoTon(f.maoDeObraTon ? br(f.maoDeObraTon) : '');
-      setRg(br((f.rendimentoGanho ?? rendimentoGanhoPadrao(f.tipo)) * 100, 1)); setRgMexido(f.rendimentoGanho != null);
-      setLinhas(f.itens.map((i) => ({ ingredienteId: i.ingredienteId, qtd: br(i.qtd, 4) })));
+      setConsumo(campo(f.consumoPctPV * 100, 3));
+      setMaoTon(f.maoDeObraTon ? campo(f.maoDeObraTon) : '');
+      setRg(campo((f.rendimentoGanho ?? rendimentoGanhoPadrao(f.tipo)) * 100, 1)); setRgMexido(f.rendimentoGanho != null);
+      setLinhas(f.itens.map((i) => ({ ingredienteId: i.ingredienteId, qtd: campo(i.qtd, 4) })));
     });
   }, [editando, id]);
 
@@ -99,17 +105,17 @@ export function FormulaForm() {
   const rgFrac = (num(rg) ?? 0) / 100;
   const desempenho = terminacao ? desempenhoEsperado({ gmd: num(gmdRef), rendimentoGanho: rgFrac, kgDia, base: perfil.base, msPct: r.mn.ms }) : null;
   const custoArrobaRg = desempenho ? diaria / (desempenho.ganhoCarcacaKg / 15) : null;
-  const ajustaRg = (t: TipoFormula) => { if (!rgMexido) setRg(br(rendimentoGanhoPadrao(t) * 100, 1)); };
+  const ajustaRg = (t: TipoFormula) => { if (!rgMexido) setRg(campo(rendimentoGanhoPadrao(t) * 100, 1)); };
 
   const trocarTipo = (t: TipoFormula) => {
-    setTipo(t); setConsumo(br(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t);
-    const ref = referenciaDaFase(faseOk, t); setPesoRef(br(ref.peso, 0)); setGmdRef(br(ref.gmd));
+    setTipo(t); setConsumo(campo(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t);
+    const ref = referenciaDaFase(faseOk, t); setPesoRef(campo(ref.peso, 0)); setGmdRef(campo(ref.gmd));
   };
   const trocarFase = (f: FaseFormula) => {
     setFase(f);
     const t = TIPOS_DA_FASE[f].includes(tipo) ? tipo : TIPOS_DA_FASE[f][0];
-    if (t !== tipo) { setTipo(t); setConsumo(br(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t); }
-    const ref = referenciaDaFase(f, t); setPesoRef(br(ref.peso, 0)); setGmdRef(br(ref.gmd));
+    if (t !== tipo) { setTipo(t); setConsumo(campo(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t); }
+    const ref = referenciaDaFase(f, t); setPesoRef(campo(ref.peso, 0)); setGmdRef(campo(ref.gmd));
     setDiasEscala(String(DIAS_ESCALA[f]));
   };
   const tiposDaTela = fase ? TIPOS_DA_FASE[fase] : (Object.keys(TIPOS) as TipoFormula[]);
@@ -187,7 +193,7 @@ export function FormulaForm() {
                   <div style={{ gridColumn: '1 / -1', display: 'grid', gap: 6 }}>
                     <Entrada voz="numero" aria-label={`Quantidade ${i + 1}`} rotuloVoz={`quantidade ${i + 1}`} valor={l.qtd} placeholder={unidade === 'kg' ? 'kg' : '%'} unidade={unidade === 'kg' ? 'kg' : '%'} aoMudar={(v) => setLinha(i, 'qtd', v)} />
                     <Entrada voz="numero" aria-label={`Preço do kg ${i + 1}`} rotuloVoz={`preço do kg ${i + 1}`} unidade="R$/kg" placeholder="R$/kg"
-                      valor={precos[l.ingredienteId] ?? br(ingredientes?.find((g) => g.id === l.ingredienteId)?.preco ?? 0, 4)}
+                      valor={precos[l.ingredienteId] ?? campo(ingredientes?.find((g) => g.id === l.ingredienteId)?.preco ?? 0, 4)}
                       aoMudar={(v) => setPrecos((p) => ({ ...p, [l.ingredienteId]: v }))} />
                   </div>
                 ) : (
@@ -232,7 +238,7 @@ export function FormulaForm() {
 
         {podeMudar && (
           <SugestoesFormula itens={itens} ingredientes={ings} tipo={tipo} fase={faseOk} consumoPctPV={consumoFrac}
-            unidade={unidade} veDinheiro={veDinheiro} aoAplicar={(novas) => setLinhas(novas.map((n) => ({ ingredienteId: n.ingredienteId, qtd: br(n.qtd, unidade === 'kg' ? 1 : 2) })))} />
+            unidade={unidade} veDinheiro={veDinheiro} aoAplicar={(novas) => setLinhas(novas.map((n) => ({ ingredienteId: n.ingredienteId, qtd: campo(n.qtd, unidade === 'kg' ? 1 : 2) })))} />
         )}
 
         <h2>Consumo e custo</h2>
@@ -283,7 +289,7 @@ export function FormulaForm() {
 
         <EscalaDaFormula tipo={tipo} fase={faseOk} consumoPctPV={consumoFrac} ureiaPct={r.ureiaPct} custoKg={custoKg} veDinheiro={veDinheiro}
           peso={num(pesoRef) ?? 0} gmd={num(gmdRef) ?? 0} cabecas={cabecas} setCabecas={setCabecas} dias={diasEscala} setDias={setDiasEscala}
-          aoEscolherLote={(peso, cab) => { setPesoRef(br(peso, 0)); setCabecas(String(cab)); }} />
+          aoEscolherLote={(peso, cab) => { setPesoRef(campo(peso, 0)); setCabecas(String(cab)); }} />
 
         <h2>Batida</h2>
         <div className="campo">
