@@ -1645,7 +1645,8 @@ function confere(cond, msg) {
       await p5.screenshot({ path: path.join(FOTOS, '31c-pct-pv-previa.png') });
       await p5.getByTestId('salvarPctPv').click();
       await p5.getByText('Lote passa a receber 0,9% PV no trato.').waitFor();
-      await p5.waitForFunction(() => /0,9% PV deste lote/.test(document.querySelector('[data-testid=consumoNutricao]')?.textContent ?? ''), null, { timeout: 10000 });
+      // waitForFunction não serve aqui: no build com a nuvem a página tem CSP sem 'unsafe-eval' e o Playwright usa eval ao repetir a conferência.
+      await p5.getByTestId('consumoNutricao').filter({ hasText: '0,9% PV deste lote' }).waitFor({ timeout: 10000 });
       confere(true, 'cartão Nutrição passa a usar o % deste lote (0,9% PV)');
       await p5.locator('.toast').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
       await p5.getByTestId('pctPvLote').scrollIntoViewIfNeeded();
@@ -1658,7 +1659,7 @@ function confere(cond, msg) {
       await p5.getByTestId('cartaoTrato').first().screenshot({ path: path.join(FOTOS, '31d-trato-pct-do-lote.png') });
       await p5.goto(URL + `#/lotes/${idLote1}`);
       await p5.getByTestId('usarPctFormula').click();
-      await p5.waitForFunction(() => /da fórmula/.test(document.querySelector('[data-testid=consumoNutricao]')?.textContent ?? ''), null, { timeout: 10000 });
+      await p5.getByTestId('consumoNutricao').filter({ hasText: 'da fórmula' }).waitFor({ timeout: 10000 });
       confere(true, '"Usar o da fórmula" volta o lote para o % da fórmula');
       await ctx5.close();
     }
