@@ -455,14 +455,19 @@ function confere(cond, msg) {
     await page.locator('input[name=compraKg]').fill('1000');
     await page.locator('input[name=compraValor]').fill('1200');
     await page.getByRole('button', { name: 'Lançar compra' }).click();
-    await page.getByRole('heading', { name: 'Milho grão moído' }).waitFor();
+    // Os cartões do milho e da RIP teste já aparecem antes (insumo e ração planejados para o lote), então esperar pelo
+    // título não garante que a compra e a batida foram gravadas: espera o aviso de cada uma e o saldo novo, com folga
+    // para o CI (máquina lenta). Ver o PR #57: o main falhou aqui uma vez por esperar só 5 s.
+    await page.getByText('Compra lançada no estoque.').waitFor({ timeout: 20000 });
+    await page.waitForFunction(() => /Milho grão moído[\s\S]*?1\.000 kg/.test(document.querySelector('main').innerText), null, { timeout: 20000 }).catch(() => {});
     await page.getByRole('button', { name: 'Bater com o que tenho' }).click();
     await page.locator('select[name=mistura]').selectOption({ label: 'RIP teste' });
     await page.locator('input[name=batidaKg]').fill('500');
     await page.getByRole('button', { name: 'Lançar batida' }).click();
-    await page.getByRole('heading', { name: 'RIP teste' }).waitFor();
-    await page.waitForFunction(() => /RIP teste[\s\S]*?500 kg/.test(document.querySelector('main').innerText), null, { timeout: 5000 }).catch(() => {});
+    await page.getByText(/Batida lançada/).waitFor({ timeout: 20000 });
+    await page.waitForFunction(() => /RIP teste[\s\S]*?500 kg/.test(document.querySelector('main').innerText) && /Milho grão moído[\s\S]*?713 kg/.test(document.querySelector('main').innerText), null, { timeout: 20000 }).catch(() => {});
     const est = await page.locator('main').innerText();
+    if (!/RIP teste[\s\S]*?500 kg/.test(est)) console.log('    (tela do Estoque: ' + est.replace(/\s+/g, ' ').slice(0, 600) + ')');
     confere(/RIP teste[\s\S]*?500 kg/.test(est), 'mistura batida entrou no estoque (500 kg)');
     confere(/Milho grão moído[\s\S]*?713 kg/.test(est), 'milho baixou 287,5 kg na batida (sobrou 713 kg)');
 
