@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { idDaRota, useAbaNoEndereco } from '../navegacao';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -11,7 +11,7 @@ import { contaNutricaoDoLote, diasArrobaDoLote, notaQuantoSai, pdfResumoLote, te
 import { BotaoPdf } from '../components/BotaoPdf';
 import { rs } from './Nutricao';
 import { GraficoCrescimento } from '../components/Grafico';
-import { Indicador, Opcoes, Topo, useAviso } from '../components/ui';
+import { CampoNumero, Indicador, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { IndicadorPrecoMinimo, LoteFinanceiro, precoMinimoDe, useAnaliseDoLote } from './LoteFinanceiro';
 import { LoteSanidade } from './Sanidade';
@@ -287,7 +287,13 @@ function CartaoNutricao({ lote, n, gmdRef, config }: { lote: Lote; n: ContaNutri
         </div>
       ) : (
       <div className="cartao">
-        <p>{n.formulaNome ? <><b>{n.formulaNome}</b> · {fmtNum(consumo * 100, 2)}% PV · {fmtNum(kgCab, 2)} kg/cab/dia hoje{n.kgLoteHoje > 0 ? <> · <b>{fmtNum(n.kgLoteHoje, 0)} kg</b> para o lote</> : null}</> : 'Dieta removida'}</p>
+        {n.formulaNome ? <>
+          <p style={{ marginBottom: 6 }}><b>{n.formulaNome}</b></p>
+          <p style={{ margin: '0 0 6px' }} data-testid="consumoNutricao">
+            {fmtNum(consumo * 100, 3)}% PV {n.consumoDoLote ? <b>deste lote</b> : 'da fórmula'} · {fmtNum(kgCab, 2)} kg/cab/dia hoje{n.kgLoteHoje > 0 ? <> · <b>{fmtNum(n.kgLoteHoje, 0)} kg</b> para o lote</> : null}
+          </p>
+          <PctPvDoLote lote={lote} n={n} />
+        </> : <p>Dieta removida</p>}
         {veDinheiro ? <div className="grade">
           <div><div className="mudo">Gasto com trato</div><b>{rs(custoTotal)}</b><div className="mudo" style={{ fontSize: 13 }}>{fmtNum(kgTotal, 0)} kg fornecidos</div></div>
           <div><div className="mudo">Por cabeça</div><b>{rs(n.porCabeca)}</b></div>
@@ -354,6 +360,73 @@ function CartaoNutricao({ lote, n, gmdRef, config }: { lote: Lote; n: ContaNutri
       )}
     </>
   );
+}
+
+/**
+ * % PV fornecido neste lote (pedido do Luiz): a mesma nutrição pode ir em % diferentes em cada lote.
+ * Mostra o % cadastrado na fórmula e o campo do lote. Vazio = usa o da fórmula. Vale no trato do dia,
+ * nos tratos em aberto, no estoque previsto e na diária prevista (contaTrato em src/trato.ts).
+ * Os tratos já marcados não mudam: o que conta neles é o kg confirmado.
+ */
+function PctPvDoLote({ lote, n }: { lote: Lote; n: ContaNutricao }) {
+  const papel = usePapel();
+  const aviso = useAviso();
+  // O vaqueiro só muda cabeças e piquete do lote (regra do servidor); consultor só olha.
+  const pode = papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor' && !lote.encerrado;
+  const salvo = lote.consumoPctPV && lote.consumoPctPV > 0 ? campoPct(lote.consumoPctPV) : '';
+  const [valor, setValor] = useState(salvo);
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => { setValor(salvo); }, [salvo]);
+  const daFormula = n.consumoFormulaPctPV;
+  const txtFormula = daFormula ? `${fmtNum(daFormula * 100, 3)}% PV` : 'sem % na fórmula';
+  if (!pode) {
+    return <p className="mudo" style={{ margin: '0 0 6px', fontSize: 14 }} data-testid="pctPvFormula">Na fórmula: {txtFormula}{n.consumoDoLote ? ` · neste lote: ${fmtNum(n.consumoPctPV * 100, 3)}% PV` : ''}</p>;
+  }
+  const novo = num(valor);
+  const mudou = valor.trim() !== salvo;
+  const invalido = valor.trim() !== '' && (novo == null || !(novo > 0) || novo > 5);
+  // Prévia antes de salvar: a conta do trato é proporcional ao % (também na matéria seca).
+  const pctNovo = valor.trim() === '' ? (daFormula ?? 0) : (novo ?? 0) / 100;
+  const fator = n.consumoPctPV > 0 && pctNovo > 0 ? pctNovo / n.consumoPctPV : null;
+  const salvar = async (v: string) => {
+    const x = num(v);
+    if (v.trim() !== '' && (x == null || !(x > 0) || x > 5)) return aviso('Digite o % do peso vivo entre 0,01 e 5. Ex.: 0,5', true);
+    setOcupado(true);
+    try {
+      await db.lotes.update(lote.id!, { consumoPctPV: v.trim() === '' ? null : x! / 100 });
+      aviso(v.trim() === '' ? `Lote volta a usar o % da fórmula (${txtFormula}).` : `Lote passa a receber ${fmtNum(x!, 3)}% PV no trato.`);
+    } catch (e) {
+      aviso(e instanceof Error ? e.message : 'Não deu para salvar.', true);
+    } finally { setOcupado(false); }
+  };
+  return (
+    <div className="pct-pv-lote" data-testid="pctPvLote" style={{ marginBottom: 6 }}>
+      <CampoNumero rotulo="% PV fornecido neste lote" nome="pctPvLote" valor={valor} aoMudar={setValor} unidade="% PV"
+        dica={`Na fórmula: ${txtFormula}. Deixe vazio para usar o da fórmula. Vale no trato deste lote; outros lotes com a mesma nutrição podem ter outro %.`} />
+      {invalido && <div className="alerta atencao" role="status" style={{ marginTop: 6, marginBottom: 0 }}><span className="ic">⚠️</span><div>Digite o % do peso vivo entre 0,01 e 5. Ex.: 0,5</div></div>}
+      {mudou && !invalido && (
+        <>
+          {fator != null && n.kgCab > 0 && (
+            <p className="mudo" style={{ margin: '6px 0', fontSize: 14 }} data-testid="pctPvPrevia">
+              Com {fmtNum(pctNovo * 100, 3)}% PV: {fmtNum(n.kgCab * fator, 2)} kg/cab/dia hoje{n.kgLoteHoje > 0 ? ` · ${fmtNum(n.kgLoteHoje * fator, 0)} kg para o lote` : ''}
+            </p>
+          )}
+          <div className="botoes" style={{ marginTop: 6 }}>
+            <button className="btn pequeno" onClick={() => salvar(valor)} disabled={ocupado} data-testid="salvarPctPv">Salvar % deste lote</button>
+            <button className="btn sec pequeno" onClick={() => setValor(salvo)} disabled={ocupado}>Cancelar</button>
+          </div>
+        </>
+      )}
+      {!mudou && n.consumoDoLote && daFormula ? (
+        <button className="btn sec pequeno" style={{ marginTop: 6 }} onClick={() => salvar('')} disabled={ocupado} data-testid="usarPctFormula">Usar o da fórmula ({fmtNum(daFormula * 100, 3)}%)</button>
+      ) : null}
+    </div>
+  );
+}
+
+/** 0,007 → "0,7" (para o campo). */
+function campoPct(f: number) {
+  return String(+(f * 100).toFixed(4)).replace('.', ',');
 }
 
 /**

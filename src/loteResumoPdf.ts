@@ -62,7 +62,12 @@ export interface EntradaNutricao {
 export interface ContaNutricao {
   temDieta: boolean;
   formulaNome: string | null;
+  /** % PV que vale para este lote (o do lote; vazio, o da fórmula). Fração: 0,005 = 0,5%. */
   consumoPctPV: number;
+  /** % PV cadastrado na fórmula. */
+  consumoFormulaPctPV: number | null;
+  /** O lote tem o próprio % PV (diferente do da fórmula, mesma nutrição). */
+  consumoDoLote: boolean;
   kgCab: number;
   /** Kg para o lote todo hoje. */
   kgLoteHoje: number;
@@ -109,13 +114,21 @@ export function contaNutricaoDoLote(e: EntradaNutricao): ContaNutricao {
   return {
     temDieta: !!formula || fornecimentos.length > 0,
     formulaNome: formula?.nome ?? null,
-    consumoPctPV: conta.consumoPctPV, kgCab: conta.kgCab, kgLoteHoje: conta.kgTotal,
+    consumoPctPV: conta.consumoPctPV, consumoFormulaPctPV: conta.consumoFormulaPctPV, consumoDoLote: conta.origemConsumo === 'lote',
+    kgCab: conta.kgCab, kgLoteHoje: conta.kgTotal,
     custoTotal, kgTotal, porCabeca: lote.qtdCabecas ? custoTotal / lote.qtdCabecas : null, tratos: fornecimentos.length,
     diaria, diariaReal: real != null, gmd, custoArroba,
     maisCaraQueArroba: custoArroba != null && custoArroba > config.precoArroba,
     quanto, temOutros: !!quanto && quanto.diaria.geral > quanto.diaria.nutricao + 1e-9,
     nutLancada, comLancada,
   };
+}
+
+/** "0,7% do peso vivo (deste lote; na fórmula 0,5%)" — o mesmo texto na tela e no PDF. */
+export function textoConsumo(n: Pick<ContaNutricao, 'consumoPctPV' | 'consumoFormulaPctPV' | 'consumoDoLote'>): string {
+  const pct = (f: number) => `${fmtNum(f * 100, 3)}%`;
+  if (!n.consumoDoLote) return `${pct(n.consumoPctPV)} do peso vivo (da fórmula)`;
+  return `${pct(n.consumoPctPV)} do peso vivo (deste lote${n.consumoFormulaPctPV ? `; na fórmula ${pct(n.consumoFormulaPctPV)}` : ''})`;
 }
 
 /** Explicação embaixo da tabela "Quanto está saindo por cabeça" (a mesma da tela e do PDF). */
@@ -217,7 +230,7 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
   else {
     blocos.push(lista('Nutrição', [
       ['Dieta', n.formulaNome ?? 'Dieta removida'],
-      n.formulaNome ? ['Consumo', `${fmtNum(n.consumoPctPV * 100, 2)}% do peso vivo`] : null,
+      n.formulaNome ? ['Consumo', textoConsumo(n)] : null,
       n.formulaNome ? ['Por cabeça hoje', `${fmtNum(n.kgCab, 2)} kg/dia`] : null,
       n.formulaNome && n.kgLoteHoje > 0 ? ['Para o lote hoje', `${fmtNum(n.kgLoteHoje, 0)} kg`] : null,
       ['Já fornecido', `${fmtNum(n.kgTotal, 0)} kg`],

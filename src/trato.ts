@@ -37,8 +37,10 @@ export interface ContaTrato {
   peso: PesoDoDia | null;
   /** fração do peso vivo (0,01 = 1%) */
   consumoPctPV: number;
-  /** de onde veio o consumo: do lote (Editar lote) ou da fórmula */
+  /** de onde veio o consumo: do lote (% PV fornecido neste lote) ou da fórmula */
   origemConsumo: 'lote' | 'formula';
+  /** consumo cadastrado na fórmula (fração do PV), para mostrar junto do % do lote */
+  consumoFormulaPctPV: number | null;
   /** mn: o consumo já é da mistura como vai no cocho; ms: é de matéria seca e precisa converter */
   base: 'mn' | 'ms';
   /** % de matéria seca da mistura (só usado quando base = ms) */
@@ -64,11 +66,12 @@ export function contaTrato(opcoes: {
   const base = (opcoes.tipo && TIPOS[opcoes.tipo]?.base) || 'mn';
   const msMistura = base === 'ms' && opcoes.resultado && opcoes.resultado.mn.ms > 0 ? opcoes.resultado.mn.ms : null;
   const cabecas = Math.max(0, opcoes.cabecas || 0);
-  const base0 = { peso, consumoPctPV, origemConsumo: doLote ? 'lote' as const : 'formula' as const, base, msMistura, kgCabMs: null, kgCab: 0, cabecas, kgTotal: 0 };
+  const consumoFormulaPctPV = opcoes.consumoFormula != null && opcoes.consumoFormula > 0 ? opcoes.consumoFormula : null;
+  const base0 = { peso, consumoPctPV, origemConsumo: doLote ? 'lote' as const : 'formula' as const, consumoFormulaPctPV, base, msMistura, kgCabMs: null, kgCab: 0, cabecas, kgTotal: 0 };
 
   let falta: string | null = null;
   if (!peso) falta = 'Pese o lote para o app saber quanto dar.';
-  else if (!(consumoPctPV > 0)) falta = 'Falta o consumo em % do peso vivo (na fórmula ou em Editar lote).';
+  else if (!(consumoPctPV > 0)) falta = 'Falta o consumo em % do peso vivo (na fórmula ou no cartão Nutrição do lote).';
   else if (base === 'ms' && !msMistura) falta = 'A fórmula não tem a matéria seca dos ingredientes: confira em Nutrição.';
   else if (cabecas === 0) falta = 'O lote está sem cabeças.';
   if (falta || !peso) return { ...base0, falta };
