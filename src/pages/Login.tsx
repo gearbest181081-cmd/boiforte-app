@@ -59,9 +59,7 @@ function TelaEntrada() {
   return (
     <div className="entrada-fundo" style={{ backgroundImage: `url(${fundoEntrada})` }}>
       <div className="entrada-marca">
-        <img src="./icon.svg" alt="" width={64} height={64} />
-        <h1>BoiForte</h1>
-        <p>Cria, recria e engorda na palma da mão</p>
+        <h1 className="entrada-placa"><img className="entrada-logo" src="./logo-verde.webp" alt="BoiForte: gestão de cria, recria e engorda" width={300} height={90} /></h1>
       </div>
       <main className="entrada entrada-painel" data-testid="telaEntrada">
         <h2>Entre ou crie sua conta</h2>
