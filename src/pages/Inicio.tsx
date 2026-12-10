@@ -39,7 +39,7 @@ export function Inicio() {
         <main>
           <AvisoInstalar />
           <div className="vazio">
-            <div className="grande">🐂</div>
+            <img src="./apple-touch-icon.png" alt="" width={96} height={96} style={{ borderRadius: 22, display: 'block', margin: '0 auto 8px' }} />
             <h2>Bem-vindo ao BoiForte</h2>
             <p className="mudo">Tudo o que você lançar fica guardado no celular e funciona mesmo sem internet, no meio do pasto.</p>
           </div>

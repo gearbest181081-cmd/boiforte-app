@@ -2,6 +2,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { diaNum, fmtData, fmtNum, type PontoPeso, type Projecao } from './calc';
 import { escalaCurva, escalaGmd } from './curva';
+import { MARCA_PDF } from './marcaPdf';
 
 /** Data numa célula: no Excel vira data de verdade (dá para ordenar e filtrar); no PDF, dd/mm/aaaa. */
 export interface DataCelula { data: string }
@@ -250,9 +251,11 @@ export function gerarPdf(titulo: string, subtitulo: string, blocos: Bloco[]): Ui
     if (ops.length) paginas.push(ops.join('\n'));
     ops = [];
     y = H - M;
-    txt(M, y - 4, 'BoiForte', 9, true, COR.verdeTitulo);
-    txt(W - M - larguraTexto(subtitulo, 8), y - 4, subtitulo, 8, false, '0.4 0.4 0.4');
-    y -= 22;
+    // logotipo no canto de cima (altura 20 pt), o subtítulo à direita na mesma linha
+    const hLogo = 20, wLogo = (hLogo * MARCA_PDF.largura) / MARCA_PDF.altura;
+    ops.push(`q ${wLogo.toFixed(2)} 0 0 ${hLogo} ${M} ${(y - hLogo + 2).toFixed(2)} cm /Im1 Do Q`);
+    txt(W - M - larguraTexto(subtitulo, 8), y - 11, subtitulo, 8, false, '0.4 0.4 0.4');
+    y -= 28;
   };
   const precisa = (h: number) => { if (y - h < M + rodape) novaPagina(); };
   const tituloBloco = (s: string) => { txt(M, y - 12, s, 12, true, COR.verdeTitulo); y -= 20; };
@@ -441,12 +444,15 @@ export function gerarPdf(titulo: string, subtitulo: string, blocos: Bloco[]): Ui
   objs[2] = `<< /Type /Pages /Kids [${kids}] /Count ${paginas.length} >>`;
   objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
   objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  const imgNum = 5 + paginas.length * 2;
   paginas.forEach((conteudo, i) => {
     const num = `${i + 1} / ${paginas.length}`;
     const c = `${conteudo}\nBT 0.4 0.4 0.4 rg /F1 8 Tf ${(W - M - larguraTexto(num, 8)).toFixed(2)} ${M - 10} Td (${num}) Tj ET`;
-    objs[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`;
+    objs[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im1 ${imgNum} 0 R >> >> /Contents ${6 + i * 2} 0 R >>`;
     objs[6 + i * 2] = `<< /Length ${c.length} >>\nstream\n${c}\nendstream`;
   });
+  const jpeg = atob(MARCA_PDF.jpegBase64); // bytes do JPEG, um caractere por byte, como o resto do arquivo
+  objs[imgNum] = `<< /Type /XObject /Subtype /Image /Width ${MARCA_PDF.largura} /Height ${MARCA_PDF.altura} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n${jpeg}\nendstream`;
   let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
   const offsets: number[] = [];
   for (let i = 1; i < objs.length; i++) {

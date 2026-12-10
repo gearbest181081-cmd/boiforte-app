@@ -91,7 +91,9 @@ export function Topo({ titulo, voltar = true, paraOnde }: { titulo: string; volt
   return (
     <header className="topo">
       {mostrarVoltar && <button type="button" className="voltar" onClick={irVoltar}><Icone nome="voltar" /><span>Voltar</span></button>}
-      <h1>{titulo}</h1>
+      {titulo === 'BoiForte'
+        ? <h1 className="topo-marca"><img src="./marca-verde.webp" alt="BoiForte" height={36} /></h1>
+        : <h1>{titulo}</h1>}
       {!online && <span className="offline" title="Tudo continua sendo salvo no celular">Sem internet</span>}
       <Perfil />
     </header>

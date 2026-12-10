@@ -56,6 +56,8 @@ body {
 :root[data-theme="dark"] .topo { background: #14301d; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .topo { background: #14301d; } }
 .topo h1 { font-size: 21px; margin: 0; flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topo h1.topo-marca { display: flex; align-items: center; min-height: 44px; }
+.topo h1.topo-marca img { display: block; height: 36px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
 .topo .voltar {
   flex: none; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 12px 0 6px; margin-left: -4px;
   background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.6); border-radius: 99px; color: #fff;
@@ -296,7 +298,8 @@ button.link { background: none; border: 0; padding: 4px 0; color: var(--verde); 
   padding: calc(env(safe-area-inset-top) + 24px) 16px 20px;
   text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 2px 14px rgba(0,0,0,.4);
 }
-.entrada-marca img { display: block; margin: 0 auto; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+.entrada-marca h1.entrada-placa { display: inline-block; margin: 0; padding: 14px 18px; border-radius: 20px; background: rgba(31,81,48,.94); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.entrada-marca img.entrada-logo { display: block; width: min(300px, 76vw); height: auto; }
 .entrada-marca h1 { font-size: 40px; line-height: 1.1; margin: 10px 0 0; font-weight: 800; }
 .entrada-marca p { margin: 4px 0 0; font-size: 18px; font-weight: 600; }
 main.entrada-painel {
