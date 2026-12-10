@@ -6,7 +6,7 @@
 //  4. A escala de fornecimento: adaptação e quanto dar por cabeça e pelo lote, conforme o peso sobe.
 // Funções puras, testadas em sugestoesFormula.test.ts.
 import { faixasDoTipo, type ChaveNut, type FaixaNut } from './faixas';
-import { perfilDe, valorExtra, FASES_FORMULA, type FaseFormula, type IngredienteNut, type ResultadoFormula, type TipoFormula, type AlertaFormula } from './nutricao';
+import { perfilDe, valorExtra, type FaseFormula, type IngredienteNut, type ResultadoFormula, type TipoFormula, type AlertaFormula } from './nutricao';
 
 export interface ItemPct { ingredienteId: number; pct: number }
 
@@ -348,5 +348,3 @@ export function referenciaDaFase(fase: FaseFormula | null | undefined, tipo: Tip
   if (fase === 'tip') return { peso: 420, gmd: 0.95 };
   return { peso: 250, gmd: 0.75 };
 }
-
-export const nomeFase = (f: FaseFormula) => FASES_FORMULA[f].nome;

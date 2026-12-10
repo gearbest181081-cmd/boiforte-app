@@ -43,9 +43,20 @@ export interface Servidor {
   rpc<T = unknown>(uid: string | null, nome: string, args: Record<string, unknown>): Promise<T>;
 }
 
-export async function subirServidor(): Promise<Servidor> {
+/**
+ * O que o Supabase de verdade dá sozinho a toda tabela e função nova do esquema public (privilégios padrão).
+ * As migrações precisam tirar isso; o teste de permissões sobe o banco com eles para conferir.
+ */
+const PRIVILEGIOS_PADRAO_SUPABASE = `
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+`;
+
+export async function subirServidor(opcoes: { privilegiosPadraoSupabase?: boolean } = {}): Promise<Servidor> {
   const pg = await PGlite.create();
   await pg.exec(IMITACAO_SUPABASE);
+  if (opcoes.privilegiosPadraoSupabase) await pg.exec(PRIVILEGIOS_PADRAO_SUPABASE);
   for (const f of readdirSync(PASTA).filter((x: string) => x.endsWith('.sql')).sort()) await pg.exec(readFileSync(join(PASTA, f), 'utf8'));
   let n = 0;
   const como = async <T,>(uid: string | null, fn: () => Promise<T>): Promise<T> => {

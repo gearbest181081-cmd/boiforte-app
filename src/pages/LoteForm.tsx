@@ -10,7 +10,8 @@ import { fmtData, fmtNum, hojeISO } from '../calc';
 import { TIPOS } from '../nutricao';
 import { GMD_SUGERIDO, PESO_ALVO_SUGERIDO, usaPesoAlvo } from '../fases';
 import { entrarNoPiquete, quemEstaNoPiquete } from '../pasto';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
+import { idDaRota } from '../navegacao';
 
 export { GMD_SUGERIDO, PESO_ALVO_SUGERIDO };
 
@@ -61,7 +62,7 @@ export function LoteForm() {
 
   useEffect(() => {
     if (!editando) return;
-    db.lotes.get(Number(id)).then((l) => {
+    db.lotes.get(idDaRota(id)).then((l) => {
       if (!l) return;
       setF({
         nome: l.nome, propriedadeId: l.propriedadeId, piqueteId: l.piqueteId ?? 0, fase: l.fase, sexo: l.sexo, controle: l.controle,
@@ -130,11 +131,11 @@ export function LoteForm() {
         } catch (e) { aviso(`Lote salvo, mas sem piquete: ${(e as Error).message}`, true); }
       }
       // compra do gado: lança no dinheiro do lote (preço por cabeça + comissão + frete + NF/GTA)
-      const preco = num(compra.preco);
+      const preco = numReais(compra.preco);
       // vale para a nota lida e para o lote digitado campo a campo
       if (f.controle === 'lote' && preco && preco > 0) {
         try {
-          await registrarCompraLote(novo, { data: f.data, precoCab: preco, comissaoPct: (num(compra.com) ?? 0) / 100, frete: num(compra.frete) ?? 0, nfGta: num(compra.nfGta) ?? 0 });
+          await registrarCompraLote(novo, { data: f.data, precoCab: preco, comissaoPct: (num(compra.com) ?? 0) / 100, frete: numReais(compra.frete) ?? 0, nfGta: numReais(compra.nfGta) ?? 0 });
         } catch (e) { aviso(`Lote salvo, mas a compra não entrou: ${(e as Error).message}`, true); }
       }
       aviso(f.controle === 'lote' && preco && preco > 0 ? 'Lote e compra salvos no celular.' : 'Lote salvo no celular.');
@@ -220,8 +221,8 @@ export function LoteForm() {
             <CampoNumero rotulo="Comissão" valor={compra.com} aoMudar={setC('com')} unidade="%" nome="notaComissao" dica="Se pagou comissão ao corretor, coloque aqui." />
             <CampoNumero rotulo="NF + GTA" valor={compra.nfGta} aoMudar={setC('nfGta')} unidade="R$" nome="notaNfGta" dica="Custo da emissão da nota e da GTA, se teve." />
             {(() => {
-              const q = num(f.qtd) ?? 0, p = num(compra.preco) ?? 0;
-              const t = q * p * (1 + (num(compra.com) ?? 0) / 100) + (num(compra.frete) ?? 0) + (num(compra.nfGta) ?? 0);
+              const q = num(f.qtd) ?? 0, p = numReais(compra.preco) ?? 0;
+              const t = q * p * (1 + (num(compra.com) ?? 0) / 100) + (numReais(compra.frete) ?? 0) + (numReais(compra.nfGta) ?? 0);
               return p > 0 && q > 0 ? <p style={{ margin: 0 }}><b>Total da compra: {rs(t)}</b> <span className="mudo">({rs(t / q)} por cabeça)</span></p> : null;
             })()}
             <div className="dica" style={{ marginTop: 6 }}>Ao salvar, a compra entra no Dinheiro do lote.</div>

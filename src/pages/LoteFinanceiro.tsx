@@ -6,7 +6,7 @@ import { analisarLotes, custosDasFasesDoLote, useTudo, type AnaliseLote, type Tu
 import { CartaoCustoFases } from '../components/CustoFases';
 import { calcularVenda, NOMES_CATEGORIA, precoMinimoVenda, type PrecoMinimo } from '../financeiro';
 import { fmtData, fmtNum, fmtPct, hojeISO } from '../calc';
-import { CampoData, CampoNumero, CampoTexto, Indicador, num, Opcoes, useAviso } from '../components/ui';
+import { CampoData, CampoNumero, CampoTexto, Indicador, num, numReais, Opcoes, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 
@@ -93,7 +93,7 @@ function FormCompra({ lote, aoTerminar }: { lote: Lote; aoTerminar: () => void }
   const [frete, setFrete] = useState('0');
   const [nf, setNf] = useState('0');
   const [data, setData] = useState(lote.dataEntrada);
-  const p = num(preco) ?? 0, c = (num(com) ?? 0) / 100, f = num(frete) ?? 0, n = num(nf) ?? 0;
+  const p = numReais(preco) ?? 0, c = (num(com) ?? 0) / 100, f = numReais(frete) ?? 0, n = numReais(nf) ?? 0;
   const salvar = async () => {
     try { await registrarCompraLote(lote.id!, { data, precoCab: p, comissaoPct: c, frete: f, nfGta: n }); aviso('Compra lançada.'); aoTerminar(); }
     catch (e) { aviso((e as Error).message, true); }
@@ -124,7 +124,7 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
   const [frete, setFrete] = useState('0');
   const [comprador, setComprador] = useState('');
   const [data, setData] = useState(hojeISO());
-  const dados = { cabecas: Math.round(num(cab) ?? 0), pesoMedio: num(peso) ?? 0, rendimento: (num(rend) ?? 50) / 100, modo, preco: num(preco) ?? 0, comissaoPct: (num(com) ?? 0) / 100, frete: num(frete) ?? 0 };
+  const dados = { cabecas: Math.round(num(cab) ?? 0), pesoMedio: num(peso) ?? 0, rendimento: (num(rend) ?? 50) / 100, modo, preco: numReais(preco) ?? 0, comissaoPct: (num(com) ?? 0) / 100, frete: numReais(frete) ?? 0 };
   const v = tipo === 'venda' ? calcularVenda(dados) : null;
   const salvar = async () => {
     try {
@@ -226,10 +226,6 @@ export function precoMinimoDe(an: { a: AnaliseLote; t: Tudo } | null | undefined
   if (!an || an.a.info.lote.encerrado) return null;
   const m = precoMinimoVenda(an.a.dre, an.t.rendimento, an.t.comissaoVenda);
   return m.cabecas > 0 ? { m, rendimento: an.t.rendimento } : null;
-}
-
-export function usePrecoMinimo(loteId: number): { m: PrecoMinimo; rendimento: number } | null | undefined {
-  return precoMinimoDe(useAnaliseDoLote(loteId));
 }
 
 /** Versão curta para o Resumo do lote. */

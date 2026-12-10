@@ -1842,6 +1842,75 @@ function confere(cond, msg) {
       await ctx7.close();
     }
 
+    console.log('29. Endereço com número errado e gravação recusada: a pessoa sempre vê um aviso (nada de tela branca ou silêncio)');
+    {
+      const ctx8 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctx8.route(/supabase\.co/, (r) => r.abort());
+      const p8 = await ctx8.newPage();
+      const erros8 = []; // aqui o erro da gravação recusada é esperado: fica fora da conta do fim
+      p8.on('pageerror', (e) => erros8.push(e.message));
+      p8.on('dialog', (d) => d.accept());
+      await p8.goto(URL);
+      if (nuvemNoBuild) { await p8.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('88888888-8888-4888-8888-888888888888', 'dono@exemplo.com')); await p8.reload(); }
+      await p8.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p8.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p8.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
+      // link cortado ou digitado errado: antes o app inteiro sumia (tela branca, sem a barra de baixo)
+      for (const [rota, texto] of [['lotes/abc', 'Lote não encontrado.'], ['lotes/abc/fase', 'Lote não encontrado.'], ['pasto/piquete/abc', 'Piquete não encontrado.'], ['rastreabilidade/gta/abc', 'GTA não encontrada.']]) {
+        await p8.goto(URL + '#/' + rota);
+        await p8.reload();
+        await p8.getByText(texto).waitFor({ timeout: 8000 }).catch(() => {});
+        confere(await p8.getByText(texto).count() > 0 && await p8.locator('nav.baixo').count() === 1, `/${rota} mostra "${texto}" e a barra de baixo`);
+      }
+      for (const rota of ['funcionarios/abc', 'anotacoes/abc']) {
+        await p8.goto(URL + '#/' + rota);
+        await p8.reload();
+        await p8.locator('nav.baixo').waitFor({ timeout: 8000 }).catch(() => {});
+        confere(await p8.locator('nav.baixo').count() === 1 && await p8.getByTestId('erroNaTela').count() === 0, `/${rota} abre sem tela branca`);
+      }
+      confere(erros8.length === 0, 'endereço errado não dá erro de JavaScript' + (erros8.length ? ': ' + erros8.join(' | ') : ''));
+      // gravação que a validação do banco recusa, num botão sem aviso próprio: antes nada aparecia
+      await p8.goto(URL + '#/financeiro?aba=fixos');
+      await p8.getByRole('button', { name: /Salvar custo fixo/ }).waitFor();
+      const campos = p8.locator('main input');
+      await campos.nth(0).fill('Arrendamento');
+      await campos.nth(1).fill('200000000');
+      await p8.getByRole('button', { name: /Salvar custo fixo/ }).click();
+      await p8.locator('.toast.erro').waitFor({ timeout: 8000 }).catch(() => {});
+      const aviso = await p8.locator('.toast.erro').innerText().catch(() => '');
+      confere(/fora do limite/.test(aviso), `gravação recusada aparece no aviso (${aviso.replace(/\s+/g, ' ').trim()})`);
+      await p8.screenshot({ path: path.join(FOTOS, '40-gravacao-recusada.png') });
+      // campo de R$: "3.000" é três mil (decisão do Luiz em 2026-12-10); antes gravava R$ 3,00
+      await campos.nth(1).fill('3.000');
+      await p8.getByRole('button', { name: /Salvar custo fixo/ }).click();
+      await p8.getByText(/R\$\s3\.000,00\/mês/).first().waitFor({ timeout: 8000 }).catch(() => {});
+      confere(await p8.getByText(/R\$\s3\.000,00\/mês/).count() > 0, 'custo fixo "3.000" grava R$ 3.000,00 por mês');
+      // fórmula em kg com 1.400 kg de um ingrediente: abrir e só tocar em Salvar não pode mudar a quantidade
+      // (o campo vinha "1.400" e era lido como 1,4 kg)
+      await p8.goto(URL + '#/nutricao');
+      await p8.getByRole('heading', { name: 'Nutrição' }).waitFor();
+      const fid = await p8.evaluate(async () => {
+        const d = await new Promise((ok, f) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => ok(r.result); r.onerror = f; });
+        const ings = await new Promise((ok) => { const q = d.transaction('ingredientes').objectStore('ingredientes').getAll(); q.onsuccess = () => ok(q.result); });
+        const f = { gid: crypto.randomUUID(), nome: 'Batida de 2 t', tipo: 'confinamento', fase: 'tip', unidade: 'kg', modo: 'batida', consumoPctPV: 0.022,
+          itens: [{ ingredienteId: ings[0].id, qtd: 1400 }, { ingredienteId: ings[1].id, qtd: 600 }], criadoEm: Date.now() };
+        return await new Promise((ok) => { const q = d.transaction('formulas', 'readwrite').objectStore('formulas').add(f); q.onsuccess = () => ok(q.result); });
+      });
+      await p8.goto(URL + '#/nutricao/formula/' + fid);
+      await p8.reload();
+      await p8.locator('main input').nth(1).waitFor();
+      const qtdCampo = await p8.locator('main input').nth(1).inputValue();
+      confere(qtdCampo === '1400', `fórmula em kg abre com 1400 no campo (${qtdCampo})`);
+      await p8.getByRole('button', { name: /Salvar/ }).first().click();
+      await p8.getByText('Fórmula salva').first().waitFor({ timeout: 8000 }).catch(() => {});
+      const itens = await p8.evaluate(async (id) => {
+        const d = await new Promise((ok, f) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => ok(r.result); r.onerror = f; });
+        return await new Promise((ok) => { const q = d.transaction('formulas').objectStore('formulas').get(id); q.onsuccess = () => ok(q.result.itens.map((i) => i.qtd)); });
+      }, fid);
+      confere(itens[0] === 1400 && itens[1] === 600, `salvar sem mexer mantém 1400 kg e 600 kg (${itens.join(' e ')})`);
+      await ctx8.close();
+    }
+
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));
   } catch (e) {
     console.log('ERRO: ' + e.message);

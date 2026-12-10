@@ -7,6 +7,7 @@ import { BotaoFoto } from '../components/Foto';
 import { useVeDinheiro } from '../nuvem/useNuvem';
 import { TIPOS, valorExtra, type CategoriaIngrediente, type TipoFormula } from '../nutricao';
 import type { LeituraRotulo } from '../../supabase/functions/_shared/foto';
+import { idDaRota } from '../navegacao';
 
 const CAMPOS = [
   ['ms', 'Matéria seca (MS)', '%'], ['pb', 'Proteína bruta (PB)', '%'], ['ndt', 'NDT (energia)', '%'],
@@ -61,7 +62,7 @@ export function IngredienteForm() {
 
   useEffect(() => {
     if (!editando) return;
-    db.ingredientes.get(Number(id)).then((i) => {
+    db.ingredientes.get(idDaRota(id)).then((i) => {
       if (!i) return;
       setNome(i.nome); setUreia(!!i.ureia); setCategoria(i.categoria ?? 'ingrediente'); setConsumo(i.consumo ?? '');
       setV({ ms: br(i.ms), pb: br(i.pb), ndt: br(i.ndt), ca: br(i.ca), p: br(i.p), fb: br(valorExtra(i, 'fb')), cobre: br(valorExtra(i, 'cobre')), manganes: br(valorExtra(i, 'manganes')), sodio: br(valorExtra(i, 'sodio')), monensina: br(i.monensina), preco: br(i.preco), diasAlerta: br(i.diasAlerta ?? 7), ureiaTeor: br(i.ureiaTeor), consumoPct: '' });

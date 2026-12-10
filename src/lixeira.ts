@@ -19,7 +19,7 @@ import { FOLGA_AREA_HA, quemEstaNoPiquete, usoDaArea } from './pasto';
 import { fmtData, fmtKg, fmtNum, hojeISO } from './calc';
 import { ErroValidacao } from './validar';
 
-type Dados = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Dados = Record<string, any>;
 
 export interface PacoteLixeira {
   pacote: string;

@@ -112,7 +112,7 @@ const MAX_ARQUIVO_GEO = 20 * 1024 * 1024;
 export function lerContornoArquivo(texto: string): Ponto[] {
   if (texto.length > MAX_ARQUIVO_GEO) throw new ErroGeo('Arquivo grande demais.');
   const t = texto.trim();
-  let aneis: Ponto[][] = [];
+  let aneis: Ponto[][];
   if (t.startsWith('{') || t.startsWith('[')) {
     let j: unknown;
     try { j = JSON.parse(t); } catch { throw new ErroGeo('Não consegui ler este arquivo GeoJSON.'); }

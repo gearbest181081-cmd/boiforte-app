@@ -48,6 +48,7 @@ const ehTabela = (b: Bloco): b is Tabela => !b.tipo || b.tipo === 'tabela';
 
 // ---------- Excel ----------
 
+// eslint-disable-next-line no-control-regex -- tira caracteres de controle de texto que vem de fora
 const xml = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function colunaLetra(i: number): string {

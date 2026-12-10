@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { concluirEventoSanitario, db, excluirEventoSanitario, excluirRegistro, garantirLembretesPadrao, salvarEventoSanitario, type Lote } from '../db';
 import { emCarencia, eventosSanidadeAtivos, pendenciasSanidade, proximaData, TIPOS_SANIDADE, type TipoSanidade } from '../sanidade';
 import { fmtData, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { rs } from './Nutricao';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 
@@ -84,10 +84,10 @@ function FormEvento({ alvo, qtd, aoTerminar }: { alvo: AlvoSanidade; qtd: number
     try {
       await salvarEventoSanitario({
         ...alvo, data, feito: feito === 'feito', tipo, produto: produto.trim(), dose: dose.trim() || undefined, qtdAnimais: qtd,
-        custo: num(custo) ?? undefined, carenciaDias: num(carencia) != null ? Math.round(num(carencia)!) : undefined, repetirDias: num(repetir) ? Math.round(num(repetir)!) : undefined,
+        custo: numReais(custo) ?? undefined, carenciaDias: num(carencia) != null ? Math.round(num(carencia)!) : undefined, repetirDias: num(repetir) ? Math.round(num(repetir)!) : undefined,
       });
       if (feito === 'feito' && num(repetir)) {
-        await salvarEventoSanitario({ ...alvo, data: new Date(new Date(data + 'T12:00:00Z').getTime() + Math.round(num(repetir)!) * 86400000).toISOString().slice(0, 10), feito: false, tipo, produto: produto.trim(), dose: dose.trim() || undefined, qtdAnimais: qtd, custo: num(custo) ?? undefined, carenciaDias: num(carencia) != null ? Math.round(num(carencia)!) : undefined, repetirDias: Math.round(num(repetir)!) });
+        await salvarEventoSanitario({ ...alvo, data: new Date(new Date(data + 'T12:00:00Z').getTime() + Math.round(num(repetir)!) * 86400000).toISOString().slice(0, 10), feito: false, tipo, produto: produto.trim(), dose: dose.trim() || undefined, qtdAnimais: qtd, custo: numReais(custo) ?? undefined, carenciaDias: num(carencia) != null ? Math.round(num(carencia)!) : undefined, repetirDias: Math.round(num(repetir)!) });
       }
       aviso(feito === 'feito' ? 'Aplicação registrada.' : 'Agendado.');
       aoTerminar();

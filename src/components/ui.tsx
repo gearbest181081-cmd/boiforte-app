@@ -41,6 +41,14 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
     window.clearTimeout(t.current);
     t.current = window.setTimeout(() => setAviso(null), acao ? 10000 : erro ? 5000 : 2800);
   }, []);
+  // Erro que nenhuma tela tratou (ex.: gravação recusada pela validação num botão sem aviso próprio):
+  // antes sumia e nada aparecia; agora vira um aviso de erro. Mensagem do próprio app aparece como está;
+  // erro técnico (de biblioteca ou do navegador) vira um texto simples.
+  useEffect(() => {
+    const naoTratado = (ev: PromiseRejectionEvent) => mostrar(mensagemDeErro(ev.reason), true);
+    window.addEventListener('unhandledrejection', naoTratado);
+    return () => window.removeEventListener('unhandledrejection', naoTratado);
+  }, [mostrar]);
   return (
     <AvisoCtx.Provider value={mostrar}>
       {children}
@@ -58,6 +66,13 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useAviso = () => useContext(AvisoCtx);
+
+/** Texto para a pessoa a partir de um erro: os erros do app (Error, ErroValidacao) já vêm em português simples. */
+export function mensagemDeErro(e: unknown): string {
+  const x = e as { name?: unknown; message?: unknown } | null | undefined;
+  if (x && typeof x.message === 'string' && x.message.trim() && (x.name === 'Error' || x.name === 'ErroValidacao')) return x.message;
+  return 'Não deu certo. Tente de novo.';
+}
 
 // ---------- Topo ----------
 /**
@@ -300,6 +315,16 @@ export function num(v: string): number | null {
   const s = v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Igual a num(), mas para campo de dinheiro (R$, R$/mês, R$/@, R$/t...): ponto seguido de grupos de 3 números
+ * é milhar ("3.000" = 3000, "1.500.000" = 1500000), porque em reais ninguém digita 3 casas depois da vírgula.
+ * Não usar em preço por kg: lá "1,125" é comum (saca ÷ 60) e quem só tem ponto no teclado digita "1.125".
+ */
+export function numReais(v: string): number | null {
+  if (v != null && /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/.test(v)) return num(v.replace(/\./g, ''));
+  return num(v);
 }
 
 export function CampoTexto({ rotulo, valor, aoMudar, dica, nome, tipo = 'text', voz = true, multilinha, formato, placeholder, maxLength, autoComplete, inputMode, aoEnter }: {

@@ -6,7 +6,7 @@ import { batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, EB_RE
 import { DIAS_ESCALA, referenciaDaFase } from '../sugestoesFormula';
 import { EscalaDaFormula, SugestoesFormula } from '../components/SugestoesFormula';
 import { fmtNum } from '../calc';
-import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, Entrada, Escolha, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, Entrada, Escolha, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 import { avaliarNutrientes } from '../faixas';
@@ -14,9 +14,15 @@ import { GradeNutrientes } from '../components/Nutrientes';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 import { BotaoPdf } from '../components/BotaoPdf';
 import { alertasDaFormula, relatorioFormula } from '../formulaPdf';
+import { idDaRota } from '../navegacao';
 
 type Linha = { ingredienteId: number; qtd: string };
 const br = (x: number, c = 2) => x.toLocaleString('pt-BR', { maximumFractionDigits: c });
+/**
+ * Número para pôr de volta num campo: sem o ponto de milhar. Com ele, 1400 kg virava "1.400" e, ao salvar, 1,4 kg
+ * (o campo lê o ponto sem vírgula como decimal). O br() fica só para mostrar na tela.
+ */
+const campo = (x: number, c = 2) => x.toLocaleString('pt-BR', { maximumFractionDigits: c, useGrouping: false });
 
 export function FormulaForm() {
   const apagarComDesfazer = useApagar();
@@ -41,12 +47,12 @@ export function FormulaForm() {
   const [tipo, setTipo] = useState<TipoFormula>(tipoInicial);
   const [unidade, setUnidade] = useState<'pct' | 'kg'>('kg');
   const [modo, setModo] = useState<'direto' | 'batida'>('batida');
-  const [consumo, setConsumo] = useState(br(TIPOS[tipoInicial].consumoPctPV * 100, 3));
+  const [consumo, setConsumo] = useState(campo(TIPOS[tipoInicial].consumoPctPV * 100, 3));
   const [linhas, setLinhas] = useState<Linha[]>([{ ingredienteId: 0, qtd: '' }]);
   const [obs, setObs] = useState('');
   const ref0 = referenciaDaFase(faseInicial || null, tipoInicial);
-  const [pesoRef, setPesoRef] = useState(br(ref0.peso, 0));
-  const [gmdRef, setGmdRef] = useState(br(ref0.gmd));
+  const [pesoRef, setPesoRef] = useState(campo(ref0.peso, 0));
+  const [gmdRef, setGmdRef] = useState(campo(ref0.gmd));
   const [cabecas, setCabecas] = useState('');
   const [diasEscala, setDiasEscala] = useState(String(faseInicial ? DIAS_ESCALA[faseInicial] : 120));
   const [kgBatida, setKgBatida] = useState('1000');
@@ -55,23 +61,23 @@ export function FormulaForm() {
   // Mão de obra para bater a ração, em R$ por tonelada (vazio = a própria fazenda bate).
   const [maoTon, setMaoTon] = useState('');
   // Rendimento do ganho (%), só na TIP e no confinamento. Enquanto a pessoa não mexe, segue o padrão do tipo.
-  const [rg, setRg] = useState(br(rendimentoGanhoPadrao(tipoInicial) * 100, 1));
+  const [rg, setRg] = useState(campo(rendimentoGanhoPadrao(tipoInicial) * 100, 1));
   const [rgMexido, setRgMexido] = useState(false);
 
   useEffect(() => {
     if (!editando) return;
-    db.formulas.get(Number(id)).then((f) => {
+    db.formulas.get(idDaRota(id)).then((f) => {
       if (!f) return;
       setNome(f.nome); setTipo(f.tipo); setUnidade(f.unidade); setModo(f.modo); setObs(f.obs ?? '');
       const fs = f.fase ?? faseProvavel(f.tipo) ?? ''; // fórmula antiga: sugere a fase pelo tipo
       setFase(fs);
       const ref = referenciaDaFase(fs || null, f.tipo);
-      setPesoRef(br(ref.peso, 0)); setGmdRef(br(ref.gmd));
+      setPesoRef(campo(ref.peso, 0)); setGmdRef(campo(ref.gmd));
       if (fs) setDiasEscala(String(DIAS_ESCALA[fs]));
-      setConsumo(br(f.consumoPctPV * 100, 3));
-      setMaoTon(f.maoDeObraTon ? br(f.maoDeObraTon) : '');
-      setRg(br((f.rendimentoGanho ?? rendimentoGanhoPadrao(f.tipo)) * 100, 1)); setRgMexido(f.rendimentoGanho != null);
-      setLinhas(f.itens.map((i) => ({ ingredienteId: i.ingredienteId, qtd: br(i.qtd, 4) })));
+      setConsumo(campo(f.consumoPctPV * 100, 3));
+      setMaoTon(f.maoDeObraTon ? campo(f.maoDeObraTon) : '');
+      setRg(campo((f.rendimentoGanho ?? rendimentoGanhoPadrao(f.tipo)) * 100, 1)); setRgMexido(f.rendimentoGanho != null);
+      setLinhas(f.itens.map((i) => ({ ingredienteId: i.ingredienteId, qtd: campo(i.qtd, 4) })));
     });
   }, [editando, id]);
 
@@ -82,7 +88,7 @@ export function FormulaForm() {
     return p != null && p >= 0 ? { ...g, preco: p } : g;
   }), [ingredientes, precos]);
   const r = useMemo(() => calcularFormula(itens, ings), [JSON.stringify(itens), ings]); // eslint-disable-line react-hooks/exhaustive-deps
-  const maoKg = maoDeObraKg(num(maoTon));
+  const maoKg = maoDeObraKg(numReais(maoTon));
   const custoKg = r.custoKg + maoKg; // insumos + mão de obra de bater
   const precoMudou = (id: number) => { const g = ingredientes?.find((x) => x.id === id); const p = g ? ings.find((x) => x.id === id)!.preco : null; return g != null && p != null && Math.abs(p - g.preco) > 1e-9; };
   const mudados = [...new Set(itens.map((i) => i.ingredienteId))].filter(precoMudou);
@@ -99,17 +105,17 @@ export function FormulaForm() {
   const rgFrac = (num(rg) ?? 0) / 100;
   const desempenho = terminacao ? desempenhoEsperado({ gmd: num(gmdRef), rendimentoGanho: rgFrac, kgDia, base: perfil.base, msPct: r.mn.ms }) : null;
   const custoArrobaRg = desempenho ? diaria / (desempenho.ganhoCarcacaKg / 15) : null;
-  const ajustaRg = (t: TipoFormula) => { if (!rgMexido) setRg(br(rendimentoGanhoPadrao(t) * 100, 1)); };
+  const ajustaRg = (t: TipoFormula) => { if (!rgMexido) setRg(campo(rendimentoGanhoPadrao(t) * 100, 1)); };
 
   const trocarTipo = (t: TipoFormula) => {
-    setTipo(t); setConsumo(br(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t);
-    const ref = referenciaDaFase(faseOk, t); setPesoRef(br(ref.peso, 0)); setGmdRef(br(ref.gmd));
+    setTipo(t); setConsumo(campo(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t);
+    const ref = referenciaDaFase(faseOk, t); setPesoRef(campo(ref.peso, 0)); setGmdRef(campo(ref.gmd));
   };
   const trocarFase = (f: FaseFormula) => {
     setFase(f);
     const t = TIPOS_DA_FASE[f].includes(tipo) ? tipo : TIPOS_DA_FASE[f][0];
-    if (t !== tipo) { setTipo(t); setConsumo(br(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t); }
-    const ref = referenciaDaFase(f, t); setPesoRef(br(ref.peso, 0)); setGmdRef(br(ref.gmd));
+    if (t !== tipo) { setTipo(t); setConsumo(campo(TIPOS[t].consumoPctPV * 100, 3)); ajustaRg(t); }
+    const ref = referenciaDaFase(f, t); setPesoRef(campo(ref.peso, 0)); setGmdRef(campo(ref.gmd));
     setDiasEscala(String(DIAS_ESCALA[f]));
   };
   const tiposDaTela = fase ? TIPOS_DA_FASE[fase] : (Object.keys(TIPOS) as TipoFormula[]);
@@ -123,7 +129,7 @@ export function FormulaForm() {
     if (!(consumoFrac > 0)) return aviso('Informe o consumo em % do peso vivo.', true);
     const ids = itens.map((i) => i.ingredienteId);
     if (new Set(ids).size !== ids.length) return aviso('Tem ingrediente repetido. Junte numa linha só.', true);
-    const mo = num(maoTon);
+    const mo = numReais(maoTon);
     if (maoTon.trim() && (mo == null || mo < 0 || mo > 100_000)) return aviso('Confira a mão de obra: valor em reais por tonelada batida.', true);
     if (terminacao && rgMexido && !(rgFrac >= 0.3 && rgFrac <= 0.9)) return aviso('Confira o rendimento do ganho: fica entre 30% e 90% (comum 55% a 65%).', true);
     for (const i of mudados) { const p = num(precos[i]); if (p == null || p < 0 || p > 100_000) return aviso(`Confira o preço de ${ingredientes?.find((g) => g.id === i)?.nome ?? 'um insumo'}.`, true); }
@@ -136,7 +142,7 @@ export function FormulaForm() {
     } catch (e) { aviso((e as Error).message, true); }
   };
   const duplicar = async () => {
-    const mo = num(maoTon);
+    const mo = numReais(maoTon);
     const novo = await db.formulas.add({ nome: `${nome} (cópia)`.slice(0, 80), tipo, fase: fase || undefined, unidade, modo, consumoPctPV: consumoFrac, itens: itens.filter((i) => i.qtd > 0), obs: obs || undefined, maoDeObraTon: mo && mo > 0 && mo <= 100_000 ? mo : undefined,
       rendimentoGanho: terminacao && rgMexido && rgFrac >= 0.3 && rgFrac <= 0.9 ? Math.round(rgFrac * 1000) / 1000 : undefined, criadoEm: Date.now() });
     aviso('Cópia criada.');
@@ -150,7 +156,7 @@ export function FormulaForm() {
   const ingsOrdenados = (ingredientes ?? []).slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   /** O relatório da fórmula como está na tela (com o que ainda não foi salvo). Sem preço para quem não vê dinheiro. */
   const relatorio = (hoje: string) => relatorioFormula({
-    nome, tipo, fase: faseOk, unidade, consumoPctPV: consumoFrac, itens, ingredientes: ings, maoDeObraTon: num(maoTon), rendimentoGanho: terminacao ? rgFrac : null,
+    nome, tipo, fase: faseOk, unidade, consumoPctPV: consumoFrac, itens, ingredientes: ings, maoDeObraTon: numReais(maoTon), rendimentoGanho: terminacao ? rgFrac : null,
     pesoRef: num(pesoRef), gmdRef: num(gmdRef), kgBatida: num(kgBatida) ?? 0, obs, config: config ?? null, veDinheiro,
   }, hoje);
 
@@ -187,7 +193,7 @@ export function FormulaForm() {
                   <div style={{ gridColumn: '1 / -1', display: 'grid', gap: 6 }}>
                     <Entrada voz="numero" aria-label={`Quantidade ${i + 1}`} rotuloVoz={`quantidade ${i + 1}`} valor={l.qtd} placeholder={unidade === 'kg' ? 'kg' : '%'} unidade={unidade === 'kg' ? 'kg' : '%'} aoMudar={(v) => setLinha(i, 'qtd', v)} />
                     <Entrada voz="numero" aria-label={`Preço do kg ${i + 1}`} rotuloVoz={`preço do kg ${i + 1}`} unidade="R$/kg" placeholder="R$/kg"
-                      valor={precos[l.ingredienteId] ?? br(ingredientes?.find((g) => g.id === l.ingredienteId)?.preco ?? 0, 4)}
+                      valor={precos[l.ingredienteId] ?? campo(ingredientes?.find((g) => g.id === l.ingredienteId)?.preco ?? 0, 4)}
                       aoMudar={(v) => setPrecos((p) => ({ ...p, [l.ingredienteId]: v }))} />
                   </div>
                 ) : (
@@ -232,7 +238,7 @@ export function FormulaForm() {
 
         {podeMudar && (
           <SugestoesFormula itens={itens} ingredientes={ings} tipo={tipo} fase={faseOk} consumoPctPV={consumoFrac}
-            unidade={unidade} veDinheiro={veDinheiro} aoAplicar={(novas) => setLinhas(novas.map((n) => ({ ingredienteId: n.ingredienteId, qtd: br(n.qtd, unidade === 'kg' ? 1 : 2) })))} />
+            unidade={unidade} veDinheiro={veDinheiro} aoAplicar={(novas) => setLinhas(novas.map((n) => ({ ingredienteId: n.ingredienteId, qtd: campo(n.qtd, unidade === 'kg' ? 1 : 2) })))} />
         )}
 
         <h2>Consumo e custo</h2>
@@ -283,7 +289,7 @@ export function FormulaForm() {
 
         <EscalaDaFormula tipo={tipo} fase={faseOk} consumoPctPV={consumoFrac} ureiaPct={r.ureiaPct} custoKg={custoKg} veDinheiro={veDinheiro}
           peso={num(pesoRef) ?? 0} gmd={num(gmdRef) ?? 0} cabecas={cabecas} setCabecas={setCabecas} dias={diasEscala} setDias={setDiasEscala}
-          aoEscolherLote={(peso, cab) => { setPesoRef(br(peso, 0)); setCabecas(String(cab)); }} />
+          aoEscolherLote={(peso, cab) => { setPesoRef(campo(peso, 0)); setCabecas(String(cab)); }} />
 
         <h2>Batida</h2>
         <div className="campo">

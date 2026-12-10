@@ -7,7 +7,6 @@ export const ORDEM_SINC = [
   'propriedades', 'modulos', 'piquetes', 'ingredientes', 'formulas', 'lotes', 'grupos', 'animais', 'pesagens', 'estacoes', 'reproducao', 'pesosCria', 'desmamas',
   'batidas', 'fornecimentos', 'movimentos', 'sanidade', 'vendas', 'lancamentos', 'custosFixos', 'funcionarios', 'lembretes', 'anotacoes', 'ocupacoes', 'ndvi', 'gtas', 'config',
 ] as const;
-export type TabelaSinc = (typeof ORDEM_SINC)[number];
 
 /** Referência fixa (campo → tabela) ou que depende de outro campo (ex.: movimentos.refId conforme a origem). */
 export type Alvo = string | { porCampo: string; mapa: Record<string, string> };
@@ -118,7 +117,10 @@ export function mensagemConvite(papel: Papel, codigo: string, fazenda?: string):
     + `1. Abra o app BoiForte (ou instale)\n2. Entre com o seu e-mail\n3. Toque em Menu > Nuvem e equipe\n4. Digite o código e toque em "Entrar na equipe"\n\nO código vale 7 dias e só para você.`;
 }
 
-/** Tabelas que o vaqueiro pode ver e gravar (o resto, principalmente o dinheiro e os salários dos funcionários, fica de fora). */
+/**
+ * Tabelas que o vaqueiro pode ver (o resto, principalmente o dinheiro e os salários dos funcionários, fica de fora).
+ * Espelho de bf_vaqueiro_le() do servidor, que é quem decide; src/nuvem/permissoes.servidor.test.ts confere que são iguais.
+ */
 export const VAQUEIRO_LE = ['propriedades', 'modulos', 'piquetes', 'lotes', 'animais', 'pesagens', 'ingredientes', 'formulas', 'movimentos', 'batidas', 'fornecimentos', 'sanidade', 'lembretes', 'config', 'anotacoes', 'ocupacoes', 'ndvi',
   'grupos', 'estacoes', 'reproducao', 'pesosCria', 'desmamas', 'gtas'] as const;
 // lotes: só a quantidade de cabeças (pesagem por brinco) e o piquete; lancamentos: só o custo de vacina (origem sanidade).

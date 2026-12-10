@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, lerConfigFin } from '../db';
 import { ativoCria, cabecas, KG_ARROBA_VIVO, projetarRebanho, reterNovilhas, venderOuRecriar } from '../cria';
 import { fmtNum } from '../calc';
-import { CampoEscolha, CampoNumero, Indicador, num, Opcoes, Topo } from '../components/ui';
+import { CampoEscolha, CampoNumero, Indicador, num, numReais, Opcoes, Topo } from '../components/ui';
 import { rs } from './Nutricao';
 import { BotaoPdf } from '../components/BotaoPdf';
 import { conclusaoDesmama, conclusaoNovilhas, pdfDesmama, pdfNovilhas, pdfRebanho, type Conclusao } from '../simulacaoPdf';
@@ -54,7 +54,7 @@ function SimDesmama({ base }: { base: Base }) {
   const set = (k: keyof typeof v) => (x: string) => setV({ ...v, [k]: x });
   const e = {
     cabecas: num(v.cabecas) ?? 0, pesoDesmama: num(v.peso) ?? 0, precoBezerroKg: num(v.precoKg) ?? 0, diasRecria: num(v.dias) ?? 0, gmd: num(v.gmd) ?? 0,
-    custoCabDia: num(v.custo) ?? 0, precoArrobaVenda: num(v.arroba) ?? 0, mortalidade: pct(v.mort), jurosMes: pct(v.juros),
+    custoCabDia: numReais(v.custo) ?? 0, precoArrobaVenda: numReais(v.arroba) ?? 0, mortalidade: pct(v.mort), jurosMes: pct(v.juros),
   };
   const r = venderOuRecriar(e);
   return (
@@ -92,8 +92,8 @@ function SimNovilhas({ base }: { base: Base }) {
   const [v, setV] = useState({ novilhas: String(base.novilhas || 20), venda: '2600', custo: '70', meses: '24', prenhez: '80', bezerro: '2800', juros: br(base.juros * 100, 2) });
   const set = (k: keyof typeof v) => (x: string) => setV({ ...v, [k]: x });
   const e = {
-    novilhas: num(v.novilhas) ?? 0, valorVendaCab: num(v.venda) ?? 0, custoMes: num(v.custo) ?? 0, mesesAtePrimeiroParto: num(v.meses) ?? 0,
-    taxaPrenhez: pct(v.prenhez), valorBezerro: num(v.bezerro) ?? 0, jurosMes: pct(v.juros),
+    novilhas: num(v.novilhas) ?? 0, valorVendaCab: numReais(v.venda) ?? 0, custoMes: numReais(v.custo) ?? 0, mesesAtePrimeiroParto: num(v.meses) ?? 0,
+    taxaPrenhez: pct(v.prenhez), valorBezerro: numReais(v.bezerro) ?? 0, jurosMes: pct(v.juros),
   };
   const r = reterNovilhas(e);
   return (

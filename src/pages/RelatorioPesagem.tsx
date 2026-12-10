@@ -10,13 +10,14 @@ import { pesoAlvoDoLote } from '../fases';
 import { compartilharArquivo, fmtCelula, gerarPdf, gerarXlsx, linkWhatsApp, type Celula } from '../exportar';
 import { GraficoCrescimento, GraficoGmd } from '../components/Grafico';
 import { CampoEscolha, Indicador, Topo, useAviso } from '../components/ui';
+import { idDaRota } from '../navegacao';
 
 const MIME = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } as const;
 const fmt = (c: Celula) => (c == null || c === '' ? '—' : fmtCelula(c));
 
 export function RelatorioPesagem() {
   const { id } = useParams();
-  const loteId = Number(id);
+  const loteId = idDaRota(id);
   const [busca, setBusca] = useSearchParams();
   const aviso = useAviso();
   const [ocupado, setOcupado] = useState(false);

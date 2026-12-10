@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ajustarEstoque, comprarInsumo, db, desfazerBatida, entradaPelaFormula, garantirIngredientesPadrao, registrarBatida, saldoIngrediente, type Formula } from '../db';
 import { useEstoque, type ItemEstoque } from '../hooks';
 import { fmtData, fmtNum, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, Entrada, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { CampoData, CampoEscolha, CampoNumero, Entrada, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
@@ -105,7 +105,7 @@ function FormEntradaFormula({ aoTerminar }: { aoTerminar: () => void }) {
     const ing = dados.ingredientes.find((x) => x.id === i.ingredienteId);
     const kgI = (i.pct / 100) * kgRacao;
     const comprou = comprado[i.ingredienteId] ?? true;
-    const digitado = num(precos[i.ingredienteId] ?? '');
+    const digitado = (modoValor === 'total' ? numReais : num)(precos[i.ingredienteId] ?? '');
     const precoKg = !comprou ? ing?.preco ?? 0 : digitado == null ? ing?.preco ?? 0 : modoValor === 'kg' ? digitado : kgI > 0 ? digitado / kgI : 0;
     return { i, ing, kgI, comprou, precoKg, custo: kgI * precoKg, saldo: saldos?.[i.ingredienteId] ?? 0 };
   });
@@ -227,7 +227,7 @@ function FormCompra({ aoTerminar }: { aoTerminar: () => void }) {
   const [modoValor, setModoValor] = useState<'total' | 'kg'>('total');
   const [valor, setValor] = useState('');
   const veDinheiro = useVeDinheiro();
-  const k = num(kg) ?? 0, v = num(valor) ?? 0;
+  const k = num(kg) ?? 0, v = (modoValor === 'total' ? numReais : num)(valor) ?? 0;
   const total = modoValor === 'total' ? v : v * k;
   const salvar = async () => {
     if (!id) return aviso('Escolha o insumo.', true);
@@ -299,7 +299,7 @@ function maoDaFormula(f?: Formula): MaoDeObra {
   return f?.maoDeObraTon ? { modo: 'ton', valor: String(f.maoDeObraTon).replace('.', ',') } : { modo: 'total', valor: '' };
 }
 function valorMaoDeObra(m: MaoDeObra, kgRacao: number): number {
-  const v = num(m.valor) ?? 0;
+  const v = numReais(m.valor) ?? 0;
   return m.modo === 'total' ? v : (v * kgRacao) / 1000;
 }
 function CampoMaoDeObra({ m, aoMudar, kgRacao }: { m: MaoDeObra; aoMudar: (m: MaoDeObra) => void; kgRacao: number }) {

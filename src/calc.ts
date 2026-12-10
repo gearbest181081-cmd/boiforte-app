@@ -147,11 +147,6 @@ export function media(valores: number[]): number | null {
   return v.reduce((s, x) => s + x, 0) / v.length;
 }
 
-/** Peso esperado numa data, partindo do primeiro ponto com o GMD meta. */
-export function pesoEsperado(inicio: PontoPeso, gmdMeta: number, data: string): number {
-  return inicio.peso + gmdMeta * diasEntre(inicio.data, data);
-}
-
 // ---------- Formatação pt-BR ----------
 const nf = (min: number, max: number) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: min, maximumFractionDigits: max });
 export const fmtKg = (v: number | null | undefined, casas = 1) => (v == null || !Number.isFinite(v) ? '—' : `${nf(0, casas).format(v)} kg`);

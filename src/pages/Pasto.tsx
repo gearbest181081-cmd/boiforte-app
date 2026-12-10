@@ -19,6 +19,7 @@ import { ATRIBUICAO, enquadrar } from '../mapaSatelite';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { atualizarNdvi, fotoSatelite, nuvemConfigurada } from '../nuvem/cliente';
 import { sincronizarAgora, useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
+import { idDaRota } from '../navegacao';
 
 const SITUACAO: Record<EstadoPiquete['situacao'], { nome: string; classe: string }> = {
   ocupado: { nome: 'Com gado', classe: 'atencao' },
@@ -187,7 +188,7 @@ function CartaoModulo({ r }: { r: ResumoModulo }) {
 
 export function PiqueteDetalhe() {
   const { id } = useParams();
-  const pid = Number(id);
+  const pid = idDaRota(id);
   const apagarComDesfazer = useApagar();
   const papel = usePapel();
   const podeEditar = papel !== 'vaqueiro' && papel !== 'consultor';

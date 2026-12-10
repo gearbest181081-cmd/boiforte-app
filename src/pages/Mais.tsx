@@ -6,7 +6,7 @@ import { BotaoExemplo, MenuFuncoes, useRolarAoAbrir } from '../components/MenuFu
 import { apagarTodosOsDados, trocarPeloArquivo } from '../lixeira';
 import { desligarFazenda, fazendaLigada } from '../nuvem/sinc';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
-import { CampoNumero, mostrarDicaMicDeNovo, num, Topo, useAviso } from '../components/ui';
+import { CampoNumero, mostrarDicaMicDeNovo, num, numReais, Topo, useAviso } from '../components/ui';
 
 export function Mais() {
   const aviso = useAviso();
@@ -145,7 +145,7 @@ function Mercado() {
   const vA = arroba ?? String(cfg.precoArroba).replace('.', ',');
   const vR = rend ?? String(+(cfg.rendimento * 100).toFixed(2)).replace('.', ',');
   const salvar = async () => {
-    const a = num(vA), r = num(vR);
+    const a = numReais(vA), r = num(vR);
     if (!a || a <= 0) return aviso('Informe o preço da arroba.', true);
     if (!r || r < 40 || r > 65) return aviso('Rendimento de carcaça costuma ficar entre 48% e 56%.', true);
     await db.config.bulkPut([{ chave: 'precoArroba', valor: a }, { chave: 'rendimento', valor: r / 100 }]);
