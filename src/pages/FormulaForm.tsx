@@ -6,7 +6,7 @@ import { batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, EB_RE
 import { DIAS_ESCALA, referenciaDaFase } from '../sugestoesFormula';
 import { EscalaDaFormula, SugestoesFormula } from '../components/SugestoesFormula';
 import { fmtNum } from '../calc';
-import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, Entrada, Escolha, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, Entrada, Escolha, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 import { avaliarNutrientes } from '../faixas';
@@ -88,7 +88,7 @@ export function FormulaForm() {
     return p != null && p >= 0 ? { ...g, preco: p } : g;
   }), [ingredientes, precos]);
   const r = useMemo(() => calcularFormula(itens, ings), [JSON.stringify(itens), ings]); // eslint-disable-line react-hooks/exhaustive-deps
-  const maoKg = maoDeObraKg(num(maoTon));
+  const maoKg = maoDeObraKg(numReais(maoTon));
   const custoKg = r.custoKg + maoKg; // insumos + mão de obra de bater
   const precoMudou = (id: number) => { const g = ingredientes?.find((x) => x.id === id); const p = g ? ings.find((x) => x.id === id)!.preco : null; return g != null && p != null && Math.abs(p - g.preco) > 1e-9; };
   const mudados = [...new Set(itens.map((i) => i.ingredienteId))].filter(precoMudou);
@@ -129,7 +129,7 @@ export function FormulaForm() {
     if (!(consumoFrac > 0)) return aviso('Informe o consumo em % do peso vivo.', true);
     const ids = itens.map((i) => i.ingredienteId);
     if (new Set(ids).size !== ids.length) return aviso('Tem ingrediente repetido. Junte numa linha só.', true);
-    const mo = num(maoTon);
+    const mo = numReais(maoTon);
     if (maoTon.trim() && (mo == null || mo < 0 || mo > 100_000)) return aviso('Confira a mão de obra: valor em reais por tonelada batida.', true);
     if (terminacao && rgMexido && !(rgFrac >= 0.3 && rgFrac <= 0.9)) return aviso('Confira o rendimento do ganho: fica entre 30% e 90% (comum 55% a 65%).', true);
     for (const i of mudados) { const p = num(precos[i]); if (p == null || p < 0 || p > 100_000) return aviso(`Confira o preço de ${ingredientes?.find((g) => g.id === i)?.nome ?? 'um insumo'}.`, true); }
@@ -142,7 +142,7 @@ export function FormulaForm() {
     } catch (e) { aviso((e as Error).message, true); }
   };
   const duplicar = async () => {
-    const mo = num(maoTon);
+    const mo = numReais(maoTon);
     const novo = await db.formulas.add({ nome: `${nome} (cópia)`.slice(0, 80), tipo, fase: fase || undefined, unidade, modo, consumoPctPV: consumoFrac, itens: itens.filter((i) => i.qtd > 0), obs: obs || undefined, maoDeObraTon: mo && mo > 0 && mo <= 100_000 ? mo : undefined,
       rendimentoGanho: terminacao && rgMexido && rgFrac >= 0.3 && rgFrac <= 0.9 ? Math.round(rgFrac * 1000) / 1000 : undefined, criadoEm: Date.now() });
     aviso('Cópia criada.');
@@ -156,7 +156,7 @@ export function FormulaForm() {
   const ingsOrdenados = (ingredientes ?? []).slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   /** O relatório da fórmula como está na tela (com o que ainda não foi salvo). Sem preço para quem não vê dinheiro. */
   const relatorio = (hoje: string) => relatorioFormula({
-    nome, tipo, fase: faseOk, unidade, consumoPctPV: consumoFrac, itens, ingredientes: ings, maoDeObraTon: num(maoTon), rendimentoGanho: terminacao ? rgFrac : null,
+    nome, tipo, fase: faseOk, unidade, consumoPctPV: consumoFrac, itens, ingredientes: ings, maoDeObraTon: numReais(maoTon), rendimentoGanho: terminacao ? rgFrac : null,
     pesoRef: num(pesoRef), gmdRef: num(gmdRef), kgBatida: num(kgBatida) ?? 0, obs, config: config ?? null, veDinheiro,
   }, hoje);
 

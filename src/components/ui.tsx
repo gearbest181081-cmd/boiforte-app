@@ -317,6 +317,16 @@ export function num(v: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Igual a num(), mas para campo de dinheiro (R$, R$/mês, R$/@, R$/t...): ponto seguido de grupos de 3 números
+ * é milhar ("3.000" = 3000, "1.500.000" = 1500000), porque em reais ninguém digita 3 casas depois da vírgula.
+ * Não usar em preço por kg: lá "1,125" é comum (saca ÷ 60) e quem só tem ponto no teclado digita "1.125".
+ */
+export function numReais(v: string): number | null {
+  if (v != null && /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/.test(v)) return num(v.replace(/\./g, ''));
+  return num(v);
+}
+
 export function CampoTexto({ rotulo, valor, aoMudar, dica, nome, tipo = 'text', voz = true, multilinha, formato, placeholder, maxLength, autoComplete, inputMode, aoEnter }: {
   rotulo: string; valor: string; aoMudar: (v: string) => void; dica?: ReactNode; nome?: string; tipo?: string;
   /** Deixe sempre ligado: todo campo de escrever tem microfone. */

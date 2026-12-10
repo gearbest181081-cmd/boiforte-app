@@ -7,7 +7,7 @@ import { CATEGORIAS_DESPESA, CATEGORIAS_RECEITA, drePeriodo, fluxoCaixa, folhaCo
 import { fmtData, hojeISO, somaDias } from '../calc';
 import { FASES, type Lote } from '../db';
 import { faseNaData, nomeCurtoFase, periodosDoLote } from '../fases';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { CampoData, CampoEscolha, CampoNumero, CampoTexto, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { rs } from './Nutricao';
 import { usePapel } from '../nuvem/useNuvem';
 import { useAbaNoEndereco } from '../navegacao';
@@ -141,7 +141,7 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
   const naFase = loteEscolhido && dataOk ? faseNaData(loteEscolhido, data) : null;
   const tratosNaFase = nutricao && naFase ? (tratosDoLote ?? []).filter((f) => f.data >= (naFase.indice === 0 ? '0000-01-01' : naFase.periodo.inicio) && (!naFase.periodo.fim || f.data <= naFase.periodo.fim)) : [];
   const salvar = async () => {
-    const v = num(valor);
+    const v = numReais(valor);
     if (!v || v <= 0) return aviso('Informe o valor.', true);
     if (!dataOk) return aviso('Informe a data.', true);
     if (tratosNaFase.length && !window.confirm(`Este lote já tem ${tratosNaFase.length} trato(s) marcado(s) nessa fase, e a ração do trato já entra no custo. Lançar mesmo assim? Só lance o que ficou fora do trato, senão conta em dobro.`)) return;
@@ -248,7 +248,7 @@ function Fixos() {
   const [valor, setValor] = useState('');
   const [desde, setDesde] = useState(hojeISO().slice(0, 8) + '01');
   const salvar = async () => {
-    const v = num(valor);
+    const v = numReais(valor);
     if (!nome.trim()) return aviso('Dê um nome. Ex.: "Arrendamento do pasto".', true);
     if (!v || v <= 0) return aviso('Informe o valor por mês.', true);
     await db.custosFixos.add({ nome: nome.trim(), valorMensal: v, desde, criadoEm: Date.now() });

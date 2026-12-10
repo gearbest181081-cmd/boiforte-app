@@ -5,7 +5,7 @@ import { analisarLotes, useTudo, type AnaliseLote } from '../hooks';
 import { seMudarGmd, seSegurar, simularCompra, type ResultadoSimulador } from '../simulacao';
 import { fmtNum, hojeISO } from '../calc';
 import { pesoAlvoDoLote } from '../fases';
-import { CampoEscolha, CampoNumero, num, Opcoes, Topo } from '../components/ui';
+import { CampoEscolha, CampoNumero, num, numReais, Opcoes, Topo } from '../components/ui';
 import { rs } from './Nutricao';
 import { SimComparar } from './Comparar';
 import { BotaoPdf } from '../components/BotaoPdf';
@@ -78,9 +78,9 @@ function SimGmd({ a }: { a: AnaliseLote | null }) {
   const [g1, setG1] = useState(txt(gmdLote) || '0,600');
   const [g2, setG2] = useState('0,800');
   const [custo, setCusto] = useState(txt(a ? custoDiaCabeca(a) : null, 2));
-  const r = seMudarGmd(num(peso) ?? 0, num(alvo) ?? 0, num(g1) ?? 0, num(g2) ?? 0, num(custo) ?? 0);
+  const r = seMudarGmd(num(peso) ?? 0, num(alvo) ?? 0, num(g1) ?? 0, num(g2) ?? 0, numReais(custo) ?? 0);
   const hoje = hojeISO();
-  const e = { peso: num(peso) ?? 0, alvo: num(alvo) ?? 0, gmdAgora: num(g1) ?? 0, gmdNovo: num(g2) ?? 0, custoDia: num(custo) ?? 0, lote: a?.info.lote.nome, cabecas: a?.dre.cabecasAtuais };
+  const e = { peso: num(peso) ?? 0, alvo: num(alvo) ?? 0, gmdAgora: num(g1) ?? 0, gmdNovo: num(g2) ?? 0, custoDia: numReais(custo) ?? 0, lote: a?.info.lote.nome, cabecas: a?.dre.cabecasAtuais };
   return (
     <>
       <div className="cartao">
@@ -108,7 +108,7 @@ function SimSegurar({ a, precoArroba, rendimento }: { a: AnaliseLote | null; pre
   const [hojeP, setHojeP] = useState(txt(precoArroba, 2));
   const [trav, setTrav] = useState(txt(precoArroba, 2));
   const [custo, setCusto] = useState(txt(a ? custoDiaCabeca(a) : null, 2));
-  const p = { pesoHoje: num(peso) ?? 0, gmd: num(gmd) ?? 0, dias: Math.round(num(dias) ?? 0), rendimento, arrobaHoje: num(hojeP) ?? 0, arrobaTravada: num(trav) ?? 0, custoDiaCab: num(custo) ?? 0 };
+  const p = { pesoHoje: num(peso) ?? 0, gmd: num(gmd) ?? 0, dias: Math.round(num(dias) ?? 0), rendimento, arrobaHoje: numReais(hojeP) ?? 0, arrobaTravada: numReais(trav) ?? 0, custoDiaCab: numReais(custo) ?? 0 };
   const ok = p.pesoHoje > 0 && p.dias > 0 && p.arrobaHoje > 0 && p.arrobaTravada > 0;
   const r = ok ? seSegurar(p) : null;
   const e = { ...p, lote: a?.info.lote.nome, cabecas: a?.dre.cabecasAtuais };
@@ -140,9 +140,9 @@ function SimCompra({ precoArroba, rendimento, oportunidade }: { precoArroba: num
   });
   const set = (k: keyof typeof v) => (x: string) => setV((o) => ({ ...o, [k]: x }));
   const e = {
-    pesoEntrada: num(v.peso) ?? 0, precoCompra: num(v.preco) ?? 0, dias: Math.round(num(v.dias) ?? 0), precoArroba: num(v.arroba) ?? 0,
+    pesoEntrada: num(v.peso) ?? 0, precoCompra: numReais(v.preco) ?? 0, dias: Math.round(num(v.dias) ?? 0), precoArroba: numReais(v.arroba) ?? 0,
     custoKgSuplemento: num(v.sup) ?? 0, consumoPctPV: (num(v.consumo) ?? 0) / 100, gmd: num(v.gmd) ?? 0, rendimento: (num(v.rend) ?? 0) / 100,
-    maoObraMes: num(v.mao) ?? 0, outrosCab: num(v.outros) ?? 0, oportunidadeMes: (num(v.op) ?? 0) / 100,
+    maoObraMes: numReais(v.mao) ?? 0, outrosCab: numReais(v.outros) ?? 0, oportunidadeMes: (num(v.op) ?? 0) / 100,
   };
   const cab = Math.max(1, Math.round(num(v.cab) ?? 1));
   const ok = e.pesoEntrada > 0 && e.precoCompra > 0 && e.dias > 0 && e.precoArroba > 0 && e.rendimento > 0;

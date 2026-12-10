@@ -1880,6 +1880,11 @@ function confere(cond, msg) {
       const aviso = await p8.locator('.toast.erro').innerText().catch(() => '');
       confere(/fora do limite/.test(aviso), `gravação recusada aparece no aviso (${aviso.replace(/\s+/g, ' ').trim()})`);
       await p8.screenshot({ path: path.join(FOTOS, '40-gravacao-recusada.png') });
+      // campo de R$: "3.000" é três mil (decisão do Luiz em 2026-12-10); antes gravava R$ 3,00
+      await campos.nth(1).fill('3.000');
+      await p8.getByRole('button', { name: /Salvar custo fixo/ }).click();
+      await p8.getByText(/R\$\s3\.000,00\/mês/).first().waitFor({ timeout: 8000 }).catch(() => {});
+      confere(await p8.getByText(/R\$\s3\.000,00\/mês/).count() > 0, 'custo fixo "3.000" grava R$ 3.000,00 por mês');
       // fórmula em kg com 1.400 kg de um ingrediente: abrir e só tocar em Salvar não pode mudar a quantidade
       // (o campo vinha "1.400" e era lido como 1,4 kg)
       await p8.goto(URL + '#/nutricao');

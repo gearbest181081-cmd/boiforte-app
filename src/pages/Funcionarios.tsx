@@ -8,7 +8,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirRegistro, type Funcionario } from '../db';
 import { custoMensalFuncionario, folhaAtiva } from '../financeiro';
 import { fmtData, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
+import { CampoData, CampoEscolha, CampoNumero, CampoTexto, numReais, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 import { criarConvite, equipe, mudarPapel, NOME_PLANO, planoDaFazenda, PRECO_PESSOA_EXTRA, removerMembro, type Membro, type PlanoFazenda } from '../nuvem/cliente';
@@ -125,9 +125,9 @@ function Formulario({ f }: { f: Funcionario | null }) {
   const [obs, setObs] = useState(f?.obs ?? '');
   const [usuarioId, setUsuarioId] = useState<string>(f?.usuarioId ?? '');
 
-  const custo = (num(salario) ?? 0) + (num(encargos) ?? 0);
+  const custo = (numReais(salario) ?? 0) + (numReais(encargos) ?? 0);
   const calc13 = () => {
-    const s = num(salario);
+    const s = numReais(salario);
     if (!s) return aviso('Informe o salário primeiro.', true);
     setEncargos(String(Math.round(s * PCT_13_FERIAS * 100) / 100).replace('.', ','));
   };
@@ -136,7 +136,7 @@ function Formulario({ f }: { f: Funcionario | null }) {
   const voltarLista = () => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : nav('/funcionarios', { replace: true }));
 
   const salvar = async () => {
-    const s = num(salario), e = encargos.trim() ? num(encargos) : 0;
+    const s = numReais(salario), e = encargos.trim() ? numReais(encargos) : 0;
     if (!nome.trim()) return aviso('Informe o nome.', true);
     if (!funcao.trim()) return aviso('Informe a função. Ex.: vaqueiro.', true);
     if (s == null || s < 0) return aviso('Informe o salário por mês.', true);
