@@ -132,7 +132,7 @@ export const ITENS_MENU: ItemMenu[] = [
   { id: 'lixeira', icone: '🗑️', titulo: 'Lixeira', descricao: 'Trazer de volta o que foi apagado sem querer', para: '/lixeira', secao: 'dados',
     palavras: 'lixeira apagado apaguei apagar recuperar restaurar desfazer sumiu excluido' },
   { id: 'instalar', icone: '📲', titulo: 'Instalar no celular', descricao: 'Pôr o app na tela inicial do celular e abrir sem internet', para: '/mais?ver=instalar', secao: 'dados',
-    palavras: 'instalar tela inicial icone atalho baixar app aplicativo' },
+    palavras: 'instalar tela inicial icone atalho baixar app aplicativo iphone ipad safari compartilhar android' },
   { id: 'exemplo', icone: '🧪', titulo: 'Ver um exemplo pronto', descricao: 'Fazenda de exemplo para conhecer o app', para: '/mais?ver=exemplo', secao: 'dados',
     palavras: 'exemplo conhecer testar demonstracao treinar aprender' },
   { id: 'voz', icone: '🎤', titulo: 'Como escrever falando', descricao: 'Toque no microfone verde de qualquer campo e fale', para: '/mais?ver=voz', secao: 'dados',

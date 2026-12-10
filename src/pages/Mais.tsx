@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, exportarBackup, lerArquivoBackup, lerConfig, lerConfigFin } from '../db';
+import { ComoInstalar } from '../components/Instalar';
 import { BotaoExemplo, MenuFuncoes, useRolarAoAbrir } from '../components/MenuFuncoes';
 import { apagarTodosOsDados, trocarPeloArquivo } from '../lixeira';
 import { desligarFazenda, fazendaLigada } from '../nuvem/sinc';
@@ -12,8 +13,6 @@ export function Mais() {
   const aviso = useAviso();
   const nav = useNavigate();
   const arquivo = useRef<HTMLInputElement>(null);
-  const [instalar, setInstalar] = useState<any>(null);
-  const [instalado, setInstalado] = useState(false);
   const [espaco, setEspaco] = useState<string>('');
   const nuvem = useEstadoNuvem();
   const papel = usePapel();
@@ -21,13 +20,9 @@ export function Mais() {
   useRolarAoAbrir();
 
   useEffect(() => {
-    const h = (e: Event) => { e.preventDefault(); setInstalar(e); };
-    window.addEventListener('beforeinstallprompt', h);
-    setInstalado(window.matchMedia?.('(display-mode: standalone)').matches ?? false);
     navigator.storage?.estimate?.().then((e) => {
       if (e.usage != null) setEspaco(`${(e.usage / 1024 / 1024).toFixed(1).replace('.', ',')} MB usados`);
     }).catch(() => {});
-    return () => window.removeEventListener('beforeinstallprompt', h);
   }, []);
 
   const baixar = async () => {
@@ -83,16 +78,7 @@ export function Mais() {
         {veDinheiro && <ConfigFinanceira />}
         <div className="cartao" id="aj-instalar">
           <h3>Instalar no celular</h3>
-          {instalado ? <p className="mudo">O BoiForte já está instalado neste celular. Abra pelo ícone na tela inicial.</p> : (
-            <>
-              <p className="mudo">Coloca o BoiForte na tela inicial e abre sem internet.</p>
-              {instalar ? (
-                <button className="btn largo" onClick={async () => { instalar.prompt(); await instalar.userChoice; setInstalar(null); }}>Instalar BoiForte</button>
-              ) : (
-                <p style={{ fontSize: 16 }}>No Android (Chrome): menu <b>⋮</b> → <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.<br />No iPhone (Safari): botão <b>Compartilhar</b> → <b>Adicionar à Tela de Início</b>.</p>
-              )}
-            </>
-          )}
+          <ComoInstalar />
         </div>
 
         <div className="cartao" id="aj-copia">

@@ -371,3 +371,9 @@ table.tab.quanto-sai th.n { font-size: 14px; }
 /* Quanto custou cada fase (RIP, TIP...) */
 table.tab.custo-fases td b { font-size: 16px; }
 table.tab.custo-fases td.n { white-space: nowrap; }
+
+/* Pôr na tela inicial (iPhone: passo a passo) */
+.aviso-instalar { border: 2px solid var(--verde); }
+.passos-instalar { padding-left: 24px; margin: 12px 0; font-size: 17px; }
+.passos-instalar li { margin-bottom: 10px; }
+.passos-instalar .mudo { font-size: 15px; }

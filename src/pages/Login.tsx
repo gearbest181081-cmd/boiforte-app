@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Entrar } from '../components/Entrar';
+import { AvisoInstalar } from '../components/Instalar';
 import {
   definirSenha, entrarCom, NOME_PROVEDOR, problemaNaSenha, provedoresGuardados, provedoresLigados, sair, SENHA_MINIMA, ultimoEmail,
   type Conta, type Provedor,
@@ -62,6 +63,7 @@ function TelaEntrada() {
         <h1 className="entrada-placa"><img className="entrada-logo" src="./logo-verde.webp" alt="BoiForte: gestão de cria, recria e engorda" width={300} height={90} /></h1>
       </div>
       <main className="entrada entrada-painel" data-testid="telaEntrada">
+        <AvisoInstalar />
         <h2>Entre ou crie sua conta</h2>
         {temSocial && (
           <>
