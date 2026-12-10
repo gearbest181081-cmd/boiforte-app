@@ -42,9 +42,14 @@ export interface BlocoIndicadores { tipo: 'indicadores'; titulo?: string; itens:
 export interface BlocoCurva { tipo: 'curva'; titulo: string; pontos: PontoPeso[]; gmdMeta?: number | null; pesoAlvo?: number | null; projecao?: Projecao | null }
 /** GMD de cada período em barras (só no PDF). */
 export interface BlocoBarras { tipo: 'barras'; titulo: string; periodos: { ate: string; gmd: number | null }[]; gmdMeta?: number | null }
-/** Parágrafo de aviso (só no PDF). */
-export interface BlocoTexto { tipo: 'texto'; titulo?: string; texto: string; nivel?: 'ruim' | 'atencao' | 'bom' }
-export type Bloco = Tabela | BlocoIndicadores | BlocoCurva | BlocoBarras | BlocoTexto;
+/**
+ * Parágrafo de aviso (só no PDF). tam: tamanho da letra (padrão 9,5).
+ * paragrafos: respeita as quebras de linha do texto (o que a pessoa escreveu em várias linhas).
+ */
+export interface BlocoTexto { tipo: 'texto'; titulo?: string; texto: string; nivel?: 'ruim' | 'atencao' | 'bom'; tam?: number; paragrafos?: boolean }
+/** Fotos (JPEG) lado a lado, duas por linha; uma só ocupa a largura toda (só no PDF). */
+export interface BlocoFotos { tipo: 'fotos'; titulo?: string; fotos: Uint8Array[] }
+export type Bloco = Tabela | BlocoIndicadores | BlocoCurva | BlocoBarras | BlocoTexto | BlocoFotos;
 const ehTabela = (b: Bloco): b is Tabela => !b.tipo || b.tipo === 'tabela';
 
 // ---------- Excel ----------
@@ -225,6 +230,38 @@ function quebrarLinhas(s: string, larg: number, tam: number): string[] {
   return out.map((l) => cortar(l, larg, tam));
 }
 
+/** Tamanho e cores de um JPEG, lidos do cabeçalho (marcador SOF). null se não for um JPEG que o PDF abra. */
+export function infoJpeg(b: Uint8Array): { largura: number; altura: number; cores: 1 | 3 | 4; adobe: boolean } | null {
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let i = 2, adobe = false;
+  while (i + 4 <= b.length) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1];
+    if (m === 0xff) { i++; continue; } // preenchimento
+    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; } // marcadores sem tamanho
+    const tam = (b[i + 2] << 8) | b[i + 3];
+    if (tam < 2) return null;
+    if (m === 0xee && b[i + 4] === 0x41 && b[i + 5] === 0x64 && b[i + 6] === 0x6f && b[i + 7] === 0x62 && b[i + 8] === 0x65) adobe = true; // "Adobe"
+    // SOF0..SOF15, menos DHT (C4), JPG (C8) e DAC (CC); aritmético (C9+) o leitor de PDF também abre
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      if (i + 9 >= b.length) return null;
+      const altura = (b[i + 5] << 8) | b[i + 6], largura = (b[i + 7] << 8) | b[i + 8], cores = b[i + 9];
+      if (!largura || !altura || (cores !== 1 && cores !== 3 && cores !== 4)) return null;
+      return { largura, altura, cores, adobe };
+    }
+    if (m === 0xda || m === 0xd9) return null; // começou a imagem (ou acabou) sem dizer o tamanho
+    i += 2 + tam;
+  }
+  return null;
+}
+
+/** Bytes para o "um caractere por byte" que o PDF é montado (em pedaços, para foto grande não estourar a pilha). */
+function bytesParaTexto(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
+  return s;
+}
+
 // Cores do PDF (RGB de 0 a 1), as mesmas da tela.
 const COR = { verde: '0.18 0.49 0.2', verdeTitulo: '0.11 0.37 0.13', vermelho: '0.78 0.16 0.16', ouro: '0.72 0.53 0.04', cinza: '0.4 0.4 0.4', grade: '0.86 0.86 0.86', fundo: '0.95 0.97 0.95', aviso: '0.6 0.4 0', avisoFundo: '1 0.96 0.86', ruimFundo: '1 0.92 0.92', bomFundo: '0.91 0.96 0.91' };
 
@@ -232,6 +269,8 @@ export function gerarPdf(titulo: string, subtitulo: string, blocos: Bloco[]): Ui
   const W = 595, H = 842, M = 36, rodape = 30;
   const util = W - 2 * M;
   const paginas: string[] = [];
+  // Fotos dos blocos de fotos: Im2, Im3... (Im1 é o logotipo).
+  const imagens: { dados: Uint8Array; info: NonNullable<ReturnType<typeof infoJpeg>> }[] = [];
   let ops: string[] = [];
   let y = 0;
   const txt = (x: number, yy: number, s: string, tam: number, negrito = false, cor = '0 0 0') =>
@@ -415,17 +454,66 @@ export function gerarPdf(titulo: string, subtitulo: string, blocos: Bloco[]): Ui
   };
 
   const desenharTexto = (b: BlocoTexto) => {
-    const tam = 9.5;
-    const linhas = quebrarLinhas(b.texto, util - 20, tam);
-    const h = 12 + linhas.length * (tam + 3) + (b.titulo ? 14 : 0);
-    precisa(h + 6);
+    const tam = b.tam ?? 9.5, passo = tam + 3, tamTit = 10.5;
+    const linhas = b.paragrafos
+      ? b.texto.replace(/\r/g, '').split('\n').reduce<string[]>((ls, p) => {
+        const q = quebrarLinhas(p, util - 20, tam);
+        // linha em branco vira um espaço (mas não várias seguidas)
+        if (!q.length) { if (ls.length && ls[ls.length - 1] !== '') ls.push(''); } else ls.push(...q);
+        return ls;
+      }, []).filter((l, i, ls) => l !== '' || i < ls.length - 1)
+      : quebrarLinhas(b.texto, util - 20, tam);
     const fundo = b.nivel === 'ruim' ? COR.ruimFundo : b.nivel === 'atencao' ? COR.avisoFundo : b.nivel === 'bom' ? COR.bomFundo : COR.fundo;
     const cor = b.nivel === 'ruim' ? COR.vermelho : b.nivel === 'atencao' ? COR.aviso : b.nivel === 'bom' ? COR.verdeTitulo : '0 0 0';
-    retangulo(M, y - h, util, h, fundo);
-    let yy = y - 6;
-    if (b.titulo) { txt(M + 10, yy - 10, b.titulo, 10.5, true, cor); yy -= 14; }
-    for (const l of linhas) { txt(M + 10, yy - tam, l, tam, false, cor); yy -= tam + 3; }
-    y -= h + 8;
+    // Cabe numa página: vai inteiro (passa para a próxima se precisar). Texto maior que uma página continua
+    // na seguinte, cada pedaço com o seu fundo.
+    const hTodo = 12 + linhas.length * passo + (b.titulo ? 14 : 0);
+    if (hTodo + 6 <= H - M - 28 - (M + rodape)) precisa(hTodo + 6);
+    let resto = linhas, primeiro = true;
+    for (;;) {
+      const cab = primeiro && b.titulo ? 14 : 0;
+      const cabe = Math.floor((y - (M + rodape) - 18 - cab) / passo);
+      // começa na página seguinte se não couber nem o começo (ou o texto todo, se for curto)
+      if (cabe < Math.min(3, resto.length) && y < H - M - 40) { novaPagina(); continue; }
+      const parte = resto.slice(0, Math.max(1, cabe));
+      resto = resto.slice(parte.length);
+      const h = 12 + parte.length * passo + cab;
+      retangulo(M, y - h, util, h, fundo);
+      let yy = y - 6;
+      if (cab) { txt(M + 10, yy - 10, b.titulo!, tamTit, true, cor); yy -= 14; }
+      for (const l of parte) { if (l) txt(M + 10, yy - tam, l, tam, false, cor); yy -= passo; }
+      y -= h + (resto.length ? 0 : 8);
+      primeiro = false;
+      if (!resto.length) break;
+      novaPagina();
+    }
+  };
+
+  const desenharFotos = (b: BlocoFotos) => {
+    const gap = 8;
+    const fotos = b.fotos.map((dados) => ({ dados, info: infoJpeg(dados) }));
+    const boas = fotos.filter((f): f is { dados: Uint8Array; info: NonNullable<typeof f.info> } => !!f.info);
+    const sozinha = boas.length === 1;
+    const lw = sozinha ? util : (util - gap) / 2;
+    const hMax = sozinha ? 340 : 300; // foto em pé não ocupa a página inteira; anotação com uma foto cabe numa folha
+    if (b.titulo) { precisa(20 + 80); y -= 6; tituloBloco(b.titulo); }
+    for (let i = 0; i < boas.length; i += 2) {
+      const linhaFotos = boas.slice(i, i + 2).map((f) => {
+        const k = Math.min(lw / f.info.largura, hMax / f.info.altura);
+        return { ...f, w: f.info.largura * k, h: f.info.altura * k };
+      });
+      const h = Math.max(...linhaFotos.map((f) => f.h));
+      precisa(h + gap);
+      linhaFotos.forEach((f, k) => {
+        imagens.push({ dados: f.dados, info: f.info });
+        const x = M + k * (lw + gap) + (lw - f.w) / 2;
+        ops.push(`q ${f.w.toFixed(2)} 0 0 ${f.h.toFixed(2)} ${x.toFixed(2)} ${(y - h + (h - f.h) / 2).toFixed(2)} cm /Im${imagens.length + 1} Do Q`);
+      });
+      y -= h + gap;
+    }
+    const ruins = fotos.length - boas.length;
+    if (ruins) { precisa(14); txt(M + 2, y - 9, ruins === 1 ? 'Uma foto não pôde entrar no PDF.' : `${ruins} fotos não puderam entrar no PDF.`, 9, false, COR.cinza); y -= 14; }
+    y -= 6;
   };
 
   for (const b of blocos) {
@@ -434,6 +522,7 @@ export function gerarPdf(titulo: string, subtitulo: string, blocos: Bloco[]): Ui
     else if (b.tipo === 'curva') desenharCurva(b);
     else if (b.tipo === 'barras') desenharBarras(b);
     else if (b.tipo === 'texto') desenharTexto(b);
+    else if (b.tipo === 'fotos') desenharFotos(b);
   }
   paginas.push(ops.join('\n'));
 
@@ -445,14 +534,21 @@ export function gerarPdf(titulo: string, subtitulo: string, blocos: Bloco[]): Ui
   objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
   objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
   const imgNum = 5 + paginas.length * 2;
+  const xobjs = [`/Im1 ${imgNum} 0 R`, ...imagens.map((_, i) => `/Im${i + 2} ${imgNum + 1 + i} 0 R`)].join(' ');
   paginas.forEach((conteudo, i) => {
     const num = `${i + 1} / ${paginas.length}`;
     const c = `${conteudo}\nBT 0.4 0.4 0.4 rg /F1 8 Tf ${(W - M - larguraTexto(num, 8)).toFixed(2)} ${M - 10} Td (${num}) Tj ET`;
-    objs[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Im1 ${imgNum} 0 R >> >> /Contents ${6 + i * 2} 0 R >>`;
+    objs[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${xobjs} >> >> /Contents ${6 + i * 2} 0 R >>`;
     objs[6 + i * 2] = `<< /Length ${c.length} >>\nstream\n${c}\nendstream`;
   });
   const jpeg = atob(MARCA_PDF.jpegBase64); // bytes do JPEG, um caractere por byte, como o resto do arquivo
   objs[imgNum] = `<< /Type /XObject /Subtype /Image /Width ${MARCA_PDF.largura} /Height ${MARCA_PDF.altura} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n${jpeg}\nendstream`;
+  imagens.forEach(({ dados, info }, i) => {
+    const cs = info.cores === 1 ? '/DeviceGray' : info.cores === 4 ? '/DeviceCMYK' : '/DeviceRGB';
+    // JPEG CMYK do Photoshop (marcador "Adobe") guarda as cores invertidas
+    const dec = info.cores === 4 && info.adobe ? ' /Decode [1 0 1 0 1 0 1 0]' : '';
+    objs[imgNum + 1 + i] = `<< /Type /XObject /Subtype /Image /Width ${info.largura} /Height ${info.altura} /ColorSpace ${cs} /BitsPerComponent 8${dec} /Filter /DCTDecode /Length ${dados.length} >>\nstream\n${bytesParaTexto(dados)}\nendstream`;
+  });
   let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
   const offsets: number[] = [];
   for (let i = 1; i < objs.length; i++) {

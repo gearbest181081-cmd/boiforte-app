@@ -764,6 +764,10 @@ function confere(cond, msg) {
     confere(true, 'foto abre em tela cheia');
     await page.getByRole('button', { name: 'Fechar' }).click();
     await foto('22-anotacao-detalhe');
+    const pdfAnot = await baixarPdfSim(page, /^anotacao-cerca-caida-perto-da-porteira-\d{4}-\d{2}-\d{2}\.pdf$/, 'pdf-anotacao.pdf', 'pdfAnotacao');
+    const pdfAnotTxt = require('node:fs').readFileSync(pdfAnot).toString('latin1');
+    confere((pdfAnotTxt.match(/\/DCTDecode/g) || []).length === 2 && pdfAnotTxt.includes('Cerca ca\xedda perto da porteira') && pdfAnotTxt.includes('Retiro de cima') && pdfAnotTxt.includes('URGENTE'),
+      'PDF da anotação leva o texto, o lugar, a urgência e a foto (sem internet)');
     await page.getByRole('button', { name: '✓ Marcar como feita' }).click();
     await page.getByRole('button', { name: 'Voltar para "a fazer"' }).waitFor();
     await page.getByRole('button', { name: 'Voltar', exact: true }).click();
