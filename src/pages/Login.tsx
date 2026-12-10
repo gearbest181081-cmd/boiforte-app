@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Entrar } from '../components/Entrar';
+import { AvisoInstalar } from '../components/Instalar';
 import {
   definirSenha, entrarCom, NOME_PROVEDOR, problemaNaSenha, provedoresGuardados, provedoresLigados, sair, SENHA_MINIMA, ultimoEmail,
   type Conta, type Provedor,
@@ -64,6 +65,7 @@ function TelaEntrada() {
         <p>Cria, recria e engorda na palma da mão</p>
       </div>
       <main className="entrada entrada-painel" data-testid="telaEntrada">
+        <AvisoInstalar />
         <h2>Entre ou crie sua conta</h2>
         {temSocial && (
           <>

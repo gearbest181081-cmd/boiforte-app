@@ -10,6 +10,7 @@ import { ordenarAlertas } from '../alertas';
 import { fmtData, fmtGmd, fmtKg, fmtNum, hojeISO } from '../calc';
 import { pesoAlvoDoLote } from '../fases';
 import { Indicador, Topo } from '../components/ui';
+import { AvisoInstalar } from '../components/Instalar';
 import { usePapel } from '../nuvem/useNuvem';
 import { nuvemConfigurada } from '../nuvem/cliente';
 import { contarAnotacoes } from '../anotacoes';
@@ -36,6 +37,7 @@ export function Inicio() {
       <>
         <Topo titulo="BoiForte" voltar={false} />
         <main>
+          <AvisoInstalar />
           <div className="vazio">
             <div className="grande">🐂</div>
             <h2>Bem-vindo ao BoiForte</h2>
@@ -76,6 +78,8 @@ export function Inicio() {
         </div>
 
         {papel === 'consultor' && <div className="dica">Você está como consultor: pode olhar tudo, mas o que mudar aqui não vai para a fazenda.</div>}
+
+        <AvisoInstalar />
 
         <Atalhos />
 
