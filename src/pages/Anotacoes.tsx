@@ -14,6 +14,8 @@ import { armazemNuvem, nuvemConfigurada } from '../nuvem/cliente';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { nomeParaMostrar, useSessao } from '../nuvem/sessao';
 import { idDaRota } from '../navegacao';
+import { BotaoPdf } from '../components/BotaoPdf';
+import { pdfAnotacao } from '../anotacaoPdf';
 
 type Lugares = { modulos: Modulo[]; piquetes: Piquete[] };
 function useLugares(): Lugares | undefined {
@@ -157,6 +159,12 @@ export function AnotacaoDetalhe() {
   const lugares = useLugares();
   const { grava, podeApagar, eu } = usePermissoes();
   const [cheia, setCheia] = useState<string | null>(null);
+  // Bytes das fotos guardadas no celular, já prontos para o PDF (o toque no botão precisa abrir o compartilhar
+  // na hora; o iPhone não deixa se antes tiver que esperar). Quando a miniatura baixa uma foto da nuvem, entra aqui.
+  const fotosPdf = useLiveQuery(async () => {
+    const ids = (a?.fotos ?? []).map((f) => f.foto);
+    return (await db.fotosAnotacao.bulkGet(ids)).map((f) => (f?.dados && f.estado !== 'apagar' ? new Uint8Array(f.dados) : null));
+  }, [a]);
   if (a === undefined) return <Topo titulo="Anotação" voltar />;
   if (a === null) {
     return (<><Topo titulo="Anotação" voltar /><main><p className="mudo">Esta anotação foi apagada.</p><Link to="/anotacoes" className="btn sec largo">Ver anotações</Link></main></>);
@@ -194,6 +202,8 @@ export function AnotacaoDetalhe() {
             <Link to={`/anotacoes/${a.id}/editar`} className="btn sec">Editar</Link>
           </div>
         )}
+        <BotaoPdf nome="pdfAnotacao" sobre="desta anotação" pronto={!!fotosPdf} faltando="Carregando as fotos…"
+          gerar={(hoje) => pdfAnotacao(a, lugar(a, lugares), fotosPdf ?? [], hoje)} />
         {podeApagar(a) && <button className="btn perigo pequeno" onClick={apagar}>Apagar anotação</button>}
         {cheia && <FotoTelaCheia url={cheia} fechar={() => setCheia(null)} />}
       </main>
