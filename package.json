@@ -9,7 +9,6 @@
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint . --max-warnings 0",
-    "cobertura": "vitest run --coverage --coverage.include='src/**' --coverage.exclude='src/**/*.test.ts' --coverage.reporter=text-summary --coverage.reporter=json-summary",
     "e2e": "node e2e/run.cjs",
     "gerar-funcoes": "node scripts/funcaoUnica.mjs --resumo",
     "gerar-sql": "ATUALIZAR_SQL=1 vitest run src/nuvem/servidor.test.ts -t \"SQL das regras\""
@@ -31,7 +30,6 @@
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "4.3.4",
-    "@vitest/coverage-v8": "2.1.8",
     "esbuild": "0.21.5",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
