@@ -1427,7 +1427,10 @@ function confere(cond, msg) {
       await p4.screenshot({ fullPage: true, path: path.join(FOTOS, '32-nota-repetida.png') });
       // nota por kg (machos e fêmeas)
       // sai e volta para a tela abrir limpa (ir para o mesmo endereço não recria a tela)
+      // espera a tela de Novo Lote sair de verdade: as duas trocas de endereço seguidas podiam chegar juntas
+      // no React, que então nem saía de /lotes/novo e a nota anterior continuava na tela (falhou no main em 2026-12-10)
       await p4.goto(URL + '#/lotes');
+      await p4.getByTestId('arquivoNota').waitFor({ state: 'detached' });
       await p4.goto(URL + '#/lotes/novo');
       await p4.getByTestId('arquivoNota').waitFor({ state: 'attached' });
       confere(!(await p4.getByTestId('resumoNota').count()), 'Novo Lote abre sem a nota anterior');
