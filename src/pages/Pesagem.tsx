@@ -47,7 +47,7 @@ export function Pesagem() {
     }
   }, [lote?.id, animais?.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const anterior = useMemo(() => (pesagens ? resumo(pontosDoLote(pesagens)) : null), [pesagens]);
+  const anterior = useMemo(() => (pesagens ? resumo(pontosDoLote(pesagens, lote)) : null), [pesagens, lote]);
   const pesosValidos = linhas.map((l) => num(l.peso)).filter((x): x is number => x != null && x > 0);
   const qtdNum = num(qtd);
   const mediaAtual = modo === 'media' ? num(pesoMedio)

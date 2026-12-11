@@ -611,7 +611,7 @@ export function MoverGado() {
   useEffect(() => {
     if (lote && dados) {
       setCab(String(lote.qtdCabecas));
-      const pe = pesoEstimado(pontosDoLote(dados.pes.filter((x) => x.loteId === lote.id)), data, lote.gmdMeta);
+      const pe = pesoEstimado(pontosDoLote(dados.pes.filter((x) => x.loteId === lote.id), lote), data, lote.gmdMeta);
       setPeso(pe ? String(Math.round(pe)) : '');
     } else if (grupo && dados) {
       const o = dados.ocupantes.find((x) => x.tipo === 'grupo' && x.id === grupo.id);

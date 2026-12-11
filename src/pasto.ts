@@ -398,7 +398,7 @@ export async function ocupantesAtuais(hoje = hojeISO()): Promise<(Ocupante & { t
   const out: (Ocupante & { tipo: TipoOcupante; id: number; nome: string })[] = [];
   for (const l of lotes) {
     if (l.encerrado || l.piqueteId == null) continue;
-    const peso = pesoEstimado(pontosDoLote(pes.filter((p) => p.loteId === l.id)), hoje, l.gmdMeta);
+    const peso = pesoEstimado(pontosDoLote(pes.filter((p) => p.loteId === l.id), l), hoje, l.gmdMeta);
     const ab = abertas.find((o) => o.tipo === 'lote' && o.ocupanteId === l.id);
     out.push({ tipo: 'lote', id: l.id!, nome: l.nome, piqueteId: l.piqueteId, cabecas: l.qtdCabecas, pesoMedio: peso ?? ab?.pesoMedio ?? null });
   }

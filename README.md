@@ -85,10 +85,18 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
 
 - **Menu** (último botão de baixo, antes chamado "Mais"): todas as funções separadas por assunto, com busca escrevendo ou falando ("vacina", "vender boi", "salário", "diesel"). Cada papel só vê o que pode usar.
 - **Início**: seis atalhos grandes com o que mais se faz no dia a dia, conforme o papel (o vaqueiro vê pesar, vacina, mudar de piquete, anotar, trato e pasto; o dono e o gerente veem venda e lote novo no lugar do trato e do pasto).
-- **Escolher o lote**: vacina ou remédio, venda ou morte, compra de gado, relatório de pesagem e mudança de fase abrem a lista de lotes e vão direto para o formulário certo do lote tocado.
+- **Escolher o lote**: vacina ou remédio, venda ou morte, compra de gado, acrescentar animais, relatório de pesagem e mudança de fase abrem a lista de lotes e vão direto para o formulário certo do lote tocado.
 - **Tela do lote**: logo abaixo de "Nova pesagem", os botões de vacina, venda ou morte e mudar de piquete.
 - **Avisos com seta (›)** levam para onde se resolve: pesar o lote, aba Saúde ou Dinheiro do lote, ficha do piquete, Estoque ou Sanidade.
 - **Fazenda**: o dono e o gerente mudam o nome, o município e a área da fazenda pelo botão "Editar".
+
+## Acrescentar animais a um lote
+
+- Na ficha do lote, em *Outras opções do lote*, o botão **+ Acrescentar animais** (ou *Menu › Acrescentar animais ao lote*): data, cabeças, peso médio dos novos, de onde vieram e a compra deles (dá para ler a nota fiscal). Só o dono e o gerente lançam.
+- O lote soma as cabeças na hora; trato, rateio e diária contam os novos do dia da entrada em diante. No lote pelo peso médio, o app grava a pesagem do lote juntado e **tira do GMD o peso que os novos trouxeram**.
+- Cartão **Antes e depois de acrescentar animais** (Resumo, Dinheiro e PDF): gastos, diária, custo da @ e GMD de cada período, e quanto cada grupo (os do começo e os de cada entrada) já custou por cabeça, com a compra. Os novos não pagam o que foi gasto antes de chegarem.
+- A compra dos novos fica separada da compra do começo do lote. Lançou errado: *Animais acrescentados › Desfazer*.
+- Contas em `src/entradas.ts` e `custosAntesDepois` (`src/financeiro.ts`). Migração `20261211120000_entrada_animais.sql`.
 
 ## Passaporte do boi (exportação para a União Europeia)
 

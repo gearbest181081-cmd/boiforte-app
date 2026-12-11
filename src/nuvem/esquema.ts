@@ -25,7 +25,7 @@ export const REFERENCIAS: Record<string, Referencias> = {
   batidas: { campos: { formulaId: 'formulas' }, listas: { itens: { ingredienteId: 'ingredientes' } } },
   fornecimentos: { campos: { loteId: 'lotes', formulaId: 'formulas' } },
   config: { campos: {} },
-  lancamentos: { campos: { loteId: 'lotes', grupoId: 'grupos', refId: { porCampo: 'origem', mapa: { compra_lote: 'lotes', sanidade: 'sanidade' } } } },
+  lancamentos: { campos: { loteId: 'lotes', grupoId: 'grupos', refId: { porCampo: 'origem', mapa: { compra_lote: 'lotes', entrada_lote: 'lotes', sanidade: 'sanidade' } } } },
   custosFixos: { campos: {} },
   vendas: { campos: { loteId: 'lotes' } },
   sanidade: { campos: { loteId: 'lotes', grupoId: 'grupos', animalId: 'animais' } },

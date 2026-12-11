@@ -99,7 +99,7 @@ export function montarRelatorioPesagem(d: DadosRelatorioPesagem): RelatorioPesag
   const linhas = animal
     ? ordenar(pontosDoAnimal(pesagens, animal.id!)).map((p) => ({ data: p.data, peso: p.peso }))
     : ordenadas.map((p) => ({ data: p.data, peso: p.pesoMedio, cab: p.qtdPesada, obs: p.obs }));
-  const pontos = animal ? pontosDoAnimal(pesagens, animal.id!) : pontosDoLote(pesagens);
+  const pontos = animal ? pontosDoAnimal(pesagens, animal.id!) : pontosDoLote(pesagens, lote);
   const r = resumo(pontos);
   const per = periodos(pontos);
   const alvo = pesoAlvoDoLote(lote); // na Cria não tem peso alvo

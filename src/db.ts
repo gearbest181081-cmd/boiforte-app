@@ -1,6 +1,6 @@
 // Banco de dados local (IndexedDB via Dexie). Tudo fica guardado no próprio celular.
 import Dexie, { type Transaction, type DBCore, type DBCoreMutateRequest, type DBCoreMutateResponse, type DBCoreTransaction, type Middleware, type Table } from 'dexie';
-import { media, ordenar, type PontoPeso } from './calc';
+import { fmtData, media, ordenar, type PontoPeso } from './calc';
 import { calcularFormula, custoKgDaFormula, INGREDIENTES_PADRAO, maoDeObraKg, type FaseFormula, type IngredienteNut, type ItemFormula, type TipoFormula } from './nutricao';
 import { custoMedioEstoque, precoMedioAposCompra, saldo, type TipoMov } from './estoque';
 import { ErroValidacao, MAX_BACKUP_BYTES, MAX_LINHAS_TABELA, trocarFasesAntigas, validarRegistro } from './validar';
@@ -112,10 +112,25 @@ export interface Lote {
   dataSaida?: string | null; // quando o lote acabou (última venda/baixa)
   obs?: string;
   fases?: MudancaFase[]; // histórico: cada vez que o lote mudou de fase (ex.: RIP → TIP)
+  entradas?: EntradaAnimais[]; // animais acrescentados depois que o lote começou (pedido do Luiz, 2026-12-11)
   criadoEm: number;
 }
 /** Uma mudança de fase do lote. "dieta" guarda o nome da dieta que o lote comia ATÉ essa data. */
 export interface MudancaFase { data: string; de: Fase; para: Fase; pesoMedio?: number; dieta?: string }
+/**
+ * Animais acrescentados a um lote que já existia (src/entradas.ts). qtdCabecas do lote já conta com eles.
+ * - cabecasAntes: quantas cabeças o lote tinha nesse dia, antes de juntar.
+ * - pesoMedio: peso médio dos animais que entraram. pesoLote: peso médio do lote nesse dia, antes de juntar (pesado ou
+ *   estimado). Com os dois, o app sabe quanto o peso médio mudou só por causa dos novos e tira isso do GMD.
+ * - criadoEm liga a entrada à compra (lançamento com origem "entrada_lote") e à pesagem que juntou os pesos.
+ */
+export interface EntradaAnimais {
+  data: string; cabecas: number; cabecasAntes: number; pesoMedio?: number | null; pesoLote?: number | null;
+  /** O peso do lote antes de juntar foi estimado pelo app (não foi pesado). */
+  pesoLoteEstimado?: boolean;
+  /** De onde vieram (fazenda, vendedor, leilão). */
+  origem?: string; obs?: string; criadoEm: number;
+}
 /**
  * Animal identificado. Na Recria/Engorda fica num lote (loteId); na Cria fica num grupo de manejo (grupoId).
  * Na desmama o bezerro continua o MESMO registro (sai do grupo e entra no lote), então a rastreabilidade
@@ -251,7 +266,7 @@ export interface Lancamento {
   id?: number; gid?: string; data: string; tipo: 'despesa' | 'receita'; categoria: Categoria; descricao?: string; valor: number;
   loteId?: number | null; // vazio = custo indireto, rateado entre os lotes
   grupoId?: number | null; // custo de um grupo de manejo da Cria (entra no custo do bezerro desmamado)
-  origem?: 'manual' | 'compra_lote' | 'sanidade'; refId?: number; criadoEm: number;
+  origem?: 'manual' | 'compra_lote' | 'entrada_lote' | 'sanidade'; refId?: number; criadoEm: number;
   compraQtd?: number; compraPreco?: number; compraComissao?: number; compraFrete?: number; compraNf?: number;
 }
 export interface CustoFixo { id?: number; gid?: string; nome: string; valorMensal: number; desde: string; ate?: string | null; criadoEm: number }
@@ -638,8 +653,32 @@ export async function registrarPesagemIndividual(loteId: number, data: string, i
   });
 }
 
-export function pontosDoLote(pesagens: Pesagem[]): PontoPeso[] {
-  return ordenar(pesagens.map((p) => ({ data: p.data, peso: p.pesoMedio })));
+/**
+ * Pontos da curva do lote (peso médio de cada pesagem). Com o lote, os animais acrescentados (lote.entradas) entram
+ * como "salto" no peso médio: a mudança que veio dos animais novos, que não é ganho e sai do GMD (saltoDaEntrada).
+ */
+export function pontosDoLote(pesagens: Pesagem[], lote?: Pick<Lote, 'entradas' | 'controle'> | null): PontoPeso[] {
+  const ord = [...pesagens].sort((a, b) => a.data.localeCompare(b.data) || (a.criadoEm ?? 0) - (b.criadoEm ?? 0));
+  const pts: PontoPeso[] = ord.map((p) => ({ data: p.data, peso: p.pesoMedio }));
+  for (const e of lote?.entradas ?? []) {
+    const s = saltoDaEntrada(e, lote!.controle);
+    if (!s) continue;
+    // a primeira pesagem com os animais novos: a do dia da entrada feita junto (ou depois) dela, ou a seguinte
+    const i = ord.findIndex((p) => p.data > e.data || (p.data === e.data && (p.criadoEm ?? 0) >= e.criadoEm));
+    if (i >= 0) pts[i].salto = (pts[i].salto ?? 0) + s;
+  }
+  return ordenar(pts);
+}
+
+/**
+ * Quanto o peso médio do lote muda só por juntar os animais novos (kg). Ex.: 30 cab de 400 kg + 10 de 300 kg →
+ * média 375 kg, salto de −25 kg. 0 sem os dois pesos ou no lote por brinco (lá cada animal tem a própria curva e a
+ * pesagem pode ser de só uma parte do lote).
+ */
+export function saltoDaEntrada(e: Pick<EntradaAnimais, 'cabecas' | 'cabecasAntes' | 'pesoMedio' | 'pesoLote'>, controle?: Controle): number {
+  if (controle === 'individual') return 0;
+  if (!(e.pesoMedio && e.pesoMedio > 0 && e.pesoLote && e.pesoLote > 0 && e.cabecasAntes > 0 && e.cabecas > 0)) return 0;
+  return (e.cabecas * (e.pesoMedio - e.pesoLote)) / (e.cabecasAntes + e.cabecas);
 }
 
 export function pontosDoAnimal(pesagens: Pesagem[], animalId: number): PontoPeso[] {
@@ -1070,6 +1109,11 @@ export async function lerConfigFin() {
   return { oportunidadeMes: o?.valor ?? CONFIG_FIN_PADRAO.oportunidadeMes, comissaoVenda: c?.valor ?? CONFIG_FIN_PADRAO.comissaoVenda };
 }
 
+/** Cabeças com que o lote começou: as de hoje + as que saíram − as que foram acrescentadas depois. */
+export function cabecasDoComeco(lote: Pick<Lote, 'qtdCabecas' | 'entradas'>, saidas: { cabecas: number }[]): number {
+  return Math.max(0, lote.qtdCabecas + saidas.reduce((t, v) => t + v.cabecas, 0) - (lote.entradas ?? []).reduce((t, e) => t + e.cabecas, 0));
+}
+
 /** Lança a compra do lote com a fórmula da planilha (comissão, frete e NF/GTA). */
 export async function registrarCompraLote(loteId: number, d: { data: string; precoCab: number; comissaoPct: number; frete: number; nfGta: number }) {
   if (!(d.precoCab > 0)) throw new ErroValidacao('Informe o preço pago por cabeça.');
@@ -1077,7 +1121,8 @@ export async function registrarCompraLote(loteId: number, d: { data: string; pre
     const lote = await db.lotes.get(loteId);
     if (!lote) throw new ErroValidacao('Lote não encontrado.');
     const vendidas = await db.vendas.where('loteId').equals(loteId).toArray();
-    const qtd = lote.qtdCabecas + vendidas.reduce((t, v) => t + v.cabecas, 0);
+    // só as cabeças do começo do lote: os animais acrescentados depois têm a compra deles (src/entradas.ts)
+    const qtd = cabecasDoComeco(lote, vendidas);
     const valor = custoCompra(qtd, d.precoCab, d.comissaoPct, d.frete, d.nfGta);
     const desc = `${qtd} cab × R$ ${d.precoCab.toLocaleString('pt-BR')} + ${(d.comissaoPct * 100).toLocaleString('pt-BR')}% comissão + frete + NF/GTA`;
     const novo = {
@@ -1100,6 +1145,13 @@ export async function registrarSaida(loteId: number, d: { data: string; tipo: 'v
     if (!Number.isInteger(d.cabecas) || d.cabecas < 1) throw new ErroValidacao('Informe quantas cabeças saíram.');
     if (d.cabecas > lote.qtdCabecas) throw new ErroValidacao(`O lote só tem ${lote.qtdCabecas} cabeças.`);
     if (d.data < lote.dataEntrada) throw new ErroValidacao('A data é antes da entrada do lote.');
+    // Lote que recebeu animais: numa data antes da entrada deles, só os que já estavam podem sair.
+    const entraramDepois = (lote.entradas ?? []).filter((e) => e.data > d.data).reduce((t, e) => t + e.cabecas, 0);
+    if (entraramDepois) {
+      const saiamDepois = (await db.vendas.where('loteId').equals(loteId).toArray()).filter((v) => v.data > d.data).reduce((t, v) => t + v.cabecas, 0);
+      const naData = lote.qtdCabecas + saiamDepois - entraramDepois;
+      if (d.cabecas > naData) throw new ErroValidacao(`Em ${fmtData(d.data)} o lote tinha ${Math.max(0, naData)} cabeças: os animais acrescentados depois dessa data não podem sair nela.`);
+    }
     let valorBruto = 0, valorLiquido = 0;
     if (d.tipo === 'venda') {
       if (!(d.preco! > 0)) throw new ErroValidacao('Informe o preço da venda.');

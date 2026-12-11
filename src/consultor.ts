@@ -41,7 +41,7 @@ export function montarDadosFazenda(t: Tudo, veDinheiro: boolean, hoje = hojeISO(
     const pes = t.pesagens.filter((p) => p.loteId === l.id);
     const info = montarInfo(l, pes, hoje);
     const r = info.resumo;
-    const est = pesoEstimado(pontosDoLote(pes), hoje, l.gmdMeta);
+    const est = pesoEstimado(pontosDoLote(pes, l), hoje, l.gmdMeta);
     const partes = [`- ${l.nome}: ${FASES[l.fase]}, ${SEXOS[l.sexo].toLowerCase()}, ${l.qtdCabecas} cabeças, ${Math.max(0, diasEntre(l.dataEntrada, hoje))} dias no lote`];
     if (r.pesoAtual != null && r.dataUltima) partes.push(`última pesagem ${n1(r.pesoAtual)} kg em ${data(r.dataUltima)}`);
     else partes.push('sem pesagem');

@@ -428,6 +428,14 @@ class Restauracao {
             && (await db.lancamentos.where('[origem+refId]').equals([reg.origem, reg.refId]).first())) {
           throw new ErroValidacao(`Não dá para voltar "${titulo}": ${reg.origem === 'compra_lote' ? 'a compra desse lote' : 'a despesa dessa aplicação'} já está lançada.`);
         }
+        // Compra de animais acrescentados: só volta se a entrada ainda está no lote e não tem outra compra.
+        if (reg.origem === 'entrada_lote' && reg.loteId != null) {
+          const lote = await db.lotes.get(reg.loteId);
+          const e = lote?.entradas?.find((x) => x.criadoEm === reg.criadoEm);
+          if (!e) throw new ErroValidacao(`Não dá para voltar "${titulo}": a entrada desses animais foi desfeita. Para lançar de novo, use "Acrescentar animais" no lote.`);
+          const ja = (await db.lancamentos.where('loteId').equals(reg.loteId).toArray()).some((l) => l.origem === 'entrada_lote' && l.criadoEm === reg.criadoEm);
+          if (ja) throw new ErroValidacao(`Não dá para voltar "${titulo}": a compra dessa entrada já está lançada.`);
+        }
         return true;
       }
       case 'ocupacoes': return this.ajustarOcupacao(reg, titulo);

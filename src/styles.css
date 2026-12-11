@@ -220,6 +220,7 @@ table.tab { width: 100%; border-collapse: collapse; font-size: 16px; font-varian
 table.tab th, table.tab td { text-align: left; padding: 10px 6px; border-bottom: 1px solid var(--borda); }
 table.tab th { font-size: 14px; color: var(--texto-2); font-weight: 600; }
 table.tab td.n, table.tab th.n { text-align: right; }
+table.tab tr.sem-linha td { border-bottom: none; }
 .rolagem { overflow-x: auto; }
 
 .grafico { width: 100%; height: auto; display: block; }

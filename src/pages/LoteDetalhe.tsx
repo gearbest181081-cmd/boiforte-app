@@ -3,8 +3,9 @@ import { idDaRota, useAbaNoEndereco } from '../navegacao';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS, type Lote } from '../db';
-import { custosDasFasesDoLote, montarInfo } from '../hooks';
+import { custosAntesDepoisDoLote, custosDasFasesDoLote, montarInfo } from '../hooks';
 import { CartaoCustoFases } from '../components/CustoFases';
+import { CartaoAntesDepois, CartaoEntradas } from '../components/Entradas';
 import { arrobas, diasEntre, fmtData, fmtGmd, fmtKg, fmtNum, fmtPct, desvioMeta, hojeISO, periodos, resumo } from '../calc';
 import { precoMinimoArrobaAnimal } from '../financeiro';
 import { contaNutricaoDoLote, diasArrobaDoLote, notaQuantoSai, pdfResumoLote, textoDiasArroba, type ContaNutricao } from '../loteResumoPdf';
@@ -35,6 +36,11 @@ export function LoteDetalhe() {
     if (!veDinheiro || !analise || !analise.a.info.lote.fases?.length) return null;
     return custosDasFasesDoLote(analise.t, loteId);
   }, [veDinheiro, analise, loteId]);
+  // Lote que recebeu mais animais: os gastos antes e depois de cada entrada e quanto cada grupo custou por cabeça
+  const antesDepois = useMemo(() => {
+    if (!veDinheiro || !analise || !analise.a.info.lote.entradas?.length) return null;
+    return custosAntesDepoisDoLote(analise.t, loteId);
+  }, [veDinheiro, analise, loteId]);
   // A aba fica no endereço (?aba=saude): o Menu e os avisos abrem direto nela e o Voltar de outra tela volta para ela.
   // ?acao=venda | compra já abre o formulário na aba Dinheiro.
   const { aba: abaPedida, acao, trocar: setAba } = useAbaNoEndereco('resumo');
@@ -62,7 +68,7 @@ export function LoteDetalhe() {
 
   const { info, animais, prop, local, fornecimentos, formula, ingredientes, config } = dados;
   const { lote, resumo: r, projecao: p, alertas, pesagens } = info;
-  const pontos = pontosDoLote(pesagens);
+  const pontos = pontosDoLote(pesagens, lote);
   const per = periodos(pontos).reverse();
   const gmdRef = r.gmdUltimo ?? r.gmdTotal;
   const desvio = desvioMeta(gmdRef, lote.gmdMeta);
@@ -96,7 +102,7 @@ export function LoteDetalhe() {
       <Topo titulo={lote.nome} voltar />
       <main>
         <p className="mudo">
-          {FASES[lote.fase]} · {SEXOS[lote.sexo]} · {lote.qtdCabecas} cab · entrada {fmtData(lote.dataEntrada)}
+          {FASES[lote.fase]} · {SEXOS[lote.sexo]} · {lote.qtdCabecas} cab{lote.entradas?.length ? ` (+${lote.entradas.reduce((t, e) => t + e.cabecas, 0)} acrescentadas)` : ''} · entrada {fmtData(lote.dataEntrada)}
           {prop ? ` · ${prop.nome}` : ''}{local ? ` · ${local}` : ''}
         </p>
 
@@ -158,9 +164,12 @@ export function LoteDetalhe() {
             {pesagens.length > 0 && <Link to={`/lotes/${lote.id}/relatorio`} className="btn sec largo" style={{ marginBottom: 14 }}>Relatório de pesagem (PDF, Excel, WhatsApp)</Link>}
             {(lote.fases?.length ?? 0) > 0 && <CartaoFases lote={lote} pontos={pontos} />}
             {veDinheiro && custoFases && <CartaoCustoFases c={custoFases} precoArroba={analise!.t.precoArroba} rendimento={analise!.t.rendimento} saida={lote.encerrado ? lote.dataSaida : null} />}
+            <CartaoEntradas lote={lote} veDinheiro={veDinheiro} podeMexer={podeMudarFase} />
+            {veDinheiro && antesDepois && <CartaoAntesDepois c={antesDepois} precoArroba={analise!.t.precoArroba} rendimento={analise!.t.rendimento} saida={lote.encerrado ? lote.dataSaida : null} />}
             {lote.obs && <div className="cartao"><b>Observações</b><p>{lote.obs}</p></div>}
             <h2>Outras opções do lote</h2>
             <div className="botoes" style={{ marginTop: 0 }}>
+              {podeMudarFase && <Link to={`/lotes/${lote.id}/entrada`} className="btn sec pequeno" data-testid="acrescentarAnimais">+ Acrescentar animais</Link>}
               {podeMudarFase && <Link to={`/lotes/${lote.id}/fase`} className="btn sec pequeno">{lote.fase === 'rip' ? 'Passar para TIP' : 'Mudar de fase'}</Link>}
               <Link to={`/lotes/${lote.id}/editar`} className="btn sec pequeno">Editar lote</Link>
               <button className="btn sec pequeno" onClick={encerrar}>{lote.encerrado ? 'Reabrir lote' : 'Encerrar lote'}</button>
@@ -169,7 +178,7 @@ export function LoteDetalhe() {
             <BotaoPdf nome="pdfResumoLote" sobre="com todo o resumo do lote" rotulo="Gerar PDF do resumo" fazenda={prop?.nome ?? null}
               gerar={(hoje) => pdfResumoLote({
                 lote, fazenda: prop?.nome, local, resumo: r, projecao: p, alertas, pontos, pesagens, config, nutricao, veDinheiro,
-                precoMinimo: veDinheiro ? precoMinimo : null, custoFases: veDinheiro ? custoFases : null,
+                precoMinimo: veDinheiro ? precoMinimo : null, custoFases: veDinheiro ? custoFases : null, antesDepois: veDinheiro ? antesDepois : null,
               }, hoje)} />
           </>
         )}
@@ -342,7 +351,7 @@ function CartaoNutricao({ lote, n, gmdRef, config }: { lote: Lote; n: ContaNutri
             </div>
             {quanto.ateHoje.geralCab != null && (
               <div className="total-cabeca" data-testid="totalCabeca">
-                <div className="rotulo">Total que cada cabeça já custou até hoje</div>
+                <div className="rotulo">Total que cada cabeça já custou até hoje{lote.entradas?.length ? ' (média do lote)' : ''}</div>
                 <div className="valor" data-testid="gastoCabComCompra">{rs((quanto.ateHoje.compraCab ?? 0) + quanto.ateHoje.geralCab, 0)}</div>
                 {quanto.ateHoje.compraCab != null
                   ? <div className="mudo">compra {rs(quanto.ateHoje.compraCab, 0)} + gastos {rs(quanto.ateHoje.geralCab, 0)}</div>

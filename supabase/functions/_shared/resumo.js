@@ -2,6 +2,7 @@
 // Não edite à mão: mude src/resumoDia.ts e rode o comando de novo. O teste whatsappFuncao.test.ts confere.
 // src/calc.ts
 var DIA_MS = 864e5;
+var saltoDe = (b) => b.salto && Number.isFinite(b.salto) ? b.salto : 0;
 function diaNum(data) {
   const [a, m, d] = data.split("-").map(Number);
   return Math.round(Date.UTC(a, m - 1, d) / DIA_MS);
@@ -16,7 +17,7 @@ function somaDias(data, dias) {
 function gmd(a, b) {
   const dias = diasEntre(a.data, b.data);
   if (dias <= 0) return null;
-  return (b.peso - a.peso) / dias;
+  return (b.peso - a.peso - saltoDe(b)) / dias;
 }
 function ordenar(pontos) {
   return [...pontos].sort((x, y) => diaNum(x.data) - diaNum(y.data));
@@ -29,7 +30,7 @@ function periodos(pontos) {
       de: p[i - 1],
       ate: p[i],
       dias: diasEntre(p[i - 1].data, p[i].data),
-      ganho: p[i].peso - p[i - 1].peso,
+      ganho: p[i].peso - p[i - 1].peso - saltoDe(p[i]),
       gmd: gmd(p[i - 1], p[i])
     });
   }
@@ -43,13 +44,16 @@ function resumo(pontos) {
   const prim = p[0];
   const ult = p[p.length - 1];
   const per = periodos(p);
+  const saltos = p.slice(1).reduce((s, x) => s + saltoDe(x), 0);
+  const ganhoTotal = ult.peso - prim.peso - saltos;
+  const diasTotal = diasEntre(prim.data, ult.data);
   return {
     pesoInicial: prim.peso,
     pesoAtual: ult.peso,
     dataUltima: ult.data,
-    gmdTotal: p.length > 1 ? gmd(prim, ult) : null,
+    gmdTotal: p.length > 1 && diasTotal > 0 ? ganhoTotal / diasTotal : null,
     gmdUltimo: per.length ? per[per.length - 1].gmd : null,
-    ganhoTotal: ult.peso - prim.peso,
+    ganhoTotal,
     diasAcompanhados: diasEntre(prim.data, ult.data)
   };
 }

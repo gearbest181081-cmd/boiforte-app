@@ -7,7 +7,15 @@ export const RENDIMENTO_PADRAO = 0.5;
 export interface PontoPeso {
   data: string; // AAAA-MM-DD
   peso: number; // kg (médio ou individual)
+  /**
+   * Animais acrescentados ao lote antes desta pesagem (e depois da anterior) mudaram o peso médio em tantos kg
+   * (positivo: os novos eram mais pesados). Não é ganho: sai da conta do GMD e do ganho. Ver pontosDoLote (db.ts).
+   */
+  salto?: number;
 }
+
+/** Quanto o peso médio mudou só por causa de animais acrescentados entre a e b (o salto de b). */
+const saltoDe = (b: PontoPeso) => (b.salto && Number.isFinite(b.salto) ? b.salto : 0);
 
 /** Converte AAAA-MM-DD em número de dias (UTC, sem fuso). */
 export function diaNum(data: string): number {
@@ -33,7 +41,7 @@ export function hojeISO(agora: Date = new Date()): string {
 export function gmd(a: PontoPeso, b: PontoPeso): number | null {
   const dias = diasEntre(a.data, b.data);
   if (dias <= 0) return null;
-  return (b.peso - a.peso) / dias;
+  return (b.peso - a.peso - saltoDe(b)) / dias;
 }
 
 export function ordenar(pontos: PontoPeso[]): PontoPeso[] {
@@ -57,7 +65,7 @@ export function periodos(pontos: PontoPeso[]): Periodo[] {
       de: p[i - 1],
       ate: p[i],
       dias: diasEntre(p[i - 1].data, p[i].data),
-      ganho: p[i].peso - p[i - 1].peso,
+      ganho: p[i].peso - p[i - 1].peso - saltoDe(p[i]),
       gmd: gmd(p[i - 1], p[i]),
     });
   }
@@ -82,13 +90,17 @@ export function resumo(pontos: PontoPeso[]): Resumo {
   const prim = p[0];
   const ult = p[p.length - 1];
   const per = periodos(p);
+  // animais acrescentados no caminho mudam o peso médio sem ser ganho: o salto deles sai do ganho e do GMD
+  const saltos = p.slice(1).reduce((s, x) => s + saltoDe(x), 0);
+  const ganhoTotal = ult.peso - prim.peso - saltos;
+  const diasTotal = diasEntre(prim.data, ult.data);
   return {
     pesoInicial: prim.peso,
     pesoAtual: ult.peso,
     dataUltima: ult.data,
-    gmdTotal: p.length > 1 ? gmd(prim, ult) : null,
+    gmdTotal: p.length > 1 && diasTotal > 0 ? ganhoTotal / diasTotal : null,
     gmdUltimo: per.length ? per[per.length - 1].gmd : null,
-    ganhoTotal: ult.peso - prim.peso,
+    ganhoTotal,
     diasAcompanhados: diasEntre(prim.data, ult.data),
   };
 }

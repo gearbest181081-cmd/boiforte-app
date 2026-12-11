@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resumo, projetar, type PontoPeso } from './calc';
-import { custosPorFase, dreLote, precoMinimoVenda, type VendaFin } from './financeiro';
+import { custosAntesDepois, custosPorFase, dreLote, precoMinimoVenda, type VendaFin } from './financeiro';
 import { gerarPdf } from './exportar';
 import type { Formula, Lote } from './db';
 import { INGREDIENTES_PADRAO, type IngredienteNut } from './nutricao';
@@ -162,5 +162,25 @@ describe('PDF do resumo do lote', () => {
     const rip: Lote = { ...lote, fase: 'rip', pesoAlvo: 250, fases: [] };
     const t = pdfTexto(pdfResumoLote({ ...entrada(true), lote: rip }, HOJE));
     expect(t).toContain(noPdf('Hora de passar para a TIP?'));
+  });
+
+  it('lote com animais acrescentados: a lista das entradas e os gastos antes × depois (só quem vê dinheiro)', () => {
+    const ent = { data: '2026-11-01', cabecas: 10, cabecasAntes: 30, pesoMedio: 210, pesoLote: 232, origem: 'Leilão 🐂', criadoEm: 7 };
+    const comEntrada: Lote = { ...lote, qtdCabecas: 40, entradas: [ent] };
+    const lf = { ...loteFin, qtdCabecas: 40, entradas: [ent] };
+    const ls = [...lanc, { data: '2026-11-01', tipo: 'despesa' as const, categoria: 'compra_animais' as const, valor: 25000, loteId: 1, origem: 'entrada_lote', criadoEm: 7 }];
+    const ad = custosAntesDepois({
+      lote: lf, saidas: [], lancamentos: ls, fornecimentos: [{ loteId: 1, data: '2026-10-10', custo: 1000, cabecas: 30 }, { loteId: 1, data: '2026-11-10', custo: 2000, cabecas: 40 }],
+      rateioAte: () => ({ fixos: 0, folha: 0 }), rendimento: 0.5, ate: HOJE, pontos, gmdMeta: 0.75, lancamentosDoLote: ls.map((l, i) => ({ origem: 'manual', criadoEm: i, ...l })), pesoInicial: 200,
+    });
+    const t = pdfTexto(pdfResumoLote({ ...entrada(true), lote: comEntrada, antesDepois: ad }, HOJE));
+    for (const frase of ['40 (10 acrescentadas depois do começo)', 'Animais acrescentados', '30 a 40', 'Leilão', 'Antes e depois de acrescentar animais',
+      'Os 30 do começo', 'Os 10 de 01/11', 'compra R$ 2.500', 'Desde 01/11', 'Total que cada cabeça já custou até hoje (média do lote)']) {
+      expect(t, frase).toContain(noPdf(frase));
+    }
+    const semDinheiro = pdfTexto(pdfResumoLote({ ...entrada(false), lote: comEntrada, antesDepois: ad }, HOJE));
+    expect(semDinheiro).toContain('Animais acrescentados');
+    expect(semDinheiro).not.toContain('Antes e depois');
+    expect(semDinheiro).not.toContain('R$');
   });
 });

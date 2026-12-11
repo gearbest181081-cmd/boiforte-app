@@ -83,6 +83,13 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
     formulaId: ID(false), consumoPctPV: NUM(0, 0.05), encerrado: BOOL, dataSaida: DATA(false), obs: TXT(1000),
     // histórico de fases (ex.: RIP → TIP). A dieta vai pelo nome (texto) para o histórico não quebrar se a fórmula for apagada.
     fases: { t: 'lista', max: 30, item: { data: DATA(), de: ENUM(FASES_ACEITAS_V), para: ENUM(FASES_ACEITAS_V), pesoMedio: NUM(1, 2000), dieta: TXT(80) } },
+    // animais acrescentados depois do começo do lote (src/entradas.ts). criadoEm liga a entrada à compra (entrada_lote).
+    entradas: {
+      t: 'lista', max: 100, item: {
+        data: DATA(), cabecas: NUM(1, 100_000, true, true), cabecasAntes: NUM(0, 1_000_000, true, true), pesoMedio: NUM(1, 2000), pesoLote: NUM(1, 2000),
+        pesoLoteEstimado: BOOL, origem: TXT(80), obs: TXT(300), criadoEm: NUM(0, 4102444800000, true, true),
+      },
+    },
     criadoEm: CRIADO,
   },
   // Animal da Recria/Engorda (loteId) ou da Cria (grupoId). Na desmama o mesmo registro passa do grupo para o lote.
@@ -130,8 +137,8 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
   lancamentos: {
     id: ID(false), data: DATA(), tipo: ENUM(['despesa', 'receita']),
     categoria: ENUM(['compra_animais', 'nutricao', 'pasto', 'sanidade', 'mao_obra', 'frete', 'impostos', 'manutencao', 'combustivel', 'outros', 'venda_animais', 'outras_receitas']),
-    descricao: TXT(120), valor: NUM(0, 1_000_000_000, true), loteId: ID(false), grupoId: ID(false), origem: ENUM(['manual', 'compra_lote', 'sanidade'], false), refId: ID(false), criadoEm: CRIADO,
-    // dados da compra do lote, para o servidor refazer a conta
+    descricao: TXT(120), valor: NUM(0, 1_000_000_000, true), loteId: ID(false), grupoId: ID(false), origem: ENUM(['manual', 'compra_lote', 'entrada_lote', 'sanidade'], false), refId: ID(false), criadoEm: CRIADO,
+    // dados da compra do lote (ou dos animais acrescentados: entrada_lote), para o servidor refazer a conta
     compraQtd: NUM(0, 1_000_000, false, true), compraPreco: NUM(0, 10_000_000), compraComissao: NUM(0, 1), compraFrete: NUM(0, 100_000_000), compraNf: NUM(0, 100_000_000),
   },
   custosFixos: { id: ID(false), nome: TXT(80, true), valorMensal: NUM(0, 100_000_000, true), desde: DATA(), ate: DATA(false), criadoEm: CRIADO },
