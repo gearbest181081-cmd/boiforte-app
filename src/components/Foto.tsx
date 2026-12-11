@@ -1,7 +1,7 @@
 // Botão "ler pela foto": tira/escolhe a foto, diminui no próprio celular e manda para o servidor ler.
 // A leitura acontece no servidor: precisa da nuvem ligada e de internet. Com "sempre", o botão aparece
 // mesmo sem nuvem e explica o que falta.
-import { useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { lerFoto, nuvemConfigurada } from '../nuvem/cliente';
 import { useEstadoNuvem } from '../nuvem/useNuvem';
@@ -40,9 +40,7 @@ export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre, lado = 1600,
   const est = useEstadoNuvem();
   const online = useOnline();
   const ref = useRef<HTMLInputElement>(null);
-  const refGaleria = useRef<HTMLInputElement>(null);
   const [lendo, setLendo] = useState(false);
-  const [pedirGaleria, setPedirGaleria] = useState(false);
   const rotuloGaleria = galeria === true ? '🖼️ Escolher foto da galeria' : galeria || null;
   const ligada = nuvemConfigurada() && !!est?.fazenda;
   const oQue = tipo === 'rotulo' ? 'os valores do rótulo' : tipo === 'brinco' ? 'o número do brinco' : tipo === 'ficha' ? 'os dados ou use uma planilha' : 'o peso que aparece na balança';
@@ -70,18 +68,7 @@ export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre, lado = 1600,
     finally {
       setLendo(false);
       if (ref.current) ref.current.value = '';
-      if (refGaleria.current) refGaleria.current.value = '';
     }
-  };
-  // O clique no seletor tem de sair do toque do produtor: por isso abre direto daqui, sem esperar outra tela.
-  const abrirGaleria = () => {
-    if (galeriaLiberada()) { refGaleria.current?.click(); return; }
-    setPedirGaleria(true);
-  };
-  const permitirGaleria = () => {
-    liberarGaleria();
-    setPedirGaleria(false);
-    refGaleria.current?.click();
   };
   return (
     <>
@@ -90,25 +77,49 @@ export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre, lado = 1600,
         {lendo ? 'Lendo a foto…' : online ? rotulo : `${rotulo} (precisa de internet)`}
       </button>
       {rotuloGaleria && (
-        <>
-          {/* Sem "capture": no celular abre a galeria (ou deixa escolher entre galeria e câmera). */}
-          <input ref={refGaleria} type="file" accept="image/*" hidden data-testid="fotoDaGaleria" onChange={(e) => escolheu(e.target.files?.[0])} />
-          <button className={classe} style={{ marginTop: 8 }} disabled={lendo || !online} onClick={abrirGaleria}>
-            {online ? rotuloGaleria : `${rotuloGaleria} (precisa de internet)`}
-          </button>
-          {pedirGaleria && (
-            <div className="alerta atencao" role="dialog" aria-label="Permitir abrir as fotos" data-testid="pedirGaleria"><span className="ic">🖼️</span><div>
-              <b>Posso abrir as fotos do seu celular?</b>
-              Você escolhe uma foto da tabela. O BoiForteApp só usa a foto que você escolher, para ler os números. As outras fotos não saem do celular. Se o celular perguntar de novo, toque em Permitir.
-              <div className="botoes" style={{ margin: '10px 0 0' }}>
-                <button type="button" className="btn" onClick={permitirGaleria}>Permitir</button>
-                <button type="button" className="btn sec" onClick={() => setPedirGaleria(false)}>Agora não</button>
-              </div>
-            </div></div>
-          )}
-        </>
+        <BotaoGaleria rotulo={online ? rotuloGaleria : `${rotuloGaleria} (precisa de internet)`} classe={classe} estilo={{ marginTop: 8 }}
+          desligado={lendo || !online} aoEscolher={escolheu}
+          explicacao="Você escolhe uma foto da tabela. O BoiForteApp só usa a foto que você escolher, para ler os números. As outras fotos não saem do celular." />
       )}
       {!semAvisoIA && <AvisoIA />}
+    </>
+  );
+}
+
+/** Botão "Escolher foto da galeria": abre as fotos já tiradas do celular. Na primeira vez, o app explica e pede licença
+ *  (fica guardado neste celular, chave boiforte-galeria-ok). Usado na leitura por foto e nos cadastros com foto. */
+export function BotaoGaleria({ rotulo = '🖼️ Escolher foto da galeria', classe = 'btn sec', estilo, desligado, aoEscolher, explicacao, testid = 'fotoDaGaleria' }: {
+  rotulo?: string; classe?: string; estilo?: CSSProperties; desligado?: boolean;
+  aoEscolher: (arquivo?: File) => void | Promise<void>;
+  /** O que o app faz com a foto escolhida (aparece no pedido de licença). */
+  explicacao: string; testid?: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [pedir, setPedir] = useState(false);
+  // O clique no seletor tem de sair do toque do produtor: por isso abre direto daqui, sem esperar outra tela.
+  const abrir = () => {
+    if (galeriaLiberada()) { ref.current?.click(); return; }
+    setPedir(true);
+  };
+  const permitir = () => { liberarGaleria(); setPedir(false); ref.current?.click(); };
+  const escolheu = async (a?: File) => {
+    try { await aoEscolher(a); } finally { if (ref.current) ref.current.value = ''; }
+  };
+  return (
+    <>
+      {/* Sem "capture": no celular abre a galeria (ou deixa escolher entre galeria e câmera). */}
+      <input ref={ref} type="file" accept="image/*" hidden data-testid={testid} onChange={(e) => escolheu(e.target.files?.[0])} />
+      <button type="button" className={classe} style={estilo} disabled={desligado} onClick={abrir}>{rotulo}</button>
+      {pedir && (
+        <div className="alerta atencao" role="dialog" aria-label="Permitir abrir as fotos" data-testid="pedirGaleria" style={{ flexBasis: '100%' }}><span className="ic">🖼️</span><div>
+          <b>Posso abrir as fotos do seu celular?</b>
+          {explicacao} Se o celular perguntar de novo, toque em Permitir.
+          <div className="botoes" style={{ margin: '10px 0 0' }}>
+            <button type="button" className="btn" onClick={permitir}>Permitir</button>
+            <button type="button" className="btn sec" onClick={() => setPedir(false)}>Agora não</button>
+          </div>
+        </div></div>
+      )}
     </>
   );
 }
