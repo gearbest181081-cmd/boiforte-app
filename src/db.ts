@@ -1,6 +1,6 @@
 // Banco de dados local (IndexedDB via Dexie). Tudo fica guardado no próprio celular.
 import Dexie, { type Transaction, type DBCore, type DBCoreMutateRequest, type DBCoreMutateResponse, type DBCoreTransaction, type Middleware, type Table } from 'dexie';
-import { media, ordenar, type PontoPeso } from './calc';
+import { fmtData, media, ordenar, type PontoPeso } from './calc';
 import { calcularFormula, custoKgDaFormula, INGREDIENTES_PADRAO, maoDeObraKg, type FaseFormula, type IngredienteNut, type ItemFormula, type TipoFormula } from './nutricao';
 import { custoMedioEstoque, precoMedioAposCompra, saldo, type TipoMov } from './estoque';
 import { ErroValidacao, MAX_BACKUP_BYTES, MAX_LINHAS_TABELA, trocarFasesAntigas, validarRegistro } from './validar';
@@ -1145,6 +1145,13 @@ export async function registrarSaida(loteId: number, d: { data: string; tipo: 'v
     if (!Number.isInteger(d.cabecas) || d.cabecas < 1) throw new ErroValidacao('Informe quantas cabeças saíram.');
     if (d.cabecas > lote.qtdCabecas) throw new ErroValidacao(`O lote só tem ${lote.qtdCabecas} cabeças.`);
     if (d.data < lote.dataEntrada) throw new ErroValidacao('A data é antes da entrada do lote.');
+    // Lote que recebeu animais: numa data antes da entrada deles, só os que já estavam podem sair.
+    const entraramDepois = (lote.entradas ?? []).filter((e) => e.data > d.data).reduce((t, e) => t + e.cabecas, 0);
+    if (entraramDepois) {
+      const saiamDepois = (await db.vendas.where('loteId').equals(loteId).toArray()).filter((v) => v.data > d.data).reduce((t, v) => t + v.cabecas, 0);
+      const naData = lote.qtdCabecas + saiamDepois - entraramDepois;
+      if (d.cabecas > naData) throw new ErroValidacao(`Em ${fmtData(d.data)} o lote tinha ${Math.max(0, naData)} cabeças: os animais acrescentados depois dessa data não podem sair nela.`);
+    }
     let valorBruto = 0, valorLiquido = 0;
     if (d.tipo === 'venda') {
       if (!(d.preco! > 0)) throw new ErroValidacao('Informe o preço da venda.');
