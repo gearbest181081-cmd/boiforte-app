@@ -165,7 +165,7 @@ function ReceberSozinho({ papel }: { papel: string | null | undefined }) {
   return (
     <div data-testid="receberSozinho">
       {ligado === false && (
-        <div className="dica" data-testid="whatsDesligado">O envio automático ainda está sendo ligado no servidor do BoiForte. Você já pode deixar tudo escolhido;
+        <div className="dica" data-testid="whatsDesligado">O envio automático ainda está sendo ligado no servidor do BoiForteApp. Você já pode deixar tudo escolhido;
           enquanto isso, use o botão “Mandar para o dono”.</div>
       )}
       {meu?.confirmado && <div className="alerta bom"><span className="ic">✅</span><div><b>Recebendo no {mostrarTelefone(meu.telefone)}</b>

@@ -1,4 +1,4 @@
-# Como ligar a nuvem do BoiForte
+# Como ligar a nuvem do BoiForteApp
 
 Sem estes passos o app funciona normalmente, só que sem nuvem (cada celular sozinho).
 Leva uns 30 minutos. Você só faz uma vez.
@@ -80,12 +80,12 @@ No painel do Supabase, em *Authentication*:
 - *Rate Limits*: deixe os limites de login (sign-ins/sign-ups e verificações) em 30 a cada 5 minutos por IP.
   Isso trava quem tenta adivinhar senhas.
 - *Emails › Templates* (só dá para editar com SMTP próprio, ver abaixo):
-  - *Confirm signup* e *Magic Link*: assunto "Confirme seu e-mail no BoiForte", corpo de `supabase/templates/confirmar.html`.
-  - *Reset Password*: assunto "Criar senha nova no BoiForte", corpo de `supabase/templates/nova-senha.html`.
+  - *Confirm signup* e *Magic Link*: assunto "Confirme seu e-mail no BoiForteApp", corpo de `supabase/templates/confirmar.html`.
+  - *Reset Password*: assunto "Criar senha nova no BoiForteApp", corpo de `supabase/templates/nova-senha.html`.
   Sem SMTP próprio, os e-mails chegam com o texto padrão do Supabase (em inglês), mas o link funciona igual.
 - *URL Configuration*: *Site URL* = endereço do app (ex.: `https://SEU-USUARIO.github.io/boiforte-app/`) e em
   *Redirect URLs* o mesmo endereço com `**` no fim.
-- **SMTP próprio** (*Project Settings › Auth › SMTP*, ex.: Resend com o domínio do BoiForte): sem ele o Supabase só
+- **SMTP próprio** (*Project Settings › Auth › SMTP*, ex.: Resend com o domínio do BoiForteApp): sem ele o Supabase só
   manda e-mail para quem é da equipe da conta do Supabase e poucos por hora. Para clientes e funcionários receberem o
   link de primeiro acesso, o SMTP próprio é obrigatório.
 
@@ -100,8 +100,8 @@ Quem entra pelo Google/Apple não precisa criar senha.
 Endereço de volta (vai nos dois): `https://uwrrrwzqdptfyxfeazwt.supabase.co/auth/v1/callback`
 
 ### Google (grátis)
-1. Entre em https://console.cloud.google.com com a sua conta Google e crie um projeto "BoiForte".
-2. *APIs e serviços › Tela de consentimento OAuth* (ou *Google Auth Platform*): tipo **Externo**, nome **BoiForte**, seu e-mail de suporte.
+1. Entre em https://console.cloud.google.com com a sua conta Google e crie um projeto "BoiForteApp".
+2. *APIs e serviços › Tela de consentimento OAuth* (ou *Google Auth Platform*): tipo **Externo**, nome **BoiForteApp**, seu e-mail de suporte.
    Escopos: só `email`, `profile` e `openid` (não pedem verificação do Google). Depois toque em **Publicar app** (sai de "Teste"; senão só entram os e-mails de teste).
 3. *Credenciais › Criar credenciais › ID do cliente OAuth*: tipo **Aplicativo da Web**.
    - Origens JavaScript autorizadas: `https://gearbest181081-cmd.github.io`
@@ -119,7 +119,7 @@ Endereço de volta (vai nos dois): `https://uwrrrwzqdptfyxfeazwt.supabase.co/aut
    arquivo `.p8`, o Key ID e o Team ID (o próprio painel do Supabase explica e tem a ferramenta). Salve.
 3. Esse *Secret Key* da Apple **vence a cada 6 meses**: ponha um lembrete para gerar de novo, senão o botão da Apple para de funcionar.
 
-Se a Apple não for ligada agora, o app mostra só o botão do Google. Depois que o domínio próprio do BoiForte existir, a tela do Google vai
+Se a Apple não for ligada agora, o app mostra só o botão do Google. Depois que o domínio próprio do BoiForteApp existir, a tela do Google vai
 mostrar o nome do domínio no lugar de `uwrrrwzqdptfyxfeazwt.supabase.co`.
 
 ## 4. Função do servidor (leitura por foto)
@@ -136,7 +136,7 @@ supabase secrets set ANTHROPIC_API_KEY=sua-chave-da-anthropic
 - A chave da Anthropic é criada em https://console.anthropic.com. Cada pessoa pode ler até 30 fotos por dia.
 - Sempre que a pasta `supabase/functions` mudar (ex.: a foto da balança com o lote todo), rode de novo `supabase functions deploy ler-foto` (e `supabase functions deploy ndvi --no-verify-jwt`). Não precisa de migração.
 
-### BoiForte Consultor (pergunta por voz)
+### BoiForteApp Consultor (pergunta por voz)
 
 Usa a **mesma chave da Anthropic** da leitura por foto (não precisa de conta nova). Rode no *SQL Editor* a migração
 `20261201120000_consultor.sql` e publique a função:
@@ -160,7 +160,7 @@ O NDVI de cada piquete vem do Sentinel-2 pelo **Copernicus Data Space Ecosystem*
 
 1. Crie uma conta grátis em https://dataspace.copernicus.eu (botão "Register").
 2. Entre no painel do Sentinel Hub em https://shapps.dataspace.copernicus.eu/dashboard → **User settings** → **OAuth clients** → **Create**.
-   Dê um nome (ex.: BoiForte), sem data de validade, e copie o **Client ID** e o **Client secret** (o secret aparece uma vez só).
+   Dê um nome (ex.: BoiForteApp), sem data de validade, e copie o **Client ID** e o **Client secret** (o secret aparece uma vez só).
 3. Publique a função e guarde os segredos:
 
 ```
@@ -197,15 +197,15 @@ Para o resumo chegar **sozinho** (sem ninguém abrir o app), o servidor precisa 
 
      *Avisos:* {{4}}
 
-     Para mudar ou parar estes resumos, abra o BoiForte em Menu > WhatsApp do Dono.
+     Para mudar ou parar estes resumos, abra o BoiForteApp em Menu > WhatsApp do Dono.
      ```
    - `boiforte_alerta`, categoria **Utilidade**, corpo:
      ```
-     ⚠️ *Aviso do BoiForte* - {{1}}
+     ⚠️ *Aviso do BoiForteApp* - {{1}}
 
      {{2}}
 
-     Abra o app BoiForte para ver e resolver.
+     Abra o app BoiForteApp para ver e resolver.
      ```
    - `boiforte_codigo`, categoria **Autenticação**, com o botão **Copiar código** (o texto é o padrão da Meta).
    Espere a Meta aprovar (costuma levar minutos ou poucas horas).
@@ -229,7 +229,7 @@ e rode `npm run gerar-funcoes`.
 
 ## 5. Ligar o app à nuvem (GitHub)
 
-O endereço e a chave pública ficam no arquivo `.env.production` do repositório (já preenchido com o projeto da BoiForte).
+O endereço e a chave pública ficam no arquivo `.env.production` do repositório (já preenchido com o projeto da BoiForteApp).
 Se trocar de projeto, edite esse arquivo. **Nunca** coloque nele a chave secreta.
 
 E em *Settings › Pages › Source*, escolha **GitHub Actions** (se ainda não fez).

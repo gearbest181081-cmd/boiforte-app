@@ -26,7 +26,7 @@ function PassosIphone() {
       <li>Toque no botão <b>Compartilhar</b> <IconeCompartilhar />, embaixo da tela.<br /><span className="mudo">No iPhone mais novo, toque antes nos três pontinhos <b>•••</b>.</span></li>
       <li>Desça a lista e toque em <b>Adicionar à Tela de Início</b> <IconeAdicionar />.<br /><span className="mudo">Se não aparecer, toque em <b>Ver mais</b>.</span></li>
       <li>Toque em <b>Adicionar</b>, no canto de cima.</li>
-      <li>Pronto: feche o Safari e abra o BoiForte <b>sempre pelo ícone do boi</b>. Na primeira vez ele pode pedir para entrar de novo.</li>
+      <li>Pronto: feche o Safari e abra o BoiForteApp <b>sempre pelo ícone do boi</b>. Na primeira vez ele pode pedir para entrar de novo.</li>
     </ol>
   );
 }
@@ -40,7 +40,7 @@ function AbrirNoSafari() {
       <ol className="passos-instalar">
         <li>Toque em <b>Copiar endereço</b> aqui embaixo.</li>
         <li>Abra o <b>Safari</b>, toque na barra de endereço, segure e escolha <b>Colar e Ir</b>.</li>
-        <li>Lá, o BoiForte mostra o passo a passo do ícone.</li>
+        <li>Lá, o BoiForteApp mostra o passo a passo do ícone.</li>
       </ol>
       <button className="btn sec largo" onClick={async () => {
         try { await navigator.clipboard.writeText(endereco); setCopiado(true); } catch { window.prompt('Copie o endereço:', endereco); }
@@ -52,12 +52,12 @@ function AbrirNoSafari() {
 /** Explicação completa, usada no Menu › Instalar no celular. */
 export function ComoInstalar() {
   const i = useInstalar();
-  if (i.instalado) return <p className="mudo">O BoiForte já está instalado neste celular. Abra pelo ícone na tela inicial.</p>;
+  if (i.instalado) return <p className="mudo">O BoiForteApp já está instalado neste celular. Abra pelo ícone na tela inicial.</p>;
   return (
     <>
-      <p className="mudo">Coloca o BoiForte na tela inicial, como os outros aplicativos, e abre sem internet.</p>
+      <p className="mudo">Coloca o BoiForteApp na tela inicial, como os outros aplicativos, e abre sem internet.</p>
       {i.podeInstalarNaHora ? (
-        <button className="btn largo" onClick={() => { i.instalarAgora(); }}>Instalar BoiForte</button>
+        <button className="btn largo" onClick={() => { i.instalarAgora(); }}>Instalar BoiForteApp</button>
       ) : i.plataforma === 'iphone' ? (
         i.foraDoSafari ? <AbrirNoSafari /> : <PassosIphone />
       ) : (
@@ -78,12 +78,12 @@ export function AvisoInstalar() {
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
         <img src="./apple-touch-icon.png" alt="" width={52} height={52} style={{ borderRadius: 12, flex: 'none' }} />
         <div>
-          <h3 style={{ margin: 0 }}>Pôr o BoiForte na tela do celular</h3>
+          <h3 style={{ margin: 0 }}>Pôr o BoiForteApp na tela do celular</h3>
           <p className="mudo" style={{ margin: '2px 0 0' }}>Fica com o ícone do boi e abre direto, mesmo sem internet.</p>
         </div>
       </div>
       {i.podeInstalarNaHora ? (
-        <button className="btn largo" style={{ marginTop: 12 }} onClick={() => { i.instalarAgora(); }}>Instalar BoiForte</button>
+        <button className="btn largo" style={{ marginTop: 12 }} onClick={() => { i.instalarAgora(); }}>Instalar BoiForteApp</button>
       ) : i.foraDoSafari ? <AbrirNoSafari /> : <PassosIphone />}
       <div className="botoes" style={{ marginBottom: 0 }}>
         <button className="btn sec pequeno" onClick={() => i.fechar(false)}>Agora não</button>

@@ -99,7 +99,7 @@ export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre, lado = 1600,
           {pedirGaleria && (
             <div className="alerta atencao" role="dialog" aria-label="Permitir abrir as fotos" data-testid="pedirGaleria"><span className="ic">🖼️</span><div>
               <b>Posso abrir as fotos do seu celular?</b>
-              Você escolhe uma foto da tabela. O BoiForte só usa a foto que você escolher, para ler os números. As outras fotos não saem do celular. Se o celular perguntar de novo, toque em Permitir.
+              Você escolhe uma foto da tabela. O BoiForteApp só usa a foto que você escolher, para ler os números. As outras fotos não saem do celular. Se o celular perguntar de novo, toque em Permitir.
               <div className="botoes" style={{ margin: '10px 0 0' }}>
                 <button type="button" className="btn" onClick={permitirGaleria}>Permitir</button>
                 <button type="button" className="btn sec" onClick={() => setPedirGaleria(false)}>Agora não</button>

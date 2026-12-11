@@ -1,8 +1,8 @@
 {
   "packageId": "br.com.boiforte.app",
   "host": "SEU-DOMINIO",
-  "name": "BoiForte - Gestão do Rebanho",
-  "launcherName": "BoiForte",
+  "name": "BoiForteApp - Gestão do Rebanho",
+  "launcherName": "BoiForteApp",
   "display": "standalone",
   "orientation": "portrait",
   "themeColor": "#1f5130",

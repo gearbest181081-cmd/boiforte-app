@@ -128,7 +128,7 @@ describe('Menu: busca escrevendo ou falando', () => {
     expect(procurarNoMenu('xyzw')).toEqual([]);
   });
 
-  it('"boi" não acha o nome do app (BoiForte)', () => {
+  it('"boi" não acha o nome do app (BoiForteApp)', () => {
     expect(procurarNoMenu('vender boi').map((i) => i.id)).not.toContain('instalar');
   });
 

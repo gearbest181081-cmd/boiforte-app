@@ -264,7 +264,7 @@ export function textoWhatsApp(r: ResumoWhats, maxAvisos = 8): string {
     for (const a of r.avisos.slice(0, maxAvisos)) l.push(`${icone(a)} ${a.titulo}. ${a.texto}`);
     if (r.avisos.length > maxAvisos) l.push(`… e mais ${r.avisos.length - maxAvisos} no app.`);
   }
-  l.push('', '_Mandado pelo app BoiForte_');
+  l.push('', '_Mandado pelo app BoiForteApp_');
   return l.join('\n');
 }
 

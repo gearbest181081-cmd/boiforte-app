@@ -142,7 +142,7 @@ describe('PDF do resumo do lote', () => {
     expect(t).not.toContain('Quanto custou cada fase');
     expect(t).not.toContain('Preço mínimo');
     expect(t).toContain('Curva de crescimento');
-    expect(t).toContain(noPdf('sem os valores em dinheiro'));
+    expect(t).toContain(noPdf('(sem os valores'));
   });
 
   it('lote de cria sem pesagem: dias no lote no lugar da previsão, sem fases nem pesagens', () => {

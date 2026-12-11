@@ -217,7 +217,7 @@ export function montarRelatorioPesagem(d: DadosRelatorioPesagem): RelatorioPesag
 
   // ---------- WhatsApp ----------
   const txt = [
-    `*BoiForte${fazenda}*`,
+    `*BoiForteApp${fazenda}*`,
     animal ? `Pesagem do animal *${animal.brinco}* (lote ${lote.nome})` : `Pesagem do lote *${lote.nome}*`,
     r.pesoAtual != null ? `${animal ? 'Peso' : 'Peso médio'} em ${fmtData(r.dataUltima)}: *${kg0(r.pesoAtual)}*${!animal && ultPesagem ? ` (${ultPesagem.qtdPesada} cab.)` : ''}` : 'Ainda sem pesagem.',
     ultimo ? `GMD desde ${fmtData(ultimo.de.data).slice(0, 5)}: *${fmtGmd(ultimo.gmd)}* (${ganhoTxt(ultimo.ganho)} em ${ultimo.dias} dias)` : '',

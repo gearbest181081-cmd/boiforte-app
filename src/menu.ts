@@ -43,7 +43,7 @@ export interface ItemMenu {
 
 export const ITENS_MENU: ItemMenu[] = [
   // ---------- Dia a dia ----------
-  { id: 'consultor', icone: '🎙️', titulo: 'BoiForte Consultor', curto: 'Consultor', descricao: 'Fale sua dúvida e o app responde, com os números da sua fazenda', para: '/consultor', secao: 'dia',
+  { id: 'consultor', icone: '🎙️', titulo: 'BoiForteApp Consultor', curto: 'Consultor', descricao: 'Fale sua dúvida e o app responde, com os números da sua fazenda', para: '/consultor', secao: 'dia',
     palavras: 'consultor pergunta perguntar duvida ajuda conselho audio falar responder resposta ia inteligencia artificial tecnico orientacao' },
   { id: 'pesar', icone: '⚖️', titulo: 'Pesar o gado', curto: 'Pesar gado', descricao: 'Peso médio, um a um, por brinco ou pela foto da balança', para: '/pesar', secao: 'dia', acesso: 'lanca',
     palavras: 'pesar pesagem peso balanca brinco gmd ganho foto' },

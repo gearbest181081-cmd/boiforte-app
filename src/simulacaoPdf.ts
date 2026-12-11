@@ -33,7 +33,7 @@ function lista(titulo: string, itens: ([string, string] | null | false | undefin
 const quadro = (c: Conclusao): Bloco => ({ tipo: 'texto', titulo: c.titulo, texto: c.texto, nivel: c.nivel });
 /** Lembrete no fim de todo PDF (vai em letra pequena embaixo dos números usados). */
 const fecho = (hoje: string) =>
-  `Simulação feita no app BoiForte em ${fmtData(hoje)}. Nada foi salvo nem mudou os lotes: são contas para ajudar a decidir. Confira com o seu técnico antes de fechar negócio.`;
+  `Simulação feita no app BoiForteApp em ${fmtData(hoje)}. Nada foi salvo nem mudou os lotes: são contas para ajudar a decidir. Confira com o seu técnico antes de fechar negócio.`;
 const arquivo = (nome: string, hoje: string, ...extra: (string | null | undefined)[]) => nomeArquivo('simulacao', nome, ...extra.filter((x): x is string => !!x), hoje);
 
 // ---------- Mudar o GMD ----------
@@ -560,6 +560,6 @@ export function pdfFormula(f: DadosFormulaPdf, hoje: string): RelatorioSimulacao
     });
   }
   if (f.obs?.trim()) blocos.push({ tipo: 'texto', titulo: 'Observações', texto: f.obs.trim() });
-  blocos.push({ tipo: 'texto', texto: `Gerado no app BoiForte em ${fmtData(hoje)}. Faixas de referência: PB, NDT e Ca:P de mercado; Ca, P, cobre e manganês pelo NASEM 2016 e BR-CORTE, descontando o que o pasto costuma dar (Embrapa); fibra pelos rótulos comuns. Confirme com o seu nutricionista.` });
+  blocos.push({ tipo: 'texto', texto: `Gerado no app BoiForteApp em ${fmtData(hoje)}. Faixas de referência: PB, NDT e Ca:P de mercado; Ca, P, cobre e manganês pelo NASEM 2016 e BR-CORTE, descontando o que o pasto costuma dar (Embrapa); fibra pelos rótulos comuns. Confirme com o seu nutricionista.` });
   return { titulo: `Fórmula: ${f.nome || 'sem nome'}`, nomeArquivo: nomeArquivo('formula', f.nome || 'sem-nome', hoje), blocos, rotuloData: 'gerado em' };
 }

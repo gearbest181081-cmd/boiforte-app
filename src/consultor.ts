@@ -1,4 +1,4 @@
-// BoiForte Consultor: monta, no celular, o resumo da fazenda que vai junto com a pergunta e lê a resposta em voz alta.
+// BoiForteApp Consultor: monta, no celular, o resumo da fazenda que vai junto com a pergunta e lê a resposta em voz alta.
 // Quem responde é a função "consultor" no servidor (supabase/functions/consultor). Reconhecer a fala e ler a resposta
 // é feito pelo próprio celular (de graça); só o texto da pergunta e o resumo vão para a internet.
 import { hojeISO, pesoEstimado, diasEntre } from './calc';

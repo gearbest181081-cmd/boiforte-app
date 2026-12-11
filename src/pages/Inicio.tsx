@@ -30,17 +30,17 @@ export function Inicio() {
   const pasto = useLiveQuery(() => resumoPasto(), []);
   const [todos, setTodos] = useState(false);
   useEffect(() => { if (props?.length) garantirLembretesPadrao().catch(() => {}); }, [props?.length]);
-  if (!props || !infos) return <Topo titulo="BoiForte" voltar={false} />;
+  if (!props || !infos) return <Topo titulo="BoiForteApp" voltar={false} />;
 
   if (props.length === 0) {
     return (
       <>
-        <Topo titulo="BoiForte" voltar={false} />
+        <Topo titulo="BoiForteApp" voltar={false} />
         <main>
           <AvisoInstalar />
           <div className="vazio">
             <img src="./apple-touch-icon.png" alt="" width={96} height={96} style={{ borderRadius: 22, display: 'block', margin: '0 auto 8px' }} />
-            <h2>Bem-vindo ao BoiForte</h2>
+            <h2>Bem-vindo ao BoiForteApp</h2>
             <p className="mudo">Tudo o que você lançar fica guardado no celular e funciona mesmo sem internet, no meio do pasto.</p>
           </div>
           <Link to="/fazenda" className="btn largo">Começar: cadastrar minha fazenda</Link>
@@ -69,7 +69,7 @@ export function Inicio() {
 
   return (
     <>
-      <Topo titulo={props.length === 1 ? props[0].nome : 'BoiForte'} voltar={false} />
+      <Topo titulo={props.length === 1 ? props[0].nome : 'BoiForteApp'} voltar={false} />
       <main>
         <div className="grade tres">
           <Indicador rotulo="Cabeças" valor={fmtNum(cabecas, 0)} />

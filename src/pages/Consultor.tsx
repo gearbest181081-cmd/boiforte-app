@@ -1,4 +1,4 @@
-// BoiForte Consultor: a pessoa fala (ou escreve) a dúvida e o app responde em texto e em voz alta.
+// BoiForteApp Consultor: a pessoa fala (ou escreve) a dúvida e o app responde em texto e em voz alta.
 // O celular transforma a fala em texto e lê a resposta (de graça); o servidor (função "consultor") responde
 // com IA, só no plano Pro e com limite de perguntas por dia. Com "usar os dados da fazenda", vai junto um resumo
 // dos lotes, do trato e do estoque para a resposta fazer a conta com os números reais.
@@ -96,7 +96,7 @@ export function Consultor() {
 
   return (
     <>
-      <Topo titulo="BoiForte Consultor" />
+      <Topo titulo="BoiForteApp Consultor" />
       <main>
         <div className="dica">
           Faça sua pergunta sobre o gado, o pasto, a ração ou o app. <b>Toque no botão verde e fale</b>, ou escreva. A resposta aparece aqui e o celular lê em voz alta.

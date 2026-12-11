@@ -1,4 +1,4 @@
-# Política de privacidade do BoiForte
+# Política de privacidade do BoiForteApp
 
 Última atualização: 25/11/2026.
 
@@ -7,15 +7,15 @@
 ## O que fica guardado e onde
 
 - **Sem nuvem:** tudo fica só no celular (rebanho, pesagens, trato, estoque, dinheiro, sanidade). Nada é enviado.
-- **Com a nuvem ligada:** os mesmos dados são guardados no servidor do BoiForte (Supabase, região São Paulo), para
+- **Com a nuvem ligada:** os mesmos dados são guardados no servidor do BoiForteApp (Supabase, região São Paulo), para
   sincronizar entre os celulares da sua equipe. Só as pessoas que você convidou veem, e cada uma conforme o papel
   (o vaqueiro não vê o dinheiro, por exemplo).
 - **Conta:** guardamos seu e-mail (para mandar o código de entrada) e o nome que você informar para a equipe.
 - **Leitura por foto:** a foto do rótulo ou da balança é enviada para leitura por inteligência artificial
-  (Anthropic) e não é guardada pelo BoiForte. Só os números lidos voltam para o seu celular.
-- **BoiForte Consultor:** o que você fala vira texto no próprio celular. Só o texto da pergunta (e, se a opção
+  (Anthropic) e não é guardada pelo BoiForteApp. Só os números lidos voltam para o seu celular.
+- **BoiForteApp Consultor:** o que você fala vira texto no próprio celular. Só o texto da pergunta (e, se a opção
   "usar os dados da minha fazenda" estiver marcada, um resumo dos lotes, pesos, trato e estoque) vai para a inteligência
-  artificial (Anthropic) responder. O BoiForte não guarda a pergunta nem a resposta no servidor; a conversa fica só no seu celular.
+  artificial (Anthropic) responder. O BoiForteApp não guarda a pergunta nem a resposta no servidor; a conversa fica só no seu celular.
 - **WhatsApp do Dono:** se você pedir para receber o resumo sozinho, guardamos o seu número de WhatsApp e o que escolheu receber.
   O resumo da fazenda e os avisos são enviados pela API oficial do WhatsApp (Meta), só para o número que você confirmou com o código.
   Para parar, toque em *Parar de receber* em *Menu › WhatsApp do Dono*: o número é apagado. O botão *Mandar para o dono* não envia nada ao servidor.

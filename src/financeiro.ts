@@ -1,4 +1,4 @@
-// Financeiro do BoiForte: custo de compra, venda, rateio, DRE por lote e da fazenda, fluxo de caixa.
+// Financeiro do BoiForteApp: custo de compra, venda, rateio, DRE por lote e da fazenda, fluxo de caixa.
 // Funções puras, testadas em financeiro.test.ts. As fórmulas de compra, venda e custo de
 // oportunidade seguem a planilha de recria/TIP do Luiz.
 import { arrobas, diaNum, diasEntre, pesoEstimado, somaDias, type PontoPeso } from './calc';

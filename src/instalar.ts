@@ -1,4 +1,4 @@
-// Pôr o BoiForte na tela inicial do celular.
+// Pôr o BoiForteApp na tela inicial do celular.
 // Android/Chrome: o navegador manda o evento "beforeinstallprompt" e um botão instala na hora.
 // iPhone/iPad: a Apple não deixa nenhum site instalar sozinho; só a pessoa, pelo botão Compartilhar
 // do navegador, em "Adicionar à Tela de Início". Por isso no iPhone o app mostra o passo a passo.

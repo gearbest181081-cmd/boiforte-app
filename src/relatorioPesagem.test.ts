@@ -29,7 +29,7 @@ describe('relatório de pesagem do lote', () => {
     expect(ind['Meta de GMD'].sub).toBe('14% abaixo (último período)');
     expect(ind['Previsão de 450 kg'].valor).toBe('13/03/2027'); // (450 - 347,3) / 0,777 = 133 dias
     expect(r.alertas.some((a) => a.nivel === 'ruim' && /abaixo do GMD projetado/.test(a.titulo))).toBe(true);
-    expect(r.resumoTexto).toContain('*BoiForte - Fazenda Boa Vista*');
+    expect(r.resumoTexto).toContain('*BoiForteApp - Fazenda Boa Vista*');
     expect(r.resumoTexto).toContain('Pesagem do lote *Lote 5*');
     expect(r.resumoTexto).toContain('GMD desde 01/10: *0,777 kg/dia* (+23,3 kg em 30 dias)');
     expect(r.resumoTexto).toContain('Previsão de 450 kg: 13/03/2027');

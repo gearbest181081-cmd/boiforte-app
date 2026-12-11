@@ -1,6 +1,6 @@
 {
-  "name": "BoiForte - Gestão do Rebanho",
-  "short_name": "BoiForte",
+  "name": "BoiForteApp - Gestão do Rebanho",
+  "short_name": "BoiForteApp",
   "description": "Gestão de cria, recria e engorda que funciona sem internet.",
   "lang": "pt-BR",
   "start_url": "./",

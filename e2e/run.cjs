@@ -134,7 +134,7 @@ function confere(cond, msg) {
         sessaoGoogle.user.app_metadata = { provider: 'google', providers: ['google'] };
         await ps.evaluate((v) => localStorage.setItem('boiforte-sessao', v), JSON.stringify(sessaoGoogle));
         await ps.reload();
-        await ps.getByText('Bem-vindo ao BoiForte').waitFor();
+        await ps.getByText('Bem-vindo ao BoiForteApp').waitFor();
         confere(!(await ps.getByTestId('criarSenha').count()), 'quem entrou pelo Google não precisa criar senha');
         // Mesma situação com e-mail: pede a senha (a regra antiga continua).
         await ps.evaluate((v) => { localStorage.clear(); localStorage.setItem('boiforte-sessao', v); }, sessaoFalsa('44444444-4444-4444-8444-444444444444', 'outro@exemplo.com'));
@@ -146,7 +146,7 @@ function confere(cond, msg) {
     } else console.log('  (build sem nuvem: o app abre direto)');
 
     console.log('1. Primeira abertura');
-    await page.getByText('Bem-vindo ao BoiForte').waitFor();
+    await page.getByText('Bem-vindo ao BoiForteApp').waitFor();
     confere(true, 'tela de boas-vindas aparece');
     await foto('01-boas-vindas');
 
@@ -372,7 +372,7 @@ function confere(cond, msg) {
     const bk = JSON.parse(require('node:fs').readFileSync(caminho, 'utf8'));
     confere(bk.app === 'BoiForte' && bk.dados.lotes.length === 2, 'cópia baixada com os 2 lotes');
     await page.getByRole('button', { name: 'Apagar todos os dados' }).click();
-    await page.getByText('Bem-vindo ao BoiForte').waitFor();
+    await page.getByText('Bem-vindo ao BoiForteApp').waitFor();
     await page.goto(URL + '#/mais');
     await page.locator('input[type=file]').setInputFiles(caminho);
     await page.getByText('Lotes ativos').waitFor();
@@ -1455,7 +1455,7 @@ function confere(cond, msg) {
       confere(true, 'foto da nota sem a nuvem: explica que a leitura usa a IA');
     }
 
-    console.log('24. BoiForte Consultor: pergunta falada, resposta na tela e limites');
+    console.log('24. BoiForteApp Consultor: pergunta falada, resposta na tela e limites');
     if (nuvemNoBuild) {
       const ctx4 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
       const pedidos = [];
@@ -1492,7 +1492,7 @@ function confere(cond, msg) {
       await p4.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '44444444-4444-4444-8444-444444444444', nome: 'Fazenda Teste', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
       await p4.goto(URL + '#/mais');
       await p4.getByTestId('menu-consultor').click();
-      await p4.getByRole('heading', { name: 'BoiForte Consultor' }).waitFor();
+      await p4.getByRole('heading', { name: 'BoiForteApp Consultor' }).waitFor();
       confere(true, 'Consultor aparece no Menu e abre');
       await p4.screenshot({ path: path.join(FOTOS, '26-consultor.png'), fullPage: true });
       await p4.evaluate(() => { window.__fala = 'quanto de ração eu dou para o lote de fêmeas'; });
