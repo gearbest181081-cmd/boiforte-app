@@ -26,7 +26,7 @@ export function Relatorios() {
   }, [tudo, periodo, criterio, encerrados, props]);
   if (!rel) return <Topo titulo="Relatórios" voltar />;
 
-  const base = `boiforte-relatorio-${hojeISO()}`;
+  const base = `boiforteapp-relatorio-${hojeISO()}`;
   const exportar = async (tipo: 'pdf' | 'xlsx') => {
     setOcupado(true);
     try {

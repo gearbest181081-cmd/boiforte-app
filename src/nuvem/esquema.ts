@@ -112,9 +112,9 @@ export const PERMISSOES: Record<Papel, { pode: string[]; naoPode: string[] }> = 
 
 /** Texto do convite mandado no WhatsApp, com o passo a passo para quem recebe. */
 export function mensagemConvite(papel: Papel, codigo: string, fazenda?: string): string {
-  return `Você foi chamado para a equipe${fazenda ? (/^fazenda\b/i.test(fazenda.trim()) ? ` da ${fazenda.trim()}` : ` da fazenda ${fazenda.trim()}`) : ''} no BoiForte como ${PAPEIS[papel].nome.toLowerCase()}.\n\n`
+  return `Você foi chamado para a equipe${fazenda ? (/^fazenda\b/i.test(fazenda.trim()) ? ` da ${fazenda.trim()}` : ` da fazenda ${fazenda.trim()}`) : ''} no BoiForteApp como ${PAPEIS[papel].nome.toLowerCase()}.\n\n`
     + `Seu código: ${codigo}\n\n`
-    + `1. Abra o app BoiForte (ou instale)\n2. Entre com o seu e-mail\n3. Toque em Menu > Nuvem e equipe\n4. Digite o código e toque em "Entrar na equipe"\n\nO código vale 7 dias e só para você.`;
+    + `1. Abra o app BoiForteApp (ou instale)\n2. Entre com o seu e-mail\n3. Toque em Menu > Nuvem e equipe\n4. Digite o código e toque em "Entrar na equipe"\n\nO código vale 7 dias e só para você.`;
 }
 
 /**

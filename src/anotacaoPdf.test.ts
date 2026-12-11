@@ -6,7 +6,7 @@ import type { Anotacao } from './db';
 import { subtituloSimulacao, type RelatorioSimulacao } from './simulacaoPdf';
 
 const HOJE = '2026-12-10';
-const jpeg = Uint8Array.from(atob(MARCA_PDF.jpegBase64), (c) => c.charCodeAt(0)); // JPEG de verdade, 528×120
+const jpeg = Uint8Array.from(atob(MARCA_PDF.jpegBase64), (c) => c.charCodeAt(0)); // JPEG de verdade, 703×120
 function pdfTexto(rel: RelatorioSimulacao): string {
   const bytes = gerarPdf(rel.titulo, subtituloSimulacao('Chácara Moriá', HOJE, rel.rotuloData), rel.blocos);
   expect(String.fromCharCode(...bytes.subarray(0, 5))).toBe('%PDF-');
@@ -52,8 +52,8 @@ describe('PDF da anotação', () => {
     // logotipo + a foto, cada uma com o seu tamanho
     expect(t.match(/\/DCTDecode/g)).toHaveLength(2);
     expect(t).toContain(`/Im2 `);
-    expect(t).toMatch(/\/Width 528 \/Height 120 \/ColorSpace \/DeviceRGB/);
-    expect(t).toContain('Feito no app BoiForte em 10/12/2026.');
+    expect(t).toMatch(/\/Width 703 \/Height 120 \/ColorSpace \/DeviceRGB/);
+    expect(t).toContain('Feito no app BoiForteApp em 10/12/2026.');
   });
 
   it('feita: diz quando e quem fez; sem foto, sem bloco de fotos', () => {

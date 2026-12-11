@@ -270,7 +270,7 @@ export async function lerFoto<T>(fazenda: string, tipo: TipoFoto, imagemBase64: 
   return data as T;
 }
 
-// ---------- BoiForte Consultor ----------
+// ---------- BoiForteApp Consultor ----------
 
 /**
  * Manda a pergunta (já em texto) para o Consultor. O servidor confere o plano Pro e os limites.

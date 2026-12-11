@@ -1,4 +1,4 @@
-// Regras do banco para o BoiForte Consultor: só quem é da fazenda, só no plano Pro e com limites.
+// Regras do banco para o BoiForteApp Consultor: só quem é da fazenda, só no plano Pro e com limites.
 import { describe, it, expect, beforeAll } from 'vitest';
 import { subirServidor, type Servidor } from './servidorTeste';
 

@@ -749,7 +749,7 @@ function textoWhatsApp(r, maxAvisos = 8) {
     for (const a of r.avisos.slice(0, maxAvisos)) l.push(`${icone(a)} ${a.titulo}. ${a.texto}`);
     if (r.avisos.length > maxAvisos) l.push(`\u2026 e mais ${r.avisos.length - maxAvisos} no app.`);
   }
-  l.push("", "_Mandado pelo app BoiForte_");
+  l.push("", "_Mandado pelo app BoiForteApp_");
   return l.join("\n");
 }
 function limparVariavel(t, max) {

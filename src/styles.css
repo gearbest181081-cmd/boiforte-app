@@ -161,7 +161,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--v
 .mic svg { width: 26px; height: 26px; }
 .mic.ouvindo { background: var(--alerta); border-color: var(--alerta); color: #fff; animation: pulsa 1s infinite; }
 .mic.grande { width: 100%; margin-top: 0; justify-content: center; min-height: 56px; display: inline-flex; gap: 8px; padding: 0 16px; font-size: 17px; font-weight: 700; font-family: inherit; }
-/* BoiForte Consultor: o botão de falar é a ação principal da tela */
+/* BoiForteApp Consultor: o botão de falar é a ação principal da tela */
 .consultor-pergunta > .mic.grande:not(.ouvindo) { background: var(--verde); color: var(--sobre-verde); }
 .consultor-pergunta > .mic.grande { min-height: 76px; font-size: 19px; margin-bottom: 14px; }
 .consultor-pergunta > .mic.grande svg { width: 30px; height: 30px; }

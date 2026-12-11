@@ -1,4 +1,4 @@
-# BoiForte
+# BoiForteApp
 
 Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento) feito para o produtor usar no celular, **mesmo sem internet**.
 

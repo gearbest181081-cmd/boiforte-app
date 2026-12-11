@@ -1,4 +1,4 @@
-/* Service worker do BoiForte: guarda o app no aparelho para funcionar sem internet. */
+/* Service worker do BoiForteApp: guarda o app no aparelho para funcionar sem internet. */
 const CACHE = 'boiforte-__VERSION__';
 const FILES = __FILES__;
 

@@ -49,7 +49,7 @@ export function pdfAnotacao(a: Anotacao, lugar: string, fotos: (Uint8Array | nul
       texto: `${faltam === 1 ? 'Uma foto não está' : `${faltam} fotos não estão`} neste celular e ${faltam === 1 ? 'ficou' : 'ficaram'} fora do PDF. Abra a anotação com internet e gere de novo.`,
     });
   }
-  blocos.push({ tipo: 'texto', texto: `Feito no app BoiForte em ${fmtData(hoje)}.` });
+  blocos.push({ tipo: 'texto', texto: `Feito no app BoiForteApp em ${fmtData(hoje)}.` });
   return {
     titulo: cat ? `Anotação: ${cat.nome}` : 'Anotação',
     nomeArquivo: nomeArquivo('anotacao', texto.replace(/\s+/g, ' ').slice(0, 40), hoje),

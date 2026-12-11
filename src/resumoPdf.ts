@@ -31,7 +31,7 @@ export function pdfResumo(r: ResumoWhats, fazenda: string | null | undefined, ho
     // No PDF vão todos os avisos (no WhatsApp o texto corta em 8).
     for (const a of r.avisos) blocos.push({ tipo: 'texto', titulo: semEmoji(a.titulo), texto: semEmoji(a.texto), nivel: a.nivel });
   }
-  blocos.push({ tipo: 'texto', texto: `Feito no app BoiForte em ${fmtData(hoje)}. É o mesmo resumo da tela WhatsApp do Dono.` });
+  blocos.push({ tipo: 'texto', texto: `Feito no app BoiForteApp em ${fmtData(hoje)}. É o mesmo resumo da tela WhatsApp do Dono.` });
   return {
     titulo: diario ? 'Resumo do dia' : `Resumo da semana: ${ddmm(somaDias(hoje, -7))} a ${ddmm(somaDias(hoje, -1))}`,
     nomeArquivo: nomeArquivo(diario ? 'resumo-do-dia' : 'resumo-da-semana', ...(fazenda ? [fazenda] : []), hoje),

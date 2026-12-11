@@ -101,7 +101,7 @@ export function TrazerDados() {
   };
   const baixarModelo = async () => {
     const bytes = gerarXlsx(abasModelo(hoje).map((a) => ({ ...a, linhas: a.linhas.map((l) => l.map((c) => (c === '' ? null : c))) })));
-    const como = await compartilharArquivo(bytes, 'boiforte-planilha-modelo.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Planilha modelo do BoiForte');
+    const como = await compartilharArquivo(bytes, 'boiforteapp-planilha-modelo.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Planilha modelo do BoiForteApp');
     if (como === 'baixado') aviso('Planilha modelo salva em Downloads.');
   };
   const trazer = async () => {

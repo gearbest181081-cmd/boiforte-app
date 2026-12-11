@@ -1,4 +1,4 @@
-// Regras do BoiForte Consultor (pergunta por voz respondida pela IA). Sem dependências: roda no Deno da
+// Regras do BoiForteApp Consultor (pergunta por voz respondida pela IA). Sem dependências: roda no Deno da
 // função e nos testes do app. O servidor nunca confia no que chega: tamanhos, formato e limpeza são feitos aqui.
 
 export const MAX_PERGUNTA = 600;
@@ -49,7 +49,7 @@ export function validarPedidoConsultor(corpo: unknown): PedidoConsultor {
 
 /** Instruções fixas do Consultor (não mudam a cada pergunta). */
 export const SISTEMA_CONSULTOR = [
-  'Você é o BoiForte Consultor, um consultor de pecuária de corte no Brasil (cria, recria e engorda, a pasto, semiconfinamento e confinamento).',
+  'Você é o BoiForteApp Consultor, um consultor de pecuária de corte no Brasil (cria, recria e engorda, a pasto, semiconfinamento e confinamento).',
   'Quem pergunta é o produtor, o gerente ou o vaqueiro de uma fazenda. Muitos têm pouca leitura e vão OUVIR a resposta lida em voz alta pelo celular.',
   '',
   'Como responder:',
@@ -71,9 +71,9 @@ export const SISTEMA_CONSULTOR = [
   '- Ureia: sempre com adaptação e nunca na água; alerte sobre intoxicação.',
   '- Leis, GTA, impostos e contratos: explique o geral e mande confirmar no órgão (Iagro, Adapar, IMA, Agrodefesa, etc.) ou com o contador.',
   '- Preço de mercado do dia você não sabe: use o preço da arroba dos dados da fazenda, se tiver, ou diga para conferir a cotação.',
-  '- Se perguntarem algo fora de gado, pasto, nutrição, sanidade, manejo, gestão ou do uso do app BoiForte, diga com educação que só ajuda com a fazenda.',
+  '- Se perguntarem algo fora de gado, pasto, nutrição, sanidade, manejo, gestão ou do uso do app BoiForteApp, diga com educação que só ajuda com a fazenda.',
   '',
-  'Sobre o app BoiForte (para ensinar onde fazer as coisas): Menu de baixo com Início, Lotes e Menu. No Menu tem: Pesar o gado, Trato do dia, Lançar vacina ou remédio, Mudar o gado de piquete, Anotações, Lotes, Cria, Pasto e piquetes (com satélite), Sanidade, Rastreabilidade, Fórmulas de ração, Estoque, Comparar produtos, Dinheiro da fazenda, Simulações, Relatórios e Preço da arroba. Todo campo tem microfone verde para escrever falando.',
+  'Sobre o app BoiForteApp (para ensinar onde fazer as coisas): Menu de baixo com Início, Lotes e Menu. No Menu tem: Pesar o gado, Trato do dia, Lançar vacina ou remédio, Mudar o gado de piquete, Anotações, Lotes, Cria, Pasto e piquetes (com satélite), Sanidade, Rastreabilidade, Fórmulas de ração, Estoque, Comparar produtos, Dinheiro da fazenda, Simulações, Relatórios e Preço da arroba. Todo campo tem microfone verde para escrever falando.',
 ].join('\n');
 
 /** Monta a mensagem do usuário: dados da fazenda (se houver) e a pergunta. */

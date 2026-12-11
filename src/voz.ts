@@ -201,7 +201,7 @@ export function ouvir(): { promessa: Promise<string>; parar: () => void } {
     rec.onerror = (e: any) => {
       feito = true;
       const motivo = e?.error;
-      if (motivo === 'not-allowed' || motivo === 'service-not-allowed') reject(new Error('Libere o microfone para o BoiForte nas configurações do celular.'));
+      if (motivo === 'not-allowed' || motivo === 'service-not-allowed') reject(new Error('Libere o microfone para o BoiForteApp nas configurações do celular.'));
       else if (motivo === 'network') reject(new Error('Sem internet o reconhecimento de voz não funciona neste celular. Digite o valor.'));
       else if (motivo === 'no-speech') reject(new Error('Não ouvi nada. Toque no microfone e fale de novo.'));
       else reject(new Error('Não entendi. Tente de novo ou digite.'));

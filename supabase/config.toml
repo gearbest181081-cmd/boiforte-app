@@ -1,4 +1,4 @@
-# Configuração do projeto Supabase do BoiForte (usada pelo "supabase link" / "supabase db push" / "functions deploy").
+# Configuração do projeto Supabase do BoiForteApp (usada pelo "supabase link" / "supabase db push" / "functions deploy").
 project_id = "boiforte"
 
 [api]
@@ -32,15 +32,15 @@ secure_password_change = false # trocar a senha sem link só acontece logo depoi
 
 # Primeiro acesso (conta nova e conta antiga sem senha) e "esqueci a senha": e-mail com link (e código de reserva).
 [auth.email.template.confirmation]
-subject = "Confirme seu e-mail no BoiForte"
+subject = "Confirme seu e-mail no BoiForteApp"
 content_path = "./supabase/templates/confirmar.html"
 
 [auth.email.template.magic_link]
-subject = "Confirme seu e-mail no BoiForte"
+subject = "Confirme seu e-mail no BoiForteApp"
 content_path = "./supabase/templates/confirmar.html"
 
 [auth.email.template.recovery]
-subject = "Criar senha nova no BoiForte"
+subject = "Criar senha nova no BoiForteApp"
 content_path = "./supabase/templates/nova-senha.html"
 
 [functions.ler-foto]

@@ -27,11 +27,11 @@ export function Mais() {
 
   const baixar = async () => {
     const bk = await exportarBackup();
-    const nome = `boiforte-copia-${bk.geradoEm.slice(0, 10)}.json`;
+    const nome = `boiforteapp-copia-${bk.geradoEm.slice(0, 10)}.json`;
     const blob = new Blob([JSON.stringify(bk)], { type: 'application/json' });
     const file = new File([blob], nome, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'Cópia do BoiForte' }); return; } catch { /* cancelou: baixa */ }
+      try { await navigator.share({ files: [file], title: 'Cópia do BoiForteApp' }); return; } catch { /* cancelou: baixa */ }
     }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -56,7 +56,7 @@ export function Mais() {
   const apagarTudo = async () => {
     const ligada = await fazendaLigada();
     const copia = 'Fica uma cópia de tudo na Lixeira (aqui no Menu), para voltar se foi sem querer.';
-    if (!window.confirm(ligada ? `Apagar os dados SÓ deste celular? Na nuvem continuam guardados, e o celular é desligado da fazenda. ${copia}` : `Apagar TODOS os dados do BoiForte deste celular? ${copia}`)) return;
+    if (!window.confirm(ligada ? `Apagar os dados SÓ deste celular? Na nuvem continuam guardados, e o celular é desligado da fazenda. ${copia}` : `Apagar TODOS os dados do BoiForteApp deste celular? ${copia}`)) return;
     await desligarFazenda();
     await apagarTodosOsDados();
     aviso('Dados apagados. A cópia está na Lixeira.');
@@ -114,7 +114,7 @@ export function Mais() {
 
         <div className="cartao" id="aj-sobre">
           <h3>Sobre</h3>
-          <p className="mudo">BoiForte versão 0.4. Rebanho e pesagens, nutrição e estoque, financeiro, sanidade, relatórios, simulações, nuvem com equipe, leitura por foto e balança Bluetooth.</p>
+          <p className="mudo">BoiForteApp versão 0.4. Rebanho e pesagens, nutrição e estoque, financeiro, sanidade, relatórios, simulações, nuvem com equipe, leitura por foto e balança Bluetooth.</p>
           <button className="btn perigo pequeno" onClick={apagarTudo}>Apagar todos os dados</button>
         </div>
       </main>

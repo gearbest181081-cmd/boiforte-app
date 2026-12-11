@@ -211,7 +211,7 @@ export function posicaoAtual(): Promise<{ ponto: Ponto; precisaoM: number }> {
     if (!navigator.geolocation) return erro(new ErroGeo('Este celular não informa a localização.'));
     navigator.geolocation.getCurrentPosition(
       (p) => ok({ ponto: { lat: arred6(p.coords.latitude), lon: arred6(p.coords.longitude) }, precisaoM: Math.round(p.coords.accuracy) }),
-      (e) => erro(new ErroGeo(e.code === 1 ? 'Permita o acesso à localização para o BoiForte nas configurações do celular.' : 'Não consegui pegar a localização. Vá para um lugar aberto e tente de novo.')),
+      (e) => erro(new ErroGeo(e.code === 1 ? 'Permita o acesso à localização para o BoiForteApp nas configurações do celular.' : 'Não consegui pegar a localização. Vá para um lugar aberto e tente de novo.')),
       { enableHighAccuracy: true, timeout: 30_000, maximumAge: 0 },
     );
   });

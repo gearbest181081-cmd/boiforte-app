@@ -231,7 +231,7 @@ export function fichaLote(d: DadosFicha): { titulo: string; subtitulo: string; b
       linhas: animais.map((a) => [a.brinco, a.sisbov ?? '', a.chip ?? '', a.sexo === 'macho' ? 'M' : a.sexo === 'femea' ? 'F' : '', a.raca ?? '', a.nascimento ? dataCel(a.nascimento) : '']),
     } as Tabela);
   }
-  blocos.push({ tipo: 'texto', texto: `Ficha gerada pelo BoiForte em ${fmtData(d.hoje)} com os dados lançados pelo produtor. Os documentos originais (GTA, CAR, ITR, CCIR) ficam com o produtor e podem ser conferidos nos órgãos oficiais.` });
+  blocos.push({ tipo: 'texto', texto: `Ficha gerada pelo BoiForteApp em ${fmtData(d.hoje)} com os dados lançados pelo produtor. Os documentos originais (GTA, CAR, ITR, CCIR) ficam com o produtor e podem ser conferidos nos órgãos oficiais.` });
 
   const nomeArquivo = `rastreabilidade-${lote.nome}`.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').toLowerCase();
   const resumo = [

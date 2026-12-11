@@ -767,6 +767,8 @@ export async function excluirRegistro(tabela: (typeof TABELAS)[number], id: numb
 
 // ---------- Cópia de segurança ----------
 
+// app: 'BoiForte' é a marca interna do arquivo de cópia. Fica com o nome antigo de propósito (o app virou BoiForteApp):
+// assim as cópias feitas antes da troca de nome continuam abrindo.
 export interface Backup { app: 'BoiForte'; versao: 1 | 2; geradoEm: string; dados: Record<string, unknown[]> }
 
 export async function exportarBackup(): Promise<Backup> {
@@ -777,8 +779,8 @@ export async function exportarBackup(): Promise<Backup> {
 
 /** Lê o texto de um arquivo de cópia com limite de tamanho. */
 export function lerArquivoBackup(texto: string): unknown {
-  if (texto.length > MAX_BACKUP_BYTES) throw new ErroValidacao('Arquivo grande demais para ser uma cópia do BoiForte.');
-  try { return JSON.parse(texto); } catch { throw new ErroValidacao('Este arquivo não é uma cópia do BoiForte.'); }
+  if (texto.length > MAX_BACKUP_BYTES) throw new ErroValidacao('Arquivo grande demais para ser uma cópia do BoiForteApp.');
+  try { return JSON.parse(texto); } catch { throw new ErroValidacao('Este arquivo não é uma cópia do BoiForteApp.'); }
 }
 
 /**
@@ -787,8 +789,8 @@ export function lerArquivoBackup(texto: string): unknown {
  */
 export async function importarBackup(b: unknown): Promise<void> {
   const bk = b as Backup;
-  if (!bk || typeof bk !== 'object' || bk.app !== 'BoiForte' || !bk.dados || typeof bk.dados !== 'object') throw new ErroValidacao('Este arquivo não é uma cópia do BoiForte.');
-  if (bk.versao !== 1 && bk.versao !== 2) throw new ErroValidacao('Cópia feita por uma versão desconhecida do BoiForte.');
+  if (!bk || typeof bk !== 'object' || bk.app !== 'BoiForte' || !bk.dados || typeof bk.dados !== 'object') throw new ErroValidacao('Este arquivo não é uma cópia do BoiForteApp.');
+  if (bk.versao !== 1 && bk.versao !== 2) throw new ErroValidacao('Cópia feita por uma versão desconhecida do BoiForteApp.');
   for (const t of TABELAS) {
     const linhas = bk.dados[t];
     if (linhas !== undefined && !Array.isArray(linhas)) throw new ErroValidacao('Cópia corrompida.');

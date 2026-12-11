@@ -1,4 +1,4 @@
-// Cálculos zootécnicos do BoiForte. Funções puras, testadas em calc.test.ts.
+// Cálculos zootécnicos do BoiForteApp. Funções puras, testadas em calc.test.ts.
 
 export const DIA_MS = 86_400_000;
 /** Rendimento de carcaça padrão (planilha do Luiz usa 50%). */

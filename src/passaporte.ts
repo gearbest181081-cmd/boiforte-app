@@ -303,7 +303,7 @@ export function documentoPassaporte(p: Passaporte, hoje: string): { titulo: stri
       }),
     });
   }
-  blocos.push({ tipo: 'texto', texto: `Passaporte gerado pelo BoiForte em ${fmtData(hoje)} com os dados lançados pelo produtor. Não substitui a GTA, os documentos da certificadora nem a inspeção oficial. Prazos usados: ${UE_DIAS_BND} dias na BND, ${UE_DIAS_ESTABELECIMENTO} dias no mesmo estabelecimento e ${UE_DIAS_AREA} dias em área habilitada (IN SDA 6/2005); ERAS com vistoria em dia (IN MAPA 51/2018); área sem desmatamento depois de ${fmtData(EUDR_DATA_CORTE)} com localização (Regulamento UE 2023/1115). Confira as regras em vigor com a sua certificadora.` });
+  blocos.push({ tipo: 'texto', texto: `Passaporte gerado pelo BoiForteApp em ${fmtData(hoje)} com os dados lançados pelo produtor. Não substitui a GTA, os documentos da certificadora nem a inspeção oficial. Prazos usados: ${UE_DIAS_BND} dias na BND, ${UE_DIAS_ESTABELECIMENTO} dias no mesmo estabelecimento e ${UE_DIAS_AREA} dias em área habilitada (IN SDA 6/2005); ERAS com vistoria em dia (IN MAPA 51/2018); área sem desmatamento depois de ${fmtData(EUDR_DATA_CORTE)} com localização (Regulamento UE 2023/1115). Confira as regras em vigor com a sua certificadora.` });
 
   const resumo = [
     `*Passaporte do boi · ${a.brinco}*${a.sisbov ? `\nSISBOV ${fmtSisbov(a.sisbov)}` : ''}`,
@@ -337,6 +337,6 @@ export function listaUe(nome: string, ps: Passaporte[], prop: Propriedade | null
     },
   ];
   if (prop) blocos.push({ titulo: `Fazenda: ${prop.nome}`, cabecalho: ['Documento', 'Número / situação'], larguras: [1, 2], texto: true, linhas: linhasDocumentos(prop) });
-  blocos.push({ tipo: 'texto', texto: `Lista gerada pelo BoiForte em ${fmtData(hoje)} com os dados lançados pelo produtor. O passaporte de cada animal, com GTA, vacinas e pesos, sai na tela Passaporte do boi.` });
+  blocos.push({ tipo: 'texto', texto: `Lista gerada pelo BoiForteApp em ${fmtData(hoje)} com os dados lançados pelo produtor. O passaporte de cada animal, com GTA, vacinas e pesos, sai na tela Passaporte do boi.` });
   return { titulo: `Lista para a União Europeia · ${nome}`, subtitulo: `${prop?.nome ?? ''}${prop ? ' · ' : ''}${fmtData(hoje)}`, blocos, nomeArquivo: nomeArq(`lista-ue-${nome}`) };
 }

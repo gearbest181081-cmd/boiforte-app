@@ -1,4 +1,4 @@
-// Lixeira: nada do que se apaga no BoiForte some. O registro sai das telas e fica guardado aqui (e, com a nuvem,
+// Lixeira: nada do que se apaga no BoiForteApp some. O registro sai das telas e fica guardado aqui (e, com a nuvem,
 // também no servidor, para a equipe toda) até alguém restaurar.
 //  * Como entra: as funções de apagar usam naLixeira (src/db.ts). O que sai junto num toque é um "pacote"
 //    (o lote com as pesagens, as vacinas e os tratos dele).

@@ -1,4 +1,4 @@
-# BoiForte na Play Store (Android)
+# BoiForteApp na Play Store (Android)
 
 O app da loja é o mesmo app do site, aberto em tela cheia por um "Trusted Web Activity" (TWA).
 Assim, toda atualização do site chega no app da loja sem publicar de novo.

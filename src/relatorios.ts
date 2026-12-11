@@ -81,7 +81,7 @@ export function montarRelatorio(t: Tudo, opc: { de: string; ate: string; criteri
   const top = ranking(an, opc.criterio)[0];
   const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' ');
   const resumoTexto = [
-    `*BoiForte${opc.nomeFazenda ? ` - ${opc.nomeFazenda}` : ''}*`,
+    `*BoiForteApp${opc.nomeFazenda ? ` - ${opc.nomeFazenda}` : ''}*`,
     `Relatório de ${fmtData(hoje)}`,
     `${an.length} lote(s), ${cab} cabeça(s).`,
     `Resultado estimado dos lotes: ${moeda(res)}.`,

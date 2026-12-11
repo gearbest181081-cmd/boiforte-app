@@ -180,7 +180,7 @@ Deno.serve(async (req) => {
   const corpo = await req.json().catch(() => null) as { acao?: unknown; fazenda?: unknown } | null;
   if (corpo?.acao === 'estado') return responder({ ligado: ligadoMeta() }, 200, origem);
   if (typeof corpo?.fazenda !== 'string' || !RE_FAZENDA.test(corpo.fazenda)) return responder({ erro: 'Ligue o celular a uma fazenda na nuvem.' }, 400, origem);
-  if (!ligadoMeta()) return responder({ erro: 'O envio automático pelo WhatsApp ainda não foi ligado no servidor do BoiForte.', ligado: false }, 503, origem);
+  if (!ligadoMeta()) return responder({ erro: 'O envio automático pelo WhatsApp ainda não foi ligado no servidor do BoiForteApp.', ligado: false }, 503, origem);
   const fazenda = corpo.fazenda;
   const { hoje } = agoraBrasilia();
 

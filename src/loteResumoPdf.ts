@@ -392,7 +392,7 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
 
   if (lote.obs?.trim()) blocos.push({ tipo: 'texto', titulo: 'Observações', texto: semEmoji(lote.obs) });
 
-  blocos.push({ tipo: 'texto', texto: `Feito no app BoiForte em ${fmtData(hoje)}. São os mesmos números da aba Resumo do lote${veDinheiro ? '' : ' (sem os valores em dinheiro)'}.` });
+  blocos.push({ tipo: 'texto', texto: `Feito no app BoiForteApp em ${fmtData(hoje)}. São os mesmos números da aba Resumo do lote${veDinheiro ? '' : ' (sem os valores em dinheiro)'}.` });
 
   return {
     titulo: `Resumo do lote: ${lote.nome}`,

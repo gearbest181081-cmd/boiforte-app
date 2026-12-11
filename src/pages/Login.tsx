@@ -30,7 +30,7 @@ export function Porta({ children }: { children: ReactNode }) {
 }
 
 function Cabecalho() {
-  return <header className="topo"><h1>BoiForte</h1></header>;
+  return <header className="topo"><h1>BoiForteApp</h1></header>;
 }
 
 /**
@@ -60,7 +60,7 @@ function TelaEntrada() {
   return (
     <div className="entrada-fundo" style={{ backgroundImage: `url(${fundoEntrada})` }}>
       <div className="entrada-marca">
-        <h1 className="entrada-placa"><img className="entrada-logo" src="./logo-verde.webp" alt="BoiForte: gestão de cria, recria e engorda" width={300} height={90} /></h1>
+        <h1 className="entrada-placa"><img className="entrada-logo" src="./logo-verde.webp" alt="BoiForteApp: gestão de cria, recria e engorda" width={300} height={79} /></h1>
       </div>
       <main className="entrada entrada-painel" data-testid="telaEntrada">
         <AvisoInstalar />
@@ -133,7 +133,7 @@ function CriarSenha({ conta, trocar }: { conta: Conta; trocar: boolean }) {
         <div className="vazio">
           <div className="grande">🔑</div>
           <h2>{trocar ? 'Crie sua senha nova' : 'Crie sua senha'}</h2>
-          <p className="mudo">{trocar ? 'Seu e-mail foi conferido.' : 'Pronto, seu e-mail foi confirmado!'} Agora escolha a senha que você vai usar para entrar no BoiForte com <b>{conta.email}</b>.</p>
+          <p className="mudo">{trocar ? 'Seu e-mail foi conferido.' : 'Pronto, seu e-mail foi confirmado!'} Agora escolha a senha que você vai usar para entrar no BoiForteApp com <b>{conta.email}</b>.</p>
         </div>
         <div className="cartao" data-testid="criarSenha">
           <CampoSenha rotulo={trocar ? 'Senha nova' : 'Sua senha'} nome="nova-senha" nova valor={senha} aoMudar={setSenha}
