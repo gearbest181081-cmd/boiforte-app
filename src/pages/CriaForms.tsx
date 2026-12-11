@@ -11,7 +11,7 @@ import { coberturaEmMassa, desmamar, excluirGrupo, pesarCria, registrarParto, sa
 import { fmtKg, fmtNum, hojeISO } from '../calc';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, Entrada, Indicador, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
-import { BotaoFoto } from '../components/Foto';
+import { BotaoFoto, BotaoGaleria } from '../components/Foto';
 import { BotaoBalanca } from '../components/Balanca';
 import { comprimirFoto } from '../anotacoes';
 import { Miniatura } from './Anotacoes';
@@ -272,8 +272,10 @@ export function AnimalCriaForm() {
           {fotoNova && <img className="foto-mini grande" alt="Foto do animal" src={URL.createObjectURL(new Blob([fotoNova.dados], { type: 'image/jpeg' }))} />}
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => tirarFoto(e.target.files?.[0])} />
           <div className="botoes">
-            <button type="button" className="btn sec" onClick={() => camera.current?.click()}>{f.foto ? 'Trocar foto' : 'Tirar foto'}</button>
-            {f.foto && <button type="button" className="btn sec" onClick={() => { set('foto', ''); setFotoNova(null); }}>Tirar a foto</button>}
+            <button type="button" className="btn sec" onClick={() => camera.current?.click()}>{f.foto ? '📷 Trocar foto' : '📷 Tirar foto'}</button>
+            <BotaoGaleria rotulo="🖼️ Escolher da galeria" aoEscolher={tirarFoto} testid="criaFotoGaleria"
+              explicacao="Você escolhe uma foto já tirada deste animal. O BoiForteApp só usa a foto que você escolher. As outras fotos não saem do celular." />
+            {f.foto && <button type="button" className="btn sec" onClick={() => { set('foto', ''); setFotoNova(null); }}>🗑️ Apagar a foto</button>}
           </div>
           <CampoTexto rotulo="Observação" valor={f.obs} aoMudar={(v) => set('obs', v)} nome="criaObs" multilinha />
           <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>

@@ -879,8 +879,19 @@ function confere(cond, msg) {
     await page.locator('input[name=criaBrinco]').fill('9001');
     await page.locator('input[name=criaRaca]').fill('Nelore');
     await page.locator('input[name=criaNascimento]').fill('2019-05-01');
+    // Foto do animal: além de tirar na hora, dá para escolher uma já tirada, da galeria
+    confere(await page.getByTestId('criaFotoGaleria').getAttribute('capture') === null, 'Cria: botão da galeria não força a câmera');
+    await page.getByRole('button', { name: /Escolher da galeria/ }).click();
+    await page.getByTestId('pedirGaleria').waitFor();
+    await foto('40-cria-galeria-licenca');
+    const [selCria] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Permitir' }).click()]);
+    await selCria.setFiles(path.join(__dirname, '..', 'public', 'icon-512.png'));
+    await page.getByRole('img', { name: 'Foto do animal' }).waitFor();
+    confere(await page.getByRole('button', { name: /Apagar a foto/ }).isVisible(), 'Cria: foto escolhida da galeria aparece no cadastro');
+    await foto('41-cria-foto-da-galeria');
     await page.getByRole('button', { name: 'Salvar' }).click();
     await page.getByRole('heading', { name: 'Crias e reprodução' }).waitFor();
+    confere(await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction(['animais', 'fotosAnotacao']); const g = tx.objectStore('animais').getAll(); g.onsuccess = () => { const a = g.result.find((x) => x.brinco === '9001'); if (!a?.foto) return ok(false); const f = tx.objectStore('fotosAnotacao').get(a.foto); f.onsuccess = () => ok(!!f.result?.dados); }; }; })), 'Cria: foto da galeria salva junto com o animal');
     confere(/Permanência: 120 meses/.test(await page.locator('main').innerText()), 'matriz com período de permanência no lugar do peso alvo');
     await page.goto(URL + '#/cria/animal/novo?categoria=touro');
     await page.locator('select[name=criaGrupo]').selectOption({ label: 'Vacas do retiro' });
