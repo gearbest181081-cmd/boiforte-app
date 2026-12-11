@@ -27,7 +27,7 @@ export function MudarFase() {
     if (!lote) return null;
     const pesagens = await db.pesagens.where('loteId').equals(loteId).toArray();
     const formulas = await db.formulas.toArray();
-    return { lote, pontos: pontosDoLote(pesagens), formulas };
+    return { lote, pontos: pontosDoLote(pesagens, lote), formulas };
   }, [loteId]);
 
   const [f, setF] = useState({ para: 'tip' as Fase, data: hojeISO(), peso: '', formulaId: 0, pesoAlvo: '', gmdMeta: '' });

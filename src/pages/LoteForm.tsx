@@ -241,7 +241,7 @@ export function LoteForm() {
 }
 
 /** O que foi lido da nota, para a pessoa conferir. */
-function ResumoNota({ d, repetida }: { d: DadosNota; repetida: string | null }) {
+export function ResumoNota({ d, repetida }: { d: DadosNota; repetida: string | null }) {
   const linhas: [string, string | null][] = [
     ['Vendedor', d.fornecedor ? `${d.fornecedor}${d.docFornecedor ? ` (${d.docFornecedor})` : ''}` : null],
     ['Origem', d.origem],

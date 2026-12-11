@@ -8,7 +8,8 @@ import {
 import { FASES, SEXOS, type Formula, type Lote } from './db';
 import type { Alerta } from './alertas';
 import type { Bloco, Tabela } from './exportar';
-import { quantoSaiPorCabeca, type CustoFase, type CustosDasFases, type DreLote, type PrecoMinimo, type QuantoSai } from './financeiro';
+import { quantoSaiPorCabeca, type AntesDepois, type CustoFase, type CustosDasFases, type DreLote, type PrecoMinimo, type QuantoSai } from './financeiro';
+import { nomeGrupo, nomePeriodo, NOTA_ANTES_DEPOIS } from './entradas';
 import { calcularFormula, custoArrobaNutricao, custoKgDaFormula, type IngredienteNut } from './nutricao';
 import { contaTrato } from './trato';
 import { nomeCurtoFase, pesoAlvoDoLote, PROXIMA_FASE, trechosDeFase, usaPesoAlvo } from './fases';
@@ -162,6 +163,8 @@ export interface EntradaPdfLote {
   veDinheiro: boolean;
   precoMinimo?: { m: PrecoMinimo } | null;
   custoFases?: CustosDasFases | null;
+  /** Gastos antes e depois de acrescentar animais (só quem vê dinheiro). */
+  antesDepois?: AntesDepois | null;
 }
 
 const lista = (titulo: string, itens: ([string, string] | null | false | undefined)[], nota?: string): Tabela =>
@@ -179,7 +182,7 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
   blocos.push(lista('Dados do lote', [
     ['Fase', FASES[lote.fase]],
     ['Sexo', SEXOS[lote.sexo]],
-    ['Cabeças', String(lote.qtdCabecas)],
+    ['Cabeças', `${lote.qtdCabecas}${lote.entradas?.length ? ` (${lote.entradas.reduce((t, x) => t + x.cabecas, 0)} acrescentadas depois do começo)` : ''}`],
     ['Controle', lote.controle === 'individual' ? 'Por animal (brinco)' : 'Pelo lote (peso médio)'],
     ['Entrada', fmtData(lote.dataEntrada)],
     lote.encerrado ? ['Situação', `Encerrado${lote.dataSaida ? ` em ${fmtData(lote.dataSaida)}` : ''}`] : null,
@@ -264,9 +267,10 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
     ], notaQuantoSai(n, r.gmdUltimo ?? r.gmdTotal, config.rendimento)));
     if (q.ateHoje.geralCab != null) {
       const total = (q.ateHoje.compraCab ?? 0) + q.ateHoje.geralCab;
+      const media = lote.entradas?.length ? ' (média do lote)' : '';
       blocos.push(q.ateHoje.compraCab != null
-        ? { tipo: 'texto', titulo: `Total que cada cabeça já custou até hoje: ${rs(total, 0)}`, texto: `Compra ${rs(q.ateHoje.compraCab, 0)} + gastos ${rs(q.ateHoje.geralCab, 0)}.` }
-        : { tipo: 'texto', nivel: 'atencao', titulo: `Total que cada cabeça já custou até hoje: ${rs(total, 0)}`, texto: 'Sem a compra do gado: lance a compra do lote para ela entrar no total.' });
+        ? { tipo: 'texto', titulo: `Total que cada cabeça já custou até hoje${media}: ${rs(total, 0)}`, texto: `Compra ${rs(q.ateHoje.compraCab, 0)} + gastos ${rs(q.ateHoje.geralCab, 0)}.` }
+        : { tipo: 'texto', nivel: 'atencao', titulo: `Total que cada cabeça já custou até hoje${media}: ${rs(total, 0)}`, texto: 'Sem a compra do gado: lance a compra do lote para ela entrar no total.' });
     }
     if (!n.temOutros) blocos.push({ tipo: 'texto', nivel: 'atencao', titulo: 'Só tem nutrição até agora', texto: 'Lance a mão de obra e os outros gastos deste lote para o geral ficar certo.' });
   }
@@ -344,6 +348,46 @@ export function pdfResumoLote(e: EntradaPdfLote, hoje: string): RelatorioSimulac
     blocos.push(c.compra > 0
       ? { tipo: 'texto', titulo: `Compra do gado: ${rs(c.compra, 0)}`, texto: `${rs(c.compraCab, 0)} por cabeça. Fica fora das fases. ${nomeFase(fs[0].fase)} com a compra: ${rs(c.compra + fs[0].geral, 0)}. Somando as fases: ${rs(c.total.geral, 0)}; com a compra: ${rs(c.total.geral + c.compra, 0)}.` }
       : { tipo: 'texto', titulo: 'Compra do gado', texto: `Ainda não lançada. Somando as fases: ${rs(c.total.geral, 0)}.` });
+  }
+
+  // Animais acrescentados e os gastos antes × depois
+  const ents = [...(lote.entradas ?? [])].sort((a, b) => a.data.localeCompare(b.data) || a.criadoEm - b.criadoEm);
+  if (ents.length) {
+    blocos.push({
+      titulo: 'Animais acrescentados', cabecalho: ['Data', 'Cabeças', 'Lote', 'Peso médio (kg)', 'De onde'], larguras: [1.3, 1, 1.3, 1.4, 2.4],
+      linhas: ents.map((x) => [fmtData(x.data), `+${x.cabecas}`, `${x.cabecasAntes} a ${x.cabecasAntes + x.cabecas}`, x.pesoMedio ? fmtNum(x.pesoMedio, 0) : '—', semEmoji(x.origem ?? '')]),
+      nota: lote.controle === 'lote' ? 'O peso que os animais novos trouxeram não conta como ganho no GMD.' : undefined,
+    });
+  }
+  const ad = veDinheiro ? e.antesDepois : null;
+  if (ad?.periodos.length) {
+    const ps = ad.periodos;
+    const linha = (rotulo: string, v: (f: CustoFase) => string) => [rotulo, ...ps.map(v)];
+    blocos.push({
+      tipo: 'indicadores', titulo: 'Antes e depois de acrescentar animais',
+      itens: ad.grupos.map((g) => ({
+        rotulo: nomeGrupo(g), valor: rs(g.totalCab ?? g.gastoCab.geral, 0),
+        sub: g.totalCab != null ? `por cabeça: compra ${rs(g.compraCab, 0)} + gastos ${rs(g.gastoCab.geral, 0)}` : 'gastos por cabeça, sem a compra',
+      })),
+    });
+    blocos.push({
+      titulo: '', cabecalho: ['', ...ps.map((f, i) => nomePeriodo(f, i))], larguras: [3, ...ps.map(() => 1.6)],
+      linhas: [
+        linha('Período', (f) => `${fmtData(f.inicio).slice(0, 5)} a ${ateFim(f.fim, true)}`),
+        linha('Cabeças (média)', (f) => fmtNum(f.cabecas, 0)),
+        linha('Nutrição', (f) => rs(f.nutricao, 0)),
+        linha('Mão de obra', (f) => rs(f.maoDeObra, 0)),
+        linha('Demais gastos', (f) => rs(f.demais, 0)),
+        linha('Total do período', (f) => rs(f.geral, 0)),
+        linha('Por cabeça (total ÷ cabeças)', (f) => rs(f.porCabeca.geral, 0)),
+        linha('Diária por cabeça, só nutrição', (f) => rs(f.diaria.nutricao)),
+        linha('Diária por cabeça, geral', (f) => rs(f.diaria.geral)),
+        linha('Custo da @ produzida, só nutrição', (f) => rs(f.arroba.nutricao)),
+        linha('Custo da @ produzida, geral', (f) => rs(f.arroba.geral)),
+        linha('GMD (kg/dia)', (f) => (f.gmd != null ? `${gmdCurto(f.gmd)}${f.gmdDaMeta ? '*' : ''}` : '—')),
+      ],
+      nota: NOTA_ANTES_DEPOIS(config.rendimento, ps.some((f) => f.gmdDaMeta)),
+    });
   }
 
   if (lote.obs?.trim()) blocos.push({ tipo: 'texto', titulo: 'Observações', texto: semEmoji(lote.obs) });

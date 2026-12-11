@@ -71,6 +71,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'novo lote cadastrar comprar comprei compra chegou entrada separar' },
   { id: 'relatorioPesagem', icone: '📄', titulo: 'Relatório de pesagem', curto: 'Relatório de pesagem', descricao: 'Escolha o lote: PDF, Excel ou resumo no WhatsApp', para: '/lotes?escolher=relatorio', secao: 'rebanho',
     palavras: 'relatorio pesagem pdf excel whatsapp mandar enviar compartilhar imprimir curva' },
+  { id: 'entradaAnimais', icone: '🐂', titulo: 'Acrescentar animais ao lote', curto: 'Acrescentar animais', descricao: 'Mais gado entrou num lote: cabeças, peso, compra e os gastos antes e depois', para: '/lotes?escolher=entrada', secao: 'rebanho', acesso: 'gerencia',
+    palavras: 'acrescentar adicionar mais animais gado boi cabeca cabecas juntar lote entrada entrou chegou comprei compra reforco completar aumentar' },
   { id: 'fase', icone: '🔁', titulo: 'Passar lote para outra fase', descricao: 'Ex.: da RIP para a TIP, guardando o histórico', para: '/lotes?escolher=fase', acesso: 'gerencia',
     palavras: 'fase rip tip passar mudar recria engorda confinamento terminacao' },
   { id: 'cria', icone: '🐄', titulo: 'Cria', curto: 'Cria', descricao: 'Vacas, touros, prenhez, partos, desmama e bezerros', para: '/cria', secao: 'rebanho',
@@ -212,7 +214,7 @@ export function procurarNoMenu(texto: string, itens = ITENS_MENU): ItemMenu[] {
 }
 
 // ---------- Escolher o lote antes da ação ----------
-export type Escolha = 'saude' | 'venda' | 'compra' | 'relatorio' | 'fase';
+export type Escolha = 'saude' | 'venda' | 'compra' | 'relatorio' | 'fase' | 'entrada';
 
 /** Ações do menu que precisam de um lote: a lista de lotes abre para escolher e cada lote leva direto para a ação. */
 export const ESCOLHER_LOTE: Record<Escolha, { titulo: string; texto: string; acesso: Acesso; para: (loteId: number) => string }> = {
@@ -220,6 +222,7 @@ export const ESCOLHER_LOTE: Record<Escolha, { titulo: string; texto: string; ace
   venda: { titulo: 'Venda ou morte', texto: 'Toque no lote de onde saíram os animais.', acesso: 'gerencia', para: (id) => `/lotes/${id}?aba=dinheiro&acao=venda` },
   compra: { titulo: 'Compra de gado', texto: 'Toque no lote que foi comprado. Se ele ainda não está na lista, cadastre o lote primeiro.', acesso: 'gerencia', para: (id) => `/lotes/${id}?aba=dinheiro&acao=compra` },
   relatorio: { titulo: 'Relatório de pesagem', texto: 'Toque no lote para ver e mandar o relatório da pesagem.', acesso: 'todos', para: (id) => `/lotes/${id}/relatorio` },
+  entrada: { titulo: 'Acrescentar animais', texto: 'Toque no lote que vai receber os animais novos.', acesso: 'gerencia', para: (id) => `/lotes/${id}/entrada` },
   fase: { titulo: 'Passar para outra fase', texto: 'Toque no lote que vai mudar de fase (ex.: da RIP para a TIP).', acesso: 'gerencia', para: (id) => `/lotes/${id}/fase` },
 };
 

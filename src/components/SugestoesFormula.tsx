@@ -121,7 +121,7 @@ export function EscalaDaFormula({ tipo, fase, consumoPctPV, ureiaPct, custoKg, v
     setLoteId(id);
     const l = opcoes.find((x) => x.lote.id === id);
     if (!l) return;
-    const p = pesoEstimado(pontosDoLote(l.pesagens), hojeISO(), l.lote.gmdMeta);
+    const p = pesoEstimado(pontosDoLote(l.pesagens, l.lote), hojeISO(), l.lote.gmdMeta);
     aoEscolherLote(p ?? peso, l.lote.qtdCabecas);
   };
   return (

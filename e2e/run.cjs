@@ -1049,10 +1049,11 @@ function confere(cond, msg) {
       const telas = ['/lotes', '/lotes/novo', `/lotes/${loteId}`, `/lotes/${loteId}/editar`, `/lotes/${loteId}/relatorio`, '/pesar', `/pesar/${loteId}`, '/fazenda', '/mais', '/nutricao',
         `/nutricao/formula/${formulaId}`, '/nutricao/formula/nova', '/nutricao/ingrediente/novo', '/estoque', '/trato', '/financeiro', '/sanidade', '/simular', '/relatorios', '/nuvem', '/funcionarios', '/funcionarios/novo', '/anotacoes', '/anotacoes/nova', '/pasto', '/pasto/mover', '/pasto/mapa',
         '/cria', '/cria/grupo/novo', '/cria/animal/novo', '/cria/evento/cobertura', '/cria/evento/diagnostico', '/cria/evento/parto', '/cria/pesar', '/cria/desmama', '/cria/simular',
-        `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira', '/trazer', '/consultor', '/whatsapp', '/passaporte', `/passaporte/${animalId}`];
+        `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira', '/trazer', '/consultor', '/whatsapp', '/passaporte', `/passaporte/${animalId}`,
+        `/lotes/${loteId}/entrada`];
       const semVoltar = [], semMic = [];
       // telas abertas pelo Menu já na parte certa (escolher o lote, formulário aberto, aba no endereço)
-      telas.push('/lotes?escolher=saude', '/lotes?escolher=venda', `/lotes/${loteId}?aba=dinheiro&acao=venda`, `/lotes/${loteId}?aba=saude`, '/financeiro?aba=lancamentos&acao=novo', '/simular?aba=comparar');
+      telas.push('/lotes?escolher=saude', '/lotes?escolher=entrada', '/lotes?escolher=venda', `/lotes/${loteId}?aba=dinheiro&acao=venda`, `/lotes/${loteId}?aba=saude`, '/financeiro?aba=lancamentos&acao=novo', '/simular?aba=comparar');
       for (const t of telas) {
         await p2.goto(URL + '#' + t);
         await p2.locator('header.topo h1').waitFor();
@@ -1951,6 +1952,57 @@ function confere(cond, msg) {
       }, fid);
       confere(itens[0] === 1400 && itens[1] === 600, `salvar sem mexer mantém 1400 kg e 600 kg (${itens.join(' e ')})`);
       await ctx8.close();
+    }
+
+    // 30. Acrescentar animais ao lote (pedido do Luiz, 11/12/2026): cabeças, peso juntado, compra dos novos e os gastos antes × depois
+    {
+      console.log('30. Acrescentar animais ao lote: compra dos novos e os gastos antes × depois');
+      const ctx9 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR', acceptDownloads: true });
+      await ctx9.route(/supabase\.co/, (r) => r.abort());
+      const p9 = await ctx9.newPage();
+      p9.on('pageerror', (e) => erros.push(e.message));
+      p9.on('dialog', (d) => d.accept());
+      await p9.goto(URL);
+      if (nuvemNoBuild) { await p9.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('99999999-9999-4999-8999-999999999999', 'dono@exemplo.com')); await p9.reload(); }
+      await p9.getByRole('link', { name: 'Menu', exact: true }).click();
+      await p9.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p9.getByText('Macho — 1º lote', { exact: true }).first().waitFor();
+      const machos = await p9.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.find((l) => l.nome.startsWith('Macho')).id); }; }));
+      await p9.goto(URL + '#/lotes/' + machos);
+      await p9.getByTestId('acrescentarAnimais').click();
+      await p9.getByRole('heading', { name: 'Acrescentar animais' }).waitFor();
+      await p9.locator('input[name=entradaCab]').fill('10');
+      await p9.locator('input[name=entradaPeso]').fill('180');
+      await p9.locator('input[name=entradaPreco]').fill('2800');
+      await p9.locator('input[name=entradaFrete]').fill('500');
+      await p9.locator('input[name=entradaOrigem]').fill('Leilão Campo Grande');
+      await p9.getByTestId('entradaPesoJuntado').waitFor();
+      const juntado = await p9.getByTestId('entradaPesoJuntado').innerText();
+      confere(/^2\d\d(,\d)? kg$/.test(juntado), `prévia do peso do lote juntado (${juntado})`);
+      confere((await p9.getByTestId('entradaTotalCompra').innerText()).includes('28.500,00'), 'total da compra dos novos: 10 × 2.800 + 500 de frete');
+      await p9.screenshot({ path: path.join(FOTOS, '41-acrescentar-animais.png'), fullPage: true });
+      await p9.getByTestId('salvarEntrada').click();
+      await p9.getByTestId('entradasDoLote').waitFor({ timeout: 10000 });
+      confere(await p9.getByText(/40 cab \(\+10 acrescentadas\)/).count() > 0, 'lote passa a ter 40 cabeças (+10 acrescentadas)');
+      await p9.getByTestId('antesDepois').waitFor({ timeout: 10000 });
+      confere(await p9.getByTestId('grupo-comeco').count() === 1 && await p9.getByTestId('grupo-novo').count() === 1, 'antes × depois: os 30 do começo e os 10 novos, cada um com o custo por cabeça');
+      confere((await p9.getByTestId('grupo-novo').innerText()).match(/compra R\$\s2\.850/) != null, 'compra por cabeça dos novos: (28.000 + 500) ÷ 10');
+      confere((await p9.getByTestId('diasArroba').innerText()) !== 'Sem ganho', 'o peso mais leve dos novos não vira perda de peso no GMD');
+      const pes = await p9.evaluate((id) => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('pesagens').objectStore('pesagens').getAll(); t.onsuccess = () => ok(t.result.filter((x) => x.loteId === id && (x.obs || '').startsWith('Entrada de 10'))); }; }), machos);
+      confere(pes.length === 1 && pes[0].qtdPesada === 40, 'pesagem do lote juntado gravada com 40 cabeças');
+      await p9.getByTestId('entradasDoLote').scrollIntoViewIfNeeded();
+      await p9.screenshot({ path: path.join(FOTOS, '42-lote-com-entrada.png'), fullPage: true });
+      await baixarPdfSim(p9, /resumo-do-lote/, '42-resumo-com-entrada.pdf', 'pdfResumoLote');
+      // Dinheiro do lote: a compra do começo continua com as 30 cabeças do começo
+      await p9.goto(URL + '#/lotes/' + machos + '?aba=dinheiro&acao=compra');
+      await p9.getByText('Compra do lote').first().waitFor();
+      confere(await p9.getByText(/Só as 30 cabeças do começo/).count() > 0, 'compra do lote fica só com as cabeças do começo');
+      // desfazer a entrada: as cabeças saem do lote
+      await p9.goto(URL + '#/lotes/' + machos);
+      await p9.getByTestId('desfazerEntrada').click();
+      await p9.getByTestId('entradasDoLote').waitFor({ state: 'detached', timeout: 10000 });
+      confere(await p9.getByText(/· 30 cab ·/).count() > 0, 'desfazer a entrada volta o lote para 30 cabeças');
+      await ctx9.close();
     }
 
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));

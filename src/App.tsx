@@ -5,6 +5,7 @@ import { Lotes } from './pages/Lotes';
 import { LoteForm } from './pages/LoteForm';
 import { LoteDetalhe } from './pages/LoteDetalhe';
 import { MudarFase } from './pages/MudarFase';
+import { EntradaAnimais } from './pages/EntradaAnimais';
 import { Pesagem } from './pages/Pesagem';
 import { Fazenda } from './pages/Fazenda';
 import { Mais } from './pages/Mais';
@@ -58,6 +59,7 @@ export function App() {
               <Route path="/lotes/:id/editar" element={<LoteForm />} />
               <Route path="/lotes/:id/relatorio" element={<RelatorioPesagem />} />
               <Route path="/lotes/:id/fase" element={<MudarFase />} />
+              <Route path="/lotes/:id/entrada" element={<EntradaAnimais />} />
               <Route path="/pesar" element={<Pesagem />} />
               <Route path="/pesar/:loteId" element={<Pesagem />} />
               <Route path="/fazenda" element={<Fazenda />} />

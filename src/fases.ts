@@ -63,7 +63,7 @@ export async function mudarFase(loteId: number, d: DadosMudanca): Promise<void> 
       await db.pesagens.add({ loteId, data: d.data, tipo: 'media', pesoMedio: peso, qtdPesada: lote.qtdCabecas, obs: `Entrada na ${nomeCurtoFase(d.para)}`, criadoEm: Date.now() });
     }
     const pesagens = await db.pesagens.where('loteId').equals(loteId).toArray();
-    const pesoNaData = peso ?? pesoEstimado(pontosAte(pesagens, d.data), d.data, lote.gmdMeta);
+    const pesoNaData = peso ?? pesoEstimado(pontosAte(pesagens, d.data, lote), d.data, lote.gmdMeta);
     const dietaAntes = lote.formulaId ? (await db.formulas.get(lote.formulaId))?.nome : undefined;
 
     const mudanca: MudancaFase = { data: d.data, de: lote.fase, para: d.para };
@@ -81,8 +81,8 @@ export async function mudarFase(loteId: number, d: DadosMudanca): Promise<void> 
   });
 }
 
-function pontosAte(pesagens: Pesagem[], data: string): PontoPeso[] {
-  return pontosDoLote(pesagens).filter((p) => p.data <= data);
+function pontosAte(pesagens: Pesagem[], data: string, lote?: Lote): PontoPeso[] {
+  return pontosDoLote(pesagens, lote).filter((p) => p.data <= data);
 }
 
 export interface TrechoFase {
@@ -114,24 +114,27 @@ export function trechosDeFase(lote: Lote, pontos: PontoPeso[], hoje = hojeISO())
   let inicio = lote.dataEntrada;
   let fase: Fase = mud[0]?.de ?? lote.fase;
   let pesoIni: number | null = ps.find((p) => p.data >= lote.dataEntrada)?.peso ?? null;
+  // animais acrescentados no meio da fase mudam o peso médio sem ser ganho (salto): sai do ganho e do GMD
+  const saltos = (de: string, ate: string) => ps.filter((p) => p.data > de && p.data <= ate).reduce((t, p) => t + (p.salto ?? 0), 0);
   for (const m of mud) {
     const pesoFim = pesoEm(m.data, m.pesoMedio);
-    out.push(trecho(fase, inicio, m.data, pesoIni, pesoFim, m.dieta));
+    out.push(trecho(fase, inicio, m.data, pesoIni, pesoFim, m.dieta, saltos(inicio, m.data)));
     inicio = m.data; fase = m.para; pesoIni = pesoFim;
   }
   const ultimo = ps.length ? ps[ps.length - 1] : null;
   const pesoAtual = ultimo && ultimo.data > inicio ? ultimo.peso : null;
   const fimAtual = lote.encerrado && lote.dataSaida ? lote.dataSaida : hoje;
-  const t = trecho(fase, inicio, null, pesoIni, pesoAtual, undefined);
+  const sAtual = ultimo ? saltos(inicio, ultimo.data) : 0;
+  const t = trecho(fase, inicio, null, pesoIni, pesoAtual, undefined, sAtual);
   t.dias = Math.max(0, diasEntre(inicio, fimAtual));
-  t.gmd = pesoAtual != null && pesoIni != null && ultimo && diasEntre(inicio, ultimo.data) > 0 ? (pesoAtual - pesoIni) / diasEntre(inicio, ultimo.data) : null;
+  t.gmd = pesoAtual != null && pesoIni != null && ultimo && diasEntre(inicio, ultimo.data) > 0 ? (pesoAtual - pesoIni - sAtual) / diasEntre(inicio, ultimo.data) : null;
   out.push(t);
   return out;
 }
 
-function trecho(fase: Fase, inicio: string, fim: string | null, pesoInicio: number | null, pesoFim: number | null, dieta?: string): TrechoFase {
+function trecho(fase: Fase, inicio: string, fim: string | null, pesoInicio: number | null, pesoFim: number | null, dieta?: string, salto = 0): TrechoFase {
   const dias = fim ? Math.max(0, diasEntre(inicio, fim)) : 0;
-  const ganho = pesoInicio != null && pesoFim != null ? pesoFim - pesoInicio : null;
+  const ganho = pesoInicio != null && pesoFim != null ? pesoFim - pesoInicio - salto : null;
   return { fase, inicio, fim, dias, pesoInicio, pesoFim, ganho, gmd: ganho != null && dias > 0 ? ganho / dias : null, dieta };
 }
 

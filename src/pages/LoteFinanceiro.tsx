@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, desfazerSaida, registrarCompraLote, registrarSaida, type Lote } from '../db';
-import { analisarLotes, custosDasFasesDoLote, useTudo, type AnaliseLote, type Tudo } from '../hooks';
+import { cabecasDoComeco, db, desfazerSaida, registrarCompraLote, registrarSaida, type Lote } from '../db';
+import { analisarLotes, custosAntesDepoisDoLote, custosDasFasesDoLote, useTudo, type AnaliseLote, type Tudo } from '../hooks';
 import { CartaoCustoFases } from '../components/CustoFases';
+import { CartaoAntesDepois } from '../components/Entradas';
 import { calcularVenda, NOMES_CATEGORIA, precoMinimoVenda, type PrecoMinimo } from '../financeiro';
 import { fmtData, fmtNum, fmtPct, hojeISO } from '../calc';
 import { CampoData, CampoNumero, CampoTexto, Indicador, num, numReais, Opcoes, useAviso } from '../components/ui';
@@ -19,6 +20,7 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
   const vendas = useLiveQuery(() => db.vendas.where('loteId').equals(lote.id!).toArray(), [lote.id]);
   const compra = useLiveQuery(() => db.lancamentos.where('[origem+refId]').equals(['compra_lote', lote.id!]).first(), [lote.id]);
   const custoFases = useMemo(() => (t && lote.fases?.length ? custosDasFasesDoLote(t, lote.id!) : null), [t, lote.id, lote.fases]);
+  const antesDepois = useMemo(() => (t && lote.entradas?.length ? custosAntesDepoisDoLote(t, lote.id!) : null), [t, lote.id, lote.entradas]);
   if (!analise || !t) return null;
   const d = analise.dre;
   const minimo = precoMinimoVenda(d, t.rendimento, t.comissaoVenda);
@@ -34,7 +36,7 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
         {/* também no lote encerrado: lançar os gastos de uma recria, TIP ou confinamento antigo */}
         <Link to={`/financeiro?aba=lancamentos&acao=novo&lote=${lote.id}`} className="btn sec" data-testid="lancarGastoDinheiro">🧾 Lançar gasto</Link>
       </div>
-      {form === 'compra' && <FormCompra lote={lote} aoTerminar={() => setForm(null)} />}
+      {form === 'compra' && <FormCompra lote={lote} cabecas={cabecasDoComeco(lote, vendas ?? [])} aoTerminar={() => setForm(null)} />}
       {form === 'saida' && <FormSaida lote={lote} precoArroba={t.precoArroba} rendimento={t.rendimento} comissao={t.comissaoVenda} pesoSugerido={analise.info.resumo.pesoAtual} minimoCab={mostraMinimo ? minimo.porCabeca : null} aoTerminar={() => setForm(null)} />}
 
       {mostraMinimo && <CartaoPrecoMinimo m={minimo} precoArroba={t.precoArroba} comissao={t.comissaoVenda} temCompra={!!compra} />}
@@ -48,6 +50,7 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
       </div>
 
       {custoFases && <CartaoCustoFases c={custoFases} precoArroba={t.precoArroba} rendimento={t.rendimento} saida={lote.encerrado ? lote.dataSaida : null} />}
+      {antesDepois && <CartaoAntesDepois c={antesDepois} precoArroba={t.precoArroba} rendimento={t.rendimento} saida={lote.encerrado ? lote.dataSaida : null} />}
 
       <h2>DRE do lote</h2>
       <div className="cartao rolagem">
@@ -86,7 +89,8 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
   );
 }
 
-function FormCompra({ lote, aoTerminar }: { lote: Lote; aoTerminar: () => void }) {
+/** cabecas: as do começo do lote (os animais acrescentados depois têm a compra deles, na ficha do lote). */
+function FormCompra({ lote, cabecas, aoTerminar }: { lote: Lote; cabecas: number; aoTerminar: () => void }) {
   const aviso = useAviso();
   const [preco, setPreco] = useState('');
   const [com, setCom] = useState('2');
@@ -106,7 +110,8 @@ function FormCompra({ lote, aoTerminar }: { lote: Lote; aoTerminar: () => void }
       <CampoNumero rotulo="Frete do lote" valor={frete} aoMudar={setFrete} unidade="R$" nome="compraFrete" />
       <CampoNumero rotulo="NF + GTA" valor={nf} aoMudar={setNf} unidade="R$" nome="compraNf" />
       <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="compraData" />
-      {p > 0 && <p><b>Total: {rs(lote.qtdCabecas * p * (1 + c) + f + n)}</b> <span className="mudo">({rs((lote.qtdCabecas * p * (1 + c) + f + n) / Math.max(1, lote.qtdCabecas))} por cabeça)</span></p>}
+      {lote.entradas?.length ? <p className="mudo" style={{ marginTop: 0 }}>Só as {cabecas} cabeças do começo do lote. A compra dos animais acrescentados depois fica em “Animais acrescentados”, no Resumo.</p> : null}
+      {p > 0 && <p><b>Total: {rs(cabecas * p * (1 + c) + f + n)}</b> <span className="mudo">({rs((cabecas * p * (1 + c) + f + n) / Math.max(1, cabecas))} por cabeça)</span></p>}
       <div className="botoes"><button className="btn" onClick={salvar}>Salvar compra</button><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
     </div>
   );

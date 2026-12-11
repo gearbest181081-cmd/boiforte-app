@@ -31,7 +31,12 @@ export interface FuncionarioFin { salario: number; encargos?: number; admissao: 
 /** Lançamento de nutrição (ração, sal, suplemento) lançado à mão, sem passar pelo Trato. */
 export const ehNutricao = (l: { tipo: string; categoria: string }) => l.tipo === 'despesa' && l.categoria === 'nutricao';
 
-export interface LoteFin { id: number; nome: string; dataEntrada: string; qtdCabecas: number; encerrado?: boolean; dataSaida?: string | null }
+export interface LoteFin {
+  id: number; nome: string; dataEntrada: string; qtdCabecas: number; encerrado?: boolean; dataSaida?: string | null;
+  /** Animais acrescentados depois do começo (src/entradas.ts): contam do dia da entrada em diante. */
+  entradas?: EntradaFin[];
+}
+export interface EntradaFin { data: string; cabecas: number; pesoMedio?: number | null; pesoLote?: number | null; criadoEm?: number }
 
 // ---------- Funcionários ----------
 
@@ -76,12 +81,16 @@ export function calcularVenda(p: { cabecas: number; pesoMedio: number; rendiment
 
 // ---------- Cabeças por dia e rateio ----------
 
-/** Cabeças presentes no lote num dia (saídas contam a partir do dia seguinte à data). */
+/**
+ * Cabeças presentes no lote num dia (saídas contam a partir do dia seguinte à data; animais acrescentados contam
+ * do dia da entrada em diante).
+ */
 export function cabecasNoDia(lote: LoteFin, saidas: VendaFin[], dia: string): number {
   if (dia < lote.dataEntrada) return 0;
   if (lote.dataSaida && dia > lote.dataSaida) return 0;
   const depois = saidas.filter((s) => s.loteId === lote.id && s.data >= dia).reduce((t, s) => t + s.cabecas, 0);
-  return lote.qtdCabecas + depois;
+  const entraram = (lote.entradas ?? []).filter((e) => e.data > dia).reduce((t, e) => t + e.cabecas, 0);
+  return Math.max(0, lote.qtdCabecas + depois - entraram);
 }
 
 export function cabecaDias(lote: LoteFin, saidas: VendaFin[], de: string, ate: string): number {
@@ -197,8 +206,23 @@ export function dreLote(p: {
   const compra = custos.compra_animais ?? 0;
   // planilha: oportunidade sobre o capital médio (compra + metade dos demais custos) × meses
   const oportunidade = (compra + (custoTotal - compra) / 2) * p.taxaOportunidadeMes * (dias / 30);
-  const pesoEntrada = p.pontos.length ? p.pontos[0].peso : null;
+  const pesoPrimeira = p.pontos.length ? p.pontos[0].peso : null;
   const pesoAtual = pesoEstimado(p.pontos, fimLote, p.gmdMeta);
+  // Com animais acrescentados, o peso de entrada é a média de todos os que entraram (os do começo pela primeira
+  // pesagem; os novos pelo peso deles ou, sem ele, pelo peso do lote no dia). Assim as @ produzidas não contam o
+  // peso que os novos já trouxeram.
+  const ents = lote.entradas ?? [];
+  let pesoEntrada = pesoPrimeira;
+  if (pesoPrimeira != null && ents.length) {
+    const doComeco = Math.max(0, cabecasEntrada - ents.reduce((t, e) => t + e.cabecas, 0));
+    let kg = doComeco * pesoPrimeira, cab = doComeco;
+    for (const e of ents) {
+      const pe = e.pesoMedio && e.pesoMedio > 0 ? e.pesoMedio : e.pesoLote && e.pesoLote > 0 ? e.pesoLote : pesoEstimado(p.pontos.filter((x) => x.data <= e.data), e.data, p.gmdMeta);
+      if (pe == null) continue;
+      kg += e.cabecas * pe; cab += e.cabecas;
+    }
+    if (cab > 0) pesoEntrada = kg / cab;
+  }
   const valorRebanho = cabecasAtuais > 0 && pesoAtual ? cabecasAtuais * arrobas(pesoAtual, p.rendimento) * p.precoArroba : 0;
   // @ produzidas: ganho dos que ficaram + ganho dos vendidos (pelo peso de saída, se informado)
   let arrobasProduzidas = 0;
@@ -387,6 +411,99 @@ export function custosPorFase(p: {
     total: { nutricao: soma('nutricao'), maoDeObra: soma('maoDeObra'), demais: soma('demais'), geral: soma('geral') },
     compra, compraCab: compra && cabecasEntrada ? compra / cabecasEntrada : null,
   };
+}
+
+// ---------- Antes e depois de acrescentar animais ----------
+
+/** Um grupo de animais do lote: os do começo ou os de uma entrada. */
+export interface GrupoDoLote {
+  /** 'comeco' ou o criadoEm da entrada (texto). */
+  id: string;
+  /** Dia em que esses animais entraram. */
+  data: string;
+  cabecas: number;
+  pesoMedio: number | null;
+  /** Compra lançada para esse grupo (R$). null: não lançada. */
+  compra: number | null;
+  compraCab: number | null;
+  /**
+   * Quanto cada cabeça do grupo já gastou, desde o dia em que entrou: em cada período, o gasto do período ÷ cabeças
+   * médias do período (rateio por cabeça-dia). Os novos não levam nada do que foi gasto antes de chegarem.
+   */
+  gastoCab: { nutricao: number; geral: number };
+  /** Compra + gastos por cabeça. null sem a compra lançada. */
+  totalCab: number | null;
+}
+
+export interface AntesDepois {
+  /** Períodos entre as entradas: o primeiro é antes da 1ª entrada; cada um dos outros começa numa entrada. */
+  periodos: CustoFase[];
+  grupos: GrupoDoLote[];
+  /** Soma dos períodos (sem compra). */
+  total: { nutricao: number; maoDeObra: number; demais: number; geral: number };
+  compra: number;
+}
+
+/**
+ * Gastos do lote antes e depois de cada entrada de animais (pedido do Luiz): a mesma conta de "quanto custou cada fase"
+ * (custosPorFase), mas cortando nas datas das entradas. Cada gasto fica no período em que foi lançado; o rateio dos
+ * gerais, da folha e da nutrição geral segue as cabeças de cada dia (os novos só entram na divisão do dia em que chegaram).
+ * GMD de cada período: pelas pesagens do período (a última pesagem antes dele serve de ponto de partida), sem o salto
+ * de peso que os animais novos trazem. Período sem GMD: o atual usa a meta do lote.
+ * null: lote sem entrada depois do primeiro dia.
+ */
+export function custosAntesDepois(p: Omit<Parameters<typeof custosPorFase>[0], 'periodos'> & {
+  pontos: PontoPeso[]; gmdMeta?: number | null;
+  lancamentosDoLote: { categoria: string; tipo: string; valor: number; origem?: string; criadoEm: number; loteId?: number | null }[];
+  pesoInicial?: number | null;
+}): AntesDepois | null {
+  const { lote } = p;
+  const ents = [...(lote.entradas ?? [])].sort((a, b) => a.data.localeCompare(b.data) || (a.criadoEm ?? 0) - (b.criadoEm ?? 0));
+  const inicios = [...new Set(ents.map((e) => e.data).filter((d) => d > lote.dataEntrada))].sort();
+  if (!inicios.length) return null;
+  const fimLote = lote.dataSaida && lote.dataSaida < p.ate ? lote.dataSaida : p.ate;
+  const starts = [lote.dataEntrada, ...inicios];
+  const periodos: PeriodoFase[] = starts.map((ini, i) => {
+    const prox = starts[i + 1];
+    const ateDia = prox ? somaDias(prox, -1) : fimLote;
+    const g = gmdNoPeriodo(p.pontos, ini, ateDia);
+    const usaMeta = !prox && g == null && !!p.gmdMeta;
+    return { fase: String(i), inicio: ini, gmd: usaMeta ? p.gmdMeta! : g, gmdDaMeta: usaMeta };
+  });
+  const c = custosPorFase({ ...p, periodos });
+  const doLote = p.lancamentosDoLote.filter((l) => l.loteId === lote.id && l.tipo === 'despesa' && l.categoria === 'compra_animais');
+  const porCab = (de: string) => {
+    let nutricao = 0, geral = 0;
+    for (const f of c.fases) if (f.inicio >= de || (de <= lote.dataEntrada)) { nutricao += f.porCabeca.nutricao ?? 0; geral += f.porCabeca.geral ?? 0; }
+    return { nutricao, geral };
+  };
+  const somaEnt = ents.reduce((t, e) => t + e.cabecas, 0);
+  const cabEntrada = lote.qtdCabecas + p.saidas.filter((x) => x.loteId === lote.id).reduce((t, x) => t + x.cabecas, 0);
+  const comeco = Math.max(0, cabEntrada - somaEnt);
+  const compraComeco = doLote.filter((l) => l.origem !== 'entrada_lote').reduce((t, l) => t + l.valor, 0);
+  const grupo = (id: string, data: string, cabecas: number, pesoMedio: number | null, compra: number | null): GrupoDoLote => {
+    const gastoCab = porCab(data);
+    const compraCab = compra != null && cabecas > 0 ? compra / cabecas : null;
+    return { id, data, cabecas, pesoMedio, compra, compraCab, gastoCab, totalCab: compraCab != null ? compraCab + gastoCab.geral : null };
+  };
+  const grupos: GrupoDoLote[] = [grupo('comeco', lote.dataEntrada, comeco, p.pesoInicial ?? null, compraComeco > 0 ? compraComeco : null)];
+  for (const e of ents) {
+    const l = doLote.find((x) => x.origem === 'entrada_lote' && x.criadoEm === e.criadoEm);
+    grupos.push(grupo(String(e.criadoEm ?? e.data), e.data, e.cabecas, e.pesoMedio ?? null, l ? l.valor : null));
+  }
+  return { periodos: c.fases, grupos, total: c.total, compra: doLote.reduce((t, l) => t + l.valor, 0) };
+}
+
+/** GMD entre as pesagens de um período (com a última antes dele como partida), sem os saltos dos animais acrescentados. */
+export function gmdNoPeriodo(pontos: PontoPeso[], de: string, ate: string): number | null {
+  const ord = [...pontos].sort((a, b) => a.data.localeCompare(b.data));
+  const antes = ord.filter((x) => x.data < de);
+  const dentro = ord.filter((x) => x.data >= de && x.data <= ate);
+  const sub = [...(antes.length ? [antes[antes.length - 1]] : []), ...dentro];
+  if (sub.length < 2 || !dentro.length) return null;
+  const saltos = sub.slice(1).reduce((t, x) => t + (x.salto ?? 0), 0);
+  const dias = diasEntre(sub[0].data, sub[sub.length - 1].data);
+  return dias > 0 ? (sub[sub.length - 1].peso - sub[0].peso - saltos) / dias : null;
 }
 
 // ---------- Preço mínimo de venda ----------
