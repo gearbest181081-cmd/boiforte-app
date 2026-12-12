@@ -324,6 +324,9 @@ export function num(v: string): number | null {
  * é milhar ("3.000" = 3000, "1.500.000" = 1500000), porque em reais ninguém digita 3 casas depois da vírgula.
  * Não usar em preço por kg: lá "1,125" é comum (saca ÷ 60) e quem só tem ponto no teclado digita "1.125".
  */
+/** Número já gravado de volta para um campo (vírgula decimal, até 2 casas); vazio/inválido = padrao. */
+export const paraCampo = (v: number | null | undefined, padrao: string) => (v == null || !isFinite(v) ? padrao : String(+v.toFixed(2)).replace('.', ','));
+
 export function numReais(v: string): number | null {
   if (v != null && /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/.test(v)) return num(v.replace(/\./g, ''));
   return num(v);

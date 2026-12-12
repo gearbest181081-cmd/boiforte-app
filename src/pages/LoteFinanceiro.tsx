@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { cabecasDoComeco, db, desfazerSaida, registrarCompraLote, registrarSaida, type Lote } from '../db';
+import { cabecasDoComeco, db, desfazerSaida, registrarCompraLote, registrarSaida, type Lancamento, type Lote } from '../db';
 import { analisarLotes, custosAntesDepoisDoLote, custosDasFasesDoLote, useTudo, type AnaliseLote, type Tudo } from '../hooks';
 import { CartaoCustoFases } from '../components/CustoFases';
 import { CartaoAntesDepois } from '../components/Entradas';
 import { calcularVenda, NOMES_CATEGORIA, precoMinimoVenda, type PrecoMinimo } from '../financeiro';
 import { fmtData, fmtNum, fmtPct, hojeISO } from '../calc';
-import { CampoData, CampoNumero, CampoTexto, Indicador, num, numReais, Opcoes, useAviso } from '../components/ui';
+import { CampoData, CampoNumero, CampoTexto, Indicador, num, numReais, Opcoes, paraCampo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 
@@ -36,7 +36,7 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
         {/* também no lote encerrado: lançar os gastos de uma recria, TIP ou confinamento antigo */}
         <Link to={`/financeiro?aba=lancamentos&acao=novo&lote=${lote.id}`} className="btn sec" data-testid="lancarGastoDinheiro">🧾 Lançar gasto</Link>
       </div>
-      {form === 'compra' && <FormCompra lote={lote} cabecas={cabecasDoComeco(lote, vendas ?? [])} aoTerminar={() => setForm(null)} />}
+      {form === 'compra' && <FormCompra key={compra?.id ?? 'nova'} lote={lote} compra={compra} cabecas={cabecasDoComeco(lote, vendas ?? [])} aoTerminar={() => setForm(null)} />}
       {form === 'saida' && <FormSaida lote={lote} precoArroba={t.precoArroba} rendimento={t.rendimento} comissao={t.comissaoVenda} pesoSugerido={analise.info.resumo.pesoAtual} minimoCab={mostraMinimo ? minimo.porCabeca : null} aoTerminar={() => setForm(null)} />}
 
       {mostraMinimo && <CartaoPrecoMinimo m={minimo} precoArroba={t.precoArroba} comissao={t.comissaoVenda} temCompra={!!compra} />}
@@ -89,14 +89,17 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
   );
 }
 
-/** cabecas: as do começo do lote (os animais acrescentados depois têm a compra deles, na ficha do lote). */
-function FormCompra({ lote, cabecas, aoTerminar }: { lote: Lote; cabecas: number; aoTerminar: () => void }) {
+/**
+ * cabecas: as do começo do lote (os animais acrescentados depois têm a compra deles, na ficha do lote).
+ * compra: a já lançada ("Refazer compra"): os campos vêm com os valores dela e o aviso explica que ela será trocada.
+ */
+function FormCompra({ lote, compra, cabecas, aoTerminar }: { lote: Lote; compra?: Lancamento; cabecas: number; aoTerminar: () => void }) {
   const aviso = useAviso();
-  const [preco, setPreco] = useState('');
-  const [com, setCom] = useState('2');
-  const [frete, setFrete] = useState('0');
-  const [nf, setNf] = useState('0');
-  const [data, setData] = useState(lote.dataEntrada);
+  const [preco, setPreco] = useState(paraCampo(compra?.compraPreco, ''));
+  const [com, setCom] = useState(paraCampo(compra?.compraComissao != null ? compra.compraComissao * 100 : undefined, '2'));
+  const [frete, setFrete] = useState(paraCampo(compra?.compraFrete, '0'));
+  const [nf, setNf] = useState(paraCampo(compra?.compraNf, '0'));
+  const [data, setData] = useState(compra?.data ?? lote.dataEntrada);
   const p = numReais(preco) ?? 0, c = (num(com) ?? 0) / 100, f = numReais(frete) ?? 0, n = numReais(nf) ?? 0;
   const salvar = async () => {
     try { await registrarCompraLote(lote.id!, { data, precoCab: p, comissaoPct: c, frete: f, nfGta: n }); aviso('Compra lançada.'); aoTerminar(); }
@@ -104,13 +107,24 @@ function FormCompra({ lote, cabecas, aoTerminar }: { lote: Lote; cabecas: number
   };
   return (
     <div className="cartao">
-      <h3>Compra do lote</h3>
+      <h3>{compra ? 'Refazer a compra do lote' : 'Compra do lote'}</h3>
+      {compra && (
+        <div className="alerta atencao" data-testid="avisoRefazerCompra"><span className="ic">ℹ️</span><div>
+          <b>Corrigir a compra já lançada</b>
+          Os campos já vêm com a compra atual ({rs(compra.valor, 0)}). Mude o que estiver errado e toque em Salvar.
+          <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
+            <li>A compra antiga é <b style={{ display: 'inline', fontSize: 'inherit' }}>trocada</b> pela nova. Não fica lançada duas vezes.</li>
+            <li>Vale para as {cabecas} cabeças do começo do lote.{lote.entradas?.length ? ' Os animais acrescentados depois têm a compra deles separada.' : ''}</li>
+            <li>O custo por cabeça, o resultado, a margem e o preço mínimo de venda passam a usar os valores novos.</li>
+          </ul>
+        </div></div>
+      )}
       <CampoNumero rotulo="Preço por cabeça" valor={preco} aoMudar={setPreco} unidade="R$" nome="compraPreco" />
       <CampoNumero rotulo="Comissão" valor={com} aoMudar={setCom} unidade="%" nome="compraComissao" />
       <CampoNumero rotulo="Frete do lote" valor={frete} aoMudar={setFrete} unidade="R$" nome="compraFrete" />
       <CampoNumero rotulo="NF + GTA" valor={nf} aoMudar={setNf} unidade="R$" nome="compraNf" />
       <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="compraData" />
-      {lote.entradas?.length ? <p className="mudo" style={{ marginTop: 0 }}>Só as {cabecas} cabeças do começo do lote. A compra dos animais acrescentados depois fica em “Animais acrescentados”, no Resumo.</p> : null}
+      {lote.entradas?.length && !compra ? <p className="mudo" style={{ marginTop: 0 }}>Só as {cabecas} cabeças do começo do lote. A compra dos animais acrescentados depois fica em “Animais acrescentados”, no Resumo.</p> : null}
       {p > 0 && <p><b>Total: {rs(cabecas * p * (1 + c) + f + n)}</b> <span className="mudo">({rs((cabecas * p * (1 + c) + f + n) / Math.max(1, cabecas))} por cabeça)</span></p>}
       <div className="botoes"><button className="btn" onClick={salvar}>Salvar compra</button><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
     </div>

@@ -535,6 +535,13 @@ function confere(cond, msg) {
     await page.getByText('Falta lançar a compra do lote').waitFor({ state: 'detached' });
     // 40 × 3.000 × 1,02 + 1.000 = 123.400
     confere(/Compra de animais[\s\S]*?R\$\s123\.400,00/.test(await page.locator('main').innerText()), 'compra do lote = R$ 123.400,00 (comissão e frete)');
+    // Refazer compra: aviso de que troca a compra antiga e campos já preenchidos com ela
+    await page.getByRole('button', { name: 'Refazer compra' }).click();
+    await page.getByTestId('avisoRefazerCompra').waitFor();
+    confere((await page.locator('input[name=compraPreco]').inputValue()) === '3000' && (await page.locator('input[name=compraFrete]').inputValue()) === '1000', 'Refazer compra já vem com os valores da compra atual');
+    await page.getByText('Compra lançada.').waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+    await page.locator('.cartao', { has: page.getByTestId('avisoRefazerCompra') }).screenshot({ path: path.join(FOTOS, '14b-refazer-compra.png') });
+    await page.getByRole('button', { name: 'Cancelar' }).click();
     // preço mínimo: 123.400 + trato + oportunidade, com a comissão de 2% por dentro, dividido por 40 cab
     const minCab = Number((await page.getByTestId('precoMinimoCabeca').innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
     confere(minCab > 123400 / 0.98 / 40 && minCab < 123400 / 0.98 / 40 + 200, `preço mínimo por cabeça cobre a compra (${minCab})`);
@@ -2015,7 +2022,7 @@ function confere(cond, msg) {
       // Dinheiro do lote: a compra do começo continua com as 30 cabeças do começo
       await p9.goto(URL + '#/lotes/' + machos + '?aba=dinheiro&acao=compra');
       await p9.getByText('Compra do lote').first().waitFor();
-      confere(await p9.getByText(/Só as 30 cabeças do começo/).count() > 0, 'compra do lote fica só com as cabeças do começo');
+      confere(await p9.getByText(/(Só as|Vale para as) 30 cabeças do começo/).count() > 0, 'compra do lote fica só com as cabeças do começo');
       // desfazer a entrada: as cabeças saem do lote
       await p9.goto(URL + '#/lotes/' + machos);
       await p9.getByTestId('desfazerEntrada').click();

@@ -1,11 +1,11 @@
 // Ficha do lote: os animais acrescentados (com desfazer e a compra de cada entrada) e os gastos antes × depois.
 import { Fragment, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type EntradaAnimais, type Lote } from '../db';
+import { db, type EntradaAnimais, type Lancamento, type Lote } from '../db';
 import { fmtData, fmtGmd, fmtKg } from '../calc';
 import { compraDaEntrada, desfazerEntrada, lancarCompraEntrada, nomeGrupo, nomePeriodo, NOTA_ANTES_DEPOIS, valorCompraEntrada } from '../entradas';
 import type { AntesDepois, CustoFase } from '../financeiro';
-import { CampoNumero, num, numReais, useAviso } from './ui';
+import { CampoNumero, num, numReais, paraCampo, useAviso } from './ui';
 import { rs } from '../pages/Nutricao';
 
 const cor = (v: number | null, preco: number) => (v != null && v > preco ? 'var(--alerta)' : undefined);
@@ -50,7 +50,7 @@ export function CartaoEntradas({ lote, veDinheiro, podeMexer }: { lote: Lote; ve
                           {veDinheiro && <button className="btn sec pequeno" onClick={() => setAbrir(abrir === e.criadoEm ? null : e.criadoEm)} data-testid="compraEntrada">{compra ? 'Refazer compra' : 'Lançar compra'}</button>}
                           <button className="btn sec pequeno" onClick={() => desfazer(e)} data-testid="desfazerEntrada">Desfazer</button>
                         </div>
-                        {abrir === e.criadoEm && <FormCompraEntrada lote={lote} e={e} aoTerminar={() => setAbrir(null)} />}
+                        {abrir === e.criadoEm && <FormCompraEntrada lote={lote} e={e} compra={compra} aoTerminar={() => setAbrir(null)} />}
                       </td>
                     </tr>
                   )}
@@ -68,12 +68,13 @@ export function CartaoEntradas({ lote, veDinheiro, podeMexer }: { lote: Lote; ve
   );
 }
 
-function FormCompraEntrada({ lote, e, aoTerminar }: { lote: Lote; e: EntradaAnimais; aoTerminar: () => void }) {
+/** compra: a já lançada ("Refazer compra"): os campos vêm com os valores dela e o aviso explica que ela será trocada. */
+function FormCompraEntrada({ lote, e, compra, aoTerminar }: { lote: Lote; e: EntradaAnimais; compra?: Lancamento; aoTerminar: () => void }) {
   const aviso = useAviso();
-  const [preco, setPreco] = useState('');
-  const [com, setCom] = useState('0');
-  const [frete, setFrete] = useState('0');
-  const [nf, setNf] = useState('0');
+  const [preco, setPreco] = useState(paraCampo(compra?.compraPreco, ''));
+  const [com, setCom] = useState(paraCampo(compra?.compraComissao != null ? compra.compraComissao * 100 : undefined, '0'));
+  const [frete, setFrete] = useState(paraCampo(compra?.compraFrete, '0'));
+  const [nf, setNf] = useState(paraCampo(compra?.compraNf, '0'));
   const c = { precoCab: numReais(preco) ?? 0, comissaoPct: (num(com) ?? 0) / 100, frete: numReais(frete) ?? 0, nfGta: numReais(nf) ?? 0 };
   const salvar = async () => {
     try { await lancarCompraEntrada(lote.id!, e.criadoEm, c); aviso('Compra lançada.'); aoTerminar(); }
@@ -81,7 +82,12 @@ function FormCompraEntrada({ lote, e, aoTerminar }: { lote: Lote; e: EntradaAnim
   };
   return (
     <div className="cartao" style={{ marginTop: 8 }}>
-      <b>Compra dos {e.cabecas} animais de {fmtData(e.data)}</b>
+      <b>{compra ? 'Refazer a compra' : 'Compra'} dos {e.cabecas} animais de {fmtData(e.data)}</b>
+      {compra && (
+        <p className="mudo" style={{ margin: '6px 0 0' }} data-testid="avisoRefazerCompraEntrada">
+          Os campos já vêm com a compra atual ({rs(compra.valor, 0)}). Ao salvar, ela é trocada pela nova (não fica lançada duas vezes) e vale só para estes {e.cabecas} animais. O custo por cabeça e o resultado do lote passam a usar os valores novos.
+        </p>
+      )}
       <CampoNumero rotulo="Preço por cabeça" valor={preco} aoMudar={setPreco} unidade="R$" nome="entradaCompraPreco" />
       <CampoNumero rotulo="Comissão" valor={com} aoMudar={setCom} unidade="%" nome="entradaCompraComissao" />
       <CampoNumero rotulo="Frete" valor={frete} aoMudar={setFrete} unidade="R$" nome="entradaCompraFrete" />
