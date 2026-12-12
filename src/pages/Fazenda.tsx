@@ -175,7 +175,7 @@ function BlocoModulo({ m }: { m: Modulo }) {
       ) : (
         <div className="botoes" style={{ marginTop: 8 }}>
           <button className="btn sec pequeno" onClick={() => setAberto(true)}>+ Piquete</button>
-          <button className="btn sec pequeno" onClick={() => setAjustes(true)}>Manejo do módulo</button>
+          <button className="btn sec pequeno" onClick={() => setAjustes(true)} data-testid="editarModulo">✏️ Editar módulo</button>
         </div>
       )}
     </div>
@@ -208,10 +208,11 @@ function FormModulo({ propriedadeId, fechar }: { propriedadeId: number; fechar: 
   );
 }
 
-/** Como o módulo é manejado: área, rotacionado ou contínuo, dias de ocupação e descanso, capacidade de suporte. */
+/** Editar o módulo: nome, área, rotacionado ou contínuo, dias de ocupação e descanso, capacidade de suporte. */
 function AjustesModulo({ m, piquetes, fechar }: { m: Modulo; piquetes: Piquete[]; fechar: () => void }) {
   const aviso = useAviso();
   const t = (v?: number) => (v == null ? '' : String(v).replace('.', ','));
+  const [nome, setNome] = useState(m.nome);
   const [area, setArea] = useState(t(m.areaHa));
   const [sistema, setSistema] = useState<'rotacionado' | 'continuo'>(m.sistema ?? 'rotacionado');
   const [ocup, setOcup] = useState(t(m.diasOcupacao));
@@ -220,18 +221,21 @@ function AjustesModulo({ m, piquetes, fechar }: { m: Modulo; piquetes: Piquete[]
   const usada = usoDaArea(null, piquetes).usada;
   const a = num(area);
   const salvar = async () => {
+    if (!nome.trim()) return aviso('Dê um nome ao módulo.', true);
     if (a == null) return aviso('Informe a área do módulo em hectares.', true);
     try {
       const o = num(ocup), d = num(desc);
       await atualizarModulo(m.id!, {
-        areaHa: a, sistema, diasOcupacao: o ? Math.round(o) : undefined, diasDescanso: d != null ? Math.round(d) : undefined, capacidadeUA: num(cap) ?? undefined,
+        nome: nome.trim(), areaHa: a, sistema, diasOcupacao: o ? Math.round(o) : undefined, diasDescanso: d != null ? Math.round(d) : undefined, capacidadeUA: num(cap) ?? undefined,
       });
       aviso('Módulo salvo.');
       fechar();
     } catch (e) { aviso((e as Error).message, true); }
   };
   return (
-    <div style={{ marginTop: 10 }}>
+    <div style={{ marginTop: 10 }} data-testid="formEditarModulo">
+      <p style={{ margin: '4px 0 8px' }}><b>Editar módulo</b></p>
+      <CampoTexto rotulo="Nome do módulo" valor={nome} aoMudar={setNome} nome="modNome" />
       <CampoNumero rotulo="Área do módulo" valor={area} aoMudar={setArea} unidade="ha" nome="modArea"
         dica={usada > 0 ? `Os piquetes somam ${fmtNum(usada, 2)} ha: a área do módulo não pode ser menor que isso.` : 'A soma das áreas dos piquetes não vai poder passar disso.'} />
       {a != null && a > 0 && usada > a + FOLGA_AREA_HA && (m.areaHa == null || a < m.areaHa ? (
