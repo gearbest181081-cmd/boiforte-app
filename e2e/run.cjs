@@ -156,7 +156,7 @@ function confere(cond, msg) {
     await page.getByRole('button', { name: 'Salvar fazenda' }).click();
     await page.getByRole('heading', { name: 'Fazenda Boa Vista' }).waitFor();
     await page.getByRole('button', { name: '+ Módulo' }).click();
-    await page.locator('input[name=moduloNome]').fill('Retiro de cima');
+    await page.locator('input[name=moduloNome]').fill('Retiro de baixo');
     await page.getByRole('button', { name: 'Salvar módulo' }).click();
     await page.locator('.toast', { hasText: 'Informe a área do módulo em hectares.' }).waitFor();
     confere(true, 'módulo sem a área não salva');
@@ -173,7 +173,7 @@ function confere(cond, msg) {
     await page.getByTestId('passouAreaModulo').waitFor();
     confere((await page.getByTestId('passouAreaModulo').innerText()).includes('Este piquete pode ter no máximo 30 ha.'), 'avisa na hora que 35 ha passa da área do módulo');
     await page.getByRole('button', { name: 'Salvar piquete' }).click();
-    await page.locator('.toast.erro', { hasText: 'O módulo Retiro de cima tem 30 ha. Este piquete pode ter no máximo 30 ha.' }).waitFor();
+    await page.locator('.toast.erro', { hasText: 'O módulo Retiro de baixo tem 30 ha. Este piquete pode ter no máximo 30 ha.' }).waitFor();
     confere(!(await page.getByRole('link', { name: /Piquete 3/ }).count()), 'piquete maior que o módulo não é salvo');
     await foto('02b-piquete-passa-da-area');
     await page.locator('.toast').click({ timeout: 1000 }).catch(() => {}); // fecha o aviso (some sozinho em 5 s)
@@ -182,11 +182,19 @@ function confere(cond, msg) {
     await page.getByRole('button', { name: 'Salvar piquete' }).click();
     await page.getByRole('link', { name: /Piquete 3/ }).waitFor();
     confere((await page.getByTestId('areaModulo').innerText()).includes('piquetes: 12 ha · sobram 18 ha'), 'depois de salvar, sobram 18 ha no módulo');
-    await page.getByRole('button', { name: 'Manejo do módulo' }).click();
+    await page.getByRole('button', { name: '✏️ Editar módulo' }).click();
     await page.locator('input[name=modArea]').fill('10');
     await page.getByTestId('moduloMenorQuePiquetes').waitFor();
     confere(true, 'área do módulo menor que os piquetes avisa na hora');
     await page.getByRole('button', { name: 'Cancelar' }).click();
+    // Renomear o módulo (pedido do Luiz): o nome errado vira "Retiro de cima" e a área continua a mesma.
+    await page.getByRole('button', { name: '✏️ Editar módulo' }).click();
+    confere((await page.locator('input[name=modNome]').inputValue()) === 'Retiro de baixo', 'editar módulo já traz o nome atual');
+    await page.locator('input[name=modNome]').fill('Retiro de cima');
+    await foto('02c-editar-modulo');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await page.getByTestId('blocoModulo').locator('b', { hasText: 'Retiro de cima' }).waitFor();
+    confere((await page.getByTestId('areaModulo').innerText()).includes('Área: 30 ha'), 'módulo renomeado, área mantida');
     confere(true, 'fazenda, módulo e piquete salvos');
     await foto('02-fazenda');
 
