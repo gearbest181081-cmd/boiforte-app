@@ -2155,6 +2155,7 @@ function confere(cond, msg) {
       await pl.getByTestId('protocolo').waitFor();
       confere(pedido?.p_tipo === 'correcao' && pedido?.p_descricao === 'Meu nome está escrito errado.', 'o pedido de correção vai para o servidor');
       confere((await pl.getByTestId('protocolo').innerText()).includes('BF-261214-AB12C'), 'a pessoa recebe o número de protocolo');
+      confere(/Supabase/.test(await pl.getByTestId('fornecedores').innerText()) && /Anthropic/.test(await pl.getByTestId('fornecedores').innerText()), 'Meus dados lista com quem compartilhamos (a política manda olhar aqui)');
       await pl.screenshot({ path: guardarPrint('07-meus-dados.png'), fullPage: true });
       await cx.close();
 

@@ -7,7 +7,7 @@ import { CampoEscolha, CampoTexto, Topo, useAviso, useOnline } from '../componen
 import { fazerSolicitacao, meusDados, minhasSolicitacoes, nuvemConfigurada, type Solicitacao } from '../nuvem/cliente';
 import { useSessao } from '../nuvem/sessao';
 import { aceiteLocal } from '../legal/aceite';
-import { EMPRESA } from '../legal/empresa';
+import { EMPRESA, FORNECEDORES } from '../legal/empresa';
 import { compartilharArquivo } from '../exportar';
 import { LinksDocs } from '../components/Documento';
 
@@ -142,6 +142,14 @@ export function MeusDados() {
             ))}
           </div>
         )}
+
+        <div className="cartao" data-testid="fornecedores">
+          <h3>Com quem compartilhamos</h3>
+          <p className="mudo">Só o necessário para o app funcionar. Não vendemos dados.</p>
+          <ul className="lista-dados">
+            {FORNECEDORES.map((f) => <li key={f.nome}><b>{f.nome}:</b> {f.para}.{f.onde !== '—' ? ` ${f.onde}.` : ''}</li>)}
+          </ul>
+        </div>
 
         <div className="cartao">
           <h3>Permissões que você pode tirar</h3>
