@@ -28,6 +28,8 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Site sem o código original (nenhum arquivo .map publicado)
+        run: test -z "$(find dist -name '*.map' -print -quit)"
       - name: Teste no celular simulado
         run: |
           npm install --no-save playwright@1.49.1

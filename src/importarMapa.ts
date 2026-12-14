@@ -3,6 +3,7 @@
 // A pessoa vê a prévia e confirma; os módulos e piquetes são criados pelas mesmas funções do cadastro
 // (novoModulo/novoPiquete), então a regra da área do módulo vale aqui e no servidor.
 import { unzipSync, strFromU8 } from 'fflate';
+import { recusarProgramaDisfarcado } from './tipoArquivo';
 import { db, type Modulo, type Piquete } from './db';
 import { areaHa, limparContorno, type Ponto } from './pastoGeo';
 import { FOLGA_AREA_HA, novoModulo, novoPiquete } from './pasto';
@@ -114,6 +115,7 @@ export function textoDoArquivo(bytes: Uint8Array): string {
     if (!kml) throw new ErroMapa('Este KMZ não tem mapa (KML) dentro.');
     return strFromU8(arqs[kml]);
   }
+  recusarProgramaDisfarcado(bytes);
   return strFromU8(bytes);
 }
 

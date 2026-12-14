@@ -25,8 +25,16 @@ function serviceWorker(): Plugin {
   };
 }
 
+/** Aviso de direitos autorais no topo de cada arquivo de código publicado (ver LICENSE). */
+const AVISO = '/*! BoiForteApp © 2026 - todos os direitos reservados. Proibido copiar, modificar ou reutilizar este código (Lei 9.609/1998). Ver LICENSE. */';
+
 export default defineConfig({
   base: './',
   plugins: [react(), serviceWorker()],
+  build: {
+    // sem "source map": o site publica só o código final, sem o código original junto
+    sourcemap: false,
+    rollupOptions: { output: { banner: AVISO } },
+  },
   test: { environment: 'node' },
 } as any);

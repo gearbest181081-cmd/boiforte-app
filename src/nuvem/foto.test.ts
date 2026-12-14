@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { limparLeitura, validarPedido, segredoConfere } from '../../supabase/functions/_shared/foto';
+import { assinaturaDaImagem, limparLeitura, validarPedido, segredoConfere } from '../../supabase/functions/_shared/foto';
 
-const img = 'A'.repeat(200);
+/** base64 sem "=" no fim (completa com zeros), para dar para emendar mais letras depois. */
+const b64 = (s: string) => Buffer.from(s.padEnd(Math.ceil(s.length / 3) * 3, '\x00'), 'latin1').toString('base64');
+/** Começo de um JPEG de verdade (FF D8 FF) e de um WebP; o resto não importa para a regra. */
+const img = b64('\xff\xd8\xff\xe0\x00\x10JFIF\x00') + 'A'.repeat(200);
+const webp = b64('RIFF\x00\x00\x00\x00WEBPVP8 ') + 'A'.repeat(200);
 
 describe('leitura por foto (regras do servidor)', () => {
   it('recusa pedido estranho', () => {
@@ -11,9 +15,21 @@ describe('leitura por foto (regras do servidor)', () => {
     expect(() => validarPedido({ tipo: 'rotulo', imagem: img + '<script>', mime: 'image/png' })).toThrow('inválida');
     expect(() => validarPedido({ tipo: 'rotulo', imagem: 'A'.repeat(6_000_001), mime: 'image/png' })).toThrow('grande');
     const fazenda = '10000000-0000-4000-8000-000000000001';
-    expect(() => validarPedido({ tipo: 'balanca', imagem: img, mime: 'image/webp' })).toThrow('fazenda');
-    expect(() => validarPedido({ tipo: 'balanca', imagem: img, mime: 'image/webp', fazenda: "x' or 1=1" })).toThrow('fazenda');
-    expect(validarPedido({ tipo: 'balanca', imagem: img, mime: 'image/webp', fazenda, extra: 1 })).toEqual({ tipo: 'balanca', imagem: img, mime: 'image/webp', fazenda });
+    expect(() => validarPedido({ tipo: 'balanca', imagem: webp, mime: 'image/webp' })).toThrow('fazenda');
+    expect(() => validarPedido({ tipo: 'balanca', imagem: webp, mime: 'image/webp', fazenda: "x' or 1=1" })).toThrow('fazenda');
+    expect(validarPedido({ tipo: 'balanca', imagem: webp, mime: 'image/webp', fazenda, extra: 1 })).toEqual({ tipo: 'balanca', imagem: webp, mime: 'image/webp', fazenda });
+  });
+
+  it('confere pelos bytes que é mesmo uma foto (PDF, programa ou página disfarçados não passam)', () => {
+    const fazenda = '10000000-0000-4000-8000-000000000001';
+    expect(assinaturaDaImagem(img)).toBe('image/jpeg');
+    expect(assinaturaDaImagem(b64('\x89PNG\r\n\x1a\n\x00\x00'))).toBe('image/png');
+    expect(assinaturaDaImagem(b64('%PDF-1.7\n%'))).toBe('pdf');
+    expect(() => validarPedido({ tipo: 'nota', imagem: b64('%PDF-1.7\n1 0 obj << /JS (x) >>') + 'A'.repeat(200), mime: 'image/jpeg', fazenda })).toThrow('PDF não é aceito');
+    expect(() => validarPedido({ tipo: 'nota', imagem: b64('MZ\x90\x00\x03') + 'A'.repeat(200), mime: 'image/jpeg', fazenda })).toThrow('foto de verdade');
+    expect(() => validarPedido({ tipo: 'nota', imagem: b64('<html><script>') + 'A'.repeat(200), mime: 'image/png', fazenda })).toThrow('foto de verdade');
+    expect(() => validarPedido({ tipo: 'rotulo', imagem: img, mime: 'image/png', fazenda })).toThrow('foto de verdade'); // JPEG dizendo ser PNG
+    expect(() => validarPedido({ tipo: 'rotulo', imagem: 'A'.repeat(200), mime: 'image/jpeg', fazenda })).toThrow('foto de verdade');
   });
 
   it('só deixa passar números plausíveis do rótulo', () => {

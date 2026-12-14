@@ -22,6 +22,22 @@ export const MAX_BASE64 = 6_000_000; // ~4,5 MB de imagem
 
 export interface PedidoFoto { tipo: TipoFoto; imagem: string; mime: (typeof MIMES)[number]; fazenda: string }
 
+/**
+ * O que a imagem É de verdade, pelos primeiros bytes (e não pelo tipo que o app informou). Um PDF, programa
+ * ou página disfarçado de foto não passa: o app manda só a imagem (a nota em PDF é lida no celular e, se for
+ * escaneada, vai como JPEG da 1ª página). Mesma ideia de src/tipoArquivo.ts, repetida aqui porque a função
+ * do servidor é publicada num arquivo só.
+ */
+export function assinaturaDaImagem(base64: string): 'image/jpeg' | 'image/png' | 'image/webp' | 'pdf' | null {
+  let b: string;
+  try { b = atob(base64.slice(0, 24)); } catch { return null; }
+  if (b.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (b.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (b.startsWith('RIFF') && b.slice(8, 12) === 'WEBP') return 'image/webp';
+  if (/^[\s\ufeff]*%PDF-/.test(b)) return 'pdf';
+  return null;
+}
+
 export function validarPedido(corpo: unknown): PedidoFoto {
   const c = corpo as Record<string, unknown> | null;
   if (!c || typeof c !== 'object') throw new Error('Pedido inválido.');
@@ -30,6 +46,9 @@ export function validarPedido(corpo: unknown): PedidoFoto {
   if (typeof c.imagem !== 'string' || c.imagem.length < 100) throw new Error('Foto vazia.');
   if (c.imagem.length > MAX_BASE64) throw new Error('Foto grande demais.');
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(c.imagem)) throw new Error('Foto inválida.');
+  const real = assinaturaDaImagem(c.imagem);
+  if (real === 'pdf') throw new Error('PDF não é aceito aqui: o app manda só a imagem da página.');
+  if (real !== c.mime) throw new Error('O arquivo não é uma foto de verdade (JPG, PNG ou WebP).');
   // A fazenda decide o plano e a cota; o banco confere se a pessoa é mesmo dela.
   if (typeof c.fazenda !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(c.fazenda)) throw new Error('Ligue o celular a uma fazenda na nuvem.');
   return { tipo: c.tipo as TipoFoto, imagem: c.imagem, mime: c.mime as PedidoFoto['mime'], fazenda: c.fazenda };
