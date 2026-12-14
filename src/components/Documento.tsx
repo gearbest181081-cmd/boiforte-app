@@ -100,15 +100,15 @@ export function DocSobreposto({ id, aoFechar }: { id: IdDoc; aoFechar: () => voi
 }
 
 /** Lista de links que abrem os documentos por cima (sem sair da tela). */
-export function LinksDocs({ ids, children }: { ids: IdDoc[]; children?: ReactNode }) {
+export function LinksDocs({ ids, children, emLinha }: { ids: IdDoc[]; children?: ReactNode; emLinha?: boolean }) {
   const [aberto, setAberto] = useState<IdDoc | null>(null);
   return (
     <>
       {children}
-      <ul className="links-docs">
+      <ul className={emLinha ? 'links-docs em-linha' : 'links-docs'}>
         {ids.map((id) => {
           const d = acharDoc(id)!;
-          return <li key={id}><a href={`#/legal/${id}`} onClick={(e) => { e.preventDefault(); setAberto(id); }}>{d.icone} {d.titulo}</a></li>;
+          return <li key={id}><a href={`#/legal/${id}`} onClick={(e) => { e.preventDefault(); setAberto(id); }}>{emLinha ? '' : `${d.icone} `}{d.titulo}</a></li>;
         })}
       </ul>
       {aberto && <DocSobreposto id={aberto} aoFechar={() => setAberto(null)} />}

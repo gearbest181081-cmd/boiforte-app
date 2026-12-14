@@ -254,3 +254,30 @@ VITE_ARCGIS_KEY=a-chave-publica-da-esri
 ```
 
 A chave é pública (vai no app); a proteção é a restrição de endereço no painel da Esri.
+
+## 7. Termos, LGPD e assinaturas
+
+Migração `20261214120000_lgpd_termos_assinatura.sql` (cópia em `migracoes/16-lgpd-termos-assinatura.sql`). Ela cria:
+`versoes_legais`, `aceites` (prova do aceite), `assinaturas` (teste grátis e plano de cada pessoa que paga),
+`historico_assinatura`, `avisos_assinatura` (prova de que avisamos antes de cobrar), `solicitacoes` (pedidos LGPD
+e de cancelamento, com protocolo) e `acessos` (registro de acesso que o Marco Civil manda guardar por 6 meses).
+Ninguém pelo app escreve direto nessas tabelas: só pelas funções, que conferem tudo.
+
+- **Contas que já existem** ficam como `cortesia` (sem cobrança). Conta nova ganha 30 dias de teste no primeiro aceite
+  (um teste por e-mail, mesmo se apagar e criar a conta de novo).
+- **Ver as assinaturas:** `select a.*, u.email from assinaturas a join auth.users u on u.id = a.usuario_id order by a.teste_ate;`
+- **Dar 30 dias de teste a uma conta cortesia** (exemplo):
+  `select definir_assinatura((select id from auth.users where email = 'cliente@exemplo.com'), 'teste');`
+- **Quando o cliente pagar** (até a cobrança automática existir):
+  `select definir_assinatura(<id>, 'ativa', 'pro', 0, 89.90, now() + interval '1 month', true, now());`
+  (plano, pessoas a mais, valor por mês, pago até, renovação ligada, data da primeira cobrança — conta os 7 dias de desistência).
+- **Pedidos LGPD e de cancelamento:** `select * from solicitacoes where situacao in ('aberta','em_andamento') order by prazo;`
+  Responder: `select responder_solicitacao('BF-261214-AB12C', 'respondida', 'Texto da resposta');` — o cliente vê a resposta
+  em *Menu › Meus dados e privacidade*. Prazos: pedidos LGPD 15 dias; desistência e cobrança errada 7 dias; cancelamento 2 dias.
+  Desistência em 7 dias: o servidor já desliga a renovação; o estorno do valor é feito por você no meio de pagamento.
+- **Avisos por e-mail antes de cobrar** (quando tiver o Resend/SMTP): `select * from avisos_para_enviar('email');` lista
+  quem está a 7 dias do fim do teste ou da renovação; depois de mandar, `select marcar_aviso_enviado(<id>, '<tipo>', '<data>', 'email');`.
+  Hoje o aviso aparece no Início do app e fica registrado (canal `app`).
+- **Limpeza** (uma vez por mês, no SQL Editor): `select apagar_registros_vencidos();` — apaga acessos com mais de 6 meses
+  e aceites/pedidos de contas apagadas há mais de 5 anos.
+- **Mudou os termos?** Ver [PRIVACIDADE.md](PRIVACIDADE.md): versão nova = migração nova, e todos aceitam de novo.

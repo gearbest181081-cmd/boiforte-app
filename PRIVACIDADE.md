@@ -1,34 +1,36 @@
-# Política de privacidade do BoiForteApp
+# Privacidade e termos do BoiForteApp
 
-Última atualização: 25/11/2026.
+Os textos que valem para os clientes ficam em `src/legal/` e aparecem em três lugares, sempre iguais:
 
-**Resumo:** os dados da sua fazenda são seus. Sem a nuvem ligada, nada sai do seu celular.
+| Texto | No app | Página pública |
+| --- | --- | --- |
+| Política de Privacidade | Menu › Termos e políticas | [privacidade.html](public/privacidade.html) |
+| Termos de Uso | Menu › Termos e políticas | [termos.html](public/termos.html) |
+| Termos de Serviço (assinatura e teste grátis) | Menu › Termos e políticas | [termos-de-servico.html](public/termos-de-servico.html) |
+| Política de Reembolso e Cancelamento | Menu › Termos e políticas | [reembolso.html](public/reembolso.html) |
+| Aviso de Cookies | aviso na primeira abertura | [cookies.html](public/cookies.html) |
+| Como apagar sua conta | Menu › Meus dados e privacidade | [excluir-conta.html](public/excluir-conta.html) |
 
-## O que fica guardado e onde
+No site: `https://boiforteapp.com.br/privacidade.html` etc. (o endereço que vai na Google Play e na App Store).
 
-- **Sem nuvem:** tudo fica só no celular (rebanho, pesagens, trato, estoque, dinheiro, sanidade). Nada é enviado.
-- **Com a nuvem ligada:** os mesmos dados são guardados no servidor do BoiForteApp (Supabase, região São Paulo), para
-  sincronizar entre os celulares da sua equipe. Só as pessoas que você convidou veem, e cada uma conforme o papel
-  (o vaqueiro não vê o dinheiro, por exemplo).
-- **Conta:** guardamos seu e-mail (para mandar o código de entrada) e o nome que você informar para a equipe.
-- **Leitura por foto:** a foto do rótulo ou da balança é enviada para leitura por inteligência artificial
-  (Anthropic) e não é guardada pelo BoiForteApp. Só os números lidos voltam para o seu celular.
-- **BoiForteApp Consultor:** o que você fala vira texto no próprio celular. Só o texto da pergunta (e, se a opção
-  "usar os dados da minha fazenda" estiver marcada, um resumo dos lotes, pesos, trato e estoque) vai para a inteligência
-  artificial (Anthropic) responder. O BoiForteApp não guarda a pergunta nem a resposta no servidor; a conversa fica só no seu celular.
-- **WhatsApp do Dono:** se você pedir para receber o resumo sozinho, guardamos o seu número de WhatsApp e o que escolheu receber.
-  O resumo da fazenda e os avisos são enviados pela API oficial do WhatsApp (Meta), só para o número que você confirmou com o código.
-  Para parar, toque em *Parar de receber* em *Menu › WhatsApp do Dono*: o número é apagado. O botão *Mandar para o dono* não envia nada ao servidor.
-- **Cotações:** são públicas e não envolvem seus dados.
+## Como mudar um texto
 
-## O que não fazemos
+1. Edite o `.md` em `src/legal/`. Nome, CPF/CNPJ, endereço e e-mail ficam em `src/legal/empresa.ts`.
+2. Mudou algo que o cliente precisa aceitar de novo? Troque `VERSAO_LEGAL` e `VIGENCIA` em `src/legal/documentos.ts`.
+   Na próxima abertura, cada pessoa vê "Atualizamos os termos" e aceita de novo.
+3. Rode `npm run gerar-legais`: refaz as páginas públicas e o bloco da versão na migração (com o resumo SHA-256 de cada texto).
+   Versão nova = **migração nova** com o bloco da versão (copie o bloco `INICIO VERSAO LEGAL` da última migração).
+4. Mudança de preço ou de regra da assinatura: avisar os assinantes com 30 dias (Termos de Serviço, item 6).
 
-Não vendemos nem compartilhamos seus dados, não mostramos anúncios e não usamos rastreadores.
+## Onde fica a prova do aceite
 
-## Seus direitos (LGPD)
+No servidor (Supabase), tabela `aceites`: conta, e-mail, versão, data e hora (do servidor e do celular), IP e aparelho.
+Fica guardada por 5 anos depois que a conta é apagada (defesa em processo, LGPD art. 16 e 7º VI). Ninguém pelo app
+consegue mudar ou apagar. A pessoa vê os próprios aceites em *Menu › Meus dados e privacidade*.
 
-- **Ver e levar seus dados:** em *Menu › Cópia de segurança* você baixa tudo num arquivo.
-- **Apagar:** em *Menu › Nuvem e equipe › Apagar minha conta*. A conta e as fazendas só suas são apagadas do servidor.
-  O que você apaga dentro do app (um lote, uma pesagem...) vai para a *Lixeira* e pode voltar; com a nuvem, fica guardado
-  na fazenda até a conta ou a fazenda ser apagada.
-- Dúvidas: escreva para o contato informado na página do app na loja.
+Sem o aceite da versão atual, o app não abre e o servidor não deixa a conta entrar numa fazenda.
+
+## Pedidos dos titulares (LGPD art. 18)
+
+O cliente faz o pedido em *Menu › Meus dados e privacidade* (ou por e-mail) e recebe um protocolo. Os pedidos ficam
+na tabela `solicitacoes`, com prazo de 15 dias. Como responder: ver [CONFIGURAR.md](CONFIGURAR.md), seção 7.

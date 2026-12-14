@@ -126,7 +126,7 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
 - Continuam apagando de verdade só **Apagar minha conta** e **apagar a fazenda da nuvem** (LGPD, confirmados por escrito) e trocar
   de conta no mesmo celular (os dados da outra pessoa saem do aparelho).
 
-Para ligar a nuvem, siga [CONFIGURAR.md](CONFIGURAR.md). Segurança em [SEGURANCA.md](SEGURANCA.md) e privacidade em [PRIVACIDADE.md](PRIVACIDADE.md).
+Para ligar a nuvem, siga [CONFIGURAR.md](CONFIGURAR.md). Segurança em [SEGURANCA.md](SEGURANCA.md). Termos, privacidade, aceite e assinatura em [PRIVACIDADE.md](PRIVACIDADE.md) (textos em `src/legal/`, páginas públicas em `public/`).
 
 ## Para desenvolver
 

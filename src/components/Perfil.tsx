@@ -66,6 +66,10 @@ export function Perfil() {
             </div>
             <Link to="/nuvem" className="btn largo" onClick={() => setAberto(false)}>{f ? 'Nuvem e equipe' : 'Ligar à nuvem'}</Link>
             <button className="btn sec largo" style={{ marginTop: 10 }} onClick={trocarSenha}>Trocar minha senha</button>
+            <div className="botoes" style={{ marginTop: 10 }}>
+              <Link to="/assinatura" className="btn sec" onClick={() => setAberto(false)}>⭐ Assinatura</Link>
+              <Link to="/privacidade" className="btn sec" onClick={() => setAberto(false)}>🔒 Meus dados</Link>
+            </div>
             <button className="btn sec largo" style={{ marginTop: 10 }} onClick={sairDaConta}>Sair da conta</button>
           </div>
         </div>

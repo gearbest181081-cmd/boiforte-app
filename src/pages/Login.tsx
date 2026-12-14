@@ -9,6 +9,9 @@ import { donoDoCelular, marcarDono, pegarErroEntrada, useSessao } from '../nuvem
 import { apagarDadosDoCelular, fazendaLigada, temDadosLocais } from '../nuvem/sinc';
 import { CampoSenha, useAviso } from '../components/ui';
 import fundoEntrada from '../assets/fundo-entrada.webp';
+import { AceitarTermos } from '../components/AceitarTermos';
+import { LinksDocs } from '../components/Documento';
+import { useAceite } from '../legal/aceite';
 
 /**
  * Porta do app: sem entrar com o e-mail, só aparece a tela de entrada.
@@ -19,6 +22,8 @@ export function Porta({ children }: { children: ReactNode }) {
   const { exigeEntrada, conta, precisaSenha } = useSessao();
   const [dono, setDono] = useState(donoDoCelular);
   const outra = !!conta && !!dono && dono.id !== conta.id;
+  // Termos: depois de entrar (e de criar a senha), a conta aceita a versão atual antes de abrir o app.
+  const { estado: aceite, aceitou } = useAceite(exigeEntrada && conta && !precisaSenha && !outra ? conta : null);
   useEffect(() => {
     if (conta && !outra && (dono?.id !== conta.id || dono.email !== conta.email)) { marcarDono(conta); setDono(conta); }
   }, [conta, dono, outra]);
@@ -26,6 +31,8 @@ export function Porta({ children }: { children: ReactNode }) {
   if (!conta) return <TelaEntrada />;
   if (precisaSenha) return <CriarSenha conta={conta} trocar={precisaSenha === 'trocar'} />;
   if (outra) return <OutraConta antes={dono!} agora={conta} aoResolver={() => setDono(donoDoCelular())} />;
+  if (aceite === 'verificando') return <><Cabecalho /><main className="entrada"><p className="mudo" style={{ textAlign: 'center', marginTop: 40 }}>Abrindo…</p></main></>;
+  if (aceite === 'pedir') return <AceitarTermos conta={conta} aoAceitar={aceitou} />;
   return <>{children}</>;
 }
 
@@ -82,6 +89,11 @@ function TelaEntrada() {
         )}
         {(!temSocial || comEmail) && <Entrar />}
         <p className="mudo" style={{ textAlign: 'center', marginTop: 14 }}>Depois de entrar, o app abre direto, mesmo sem internet.</p>
+        <div className="legal-entrada" data-testid="legalEntrada">
+          <LinksDocs ids={['termos-de-uso', 'termos-de-servico', 'privacidade', 'cookies']} emLinha>
+            <p className="mudo">30 dias grátis, sem cartão. Ao entrar, você vai ler e aceitar:</p>
+          </LinksDocs>
+        </div>
       </main>
     </div>
   );
