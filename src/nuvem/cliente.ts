@@ -7,6 +7,7 @@ import type { Papel } from './esquema';
 import type { LinhaRemota, OpEnvio, Resultado, Transporte } from './sinc';
 import { ErroFoto, MIME_EXT, type ArmazemFotos, type TipoErroFoto } from '../anotacoes';
 import type { TipoFoto } from '../../supabase/functions/_shared/foto';
+import { separarVideoDaResposta } from '../../supabase/functions/_shared/ajuda';
 
 const URL_NUVEM = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const CHAVE_PUBLICA = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
@@ -276,10 +277,14 @@ export async function lerFoto<T>(fazenda: string, tipo: TipoFoto, imagemBase64: 
  * Manda a pergunta (já em texto) para o Consultor. O servidor confere o plano Pro e os limites.
  * `dados`: resumo da fazenda montado no celular (src/consultor.ts); `conversa`: últimas trocas, para entender "e o outro lote?".
  */
-export async function perguntarConsultor(fazenda: string, pergunta: string, dados: string, conversa: { pergunta: string; resposta: string }[]): Promise<{ resposta: string; restam: number | null }> {
+export async function perguntarConsultor(fazenda: string, pergunta: string, dados: string, conversa: { pergunta: string; resposta: string }[]): Promise<{ resposta: string; restam: number | null; video: string | null }> {
   const { data, error } = await (await sb()).functions.invoke('consultor', { body: { fazenda, pergunta, dados, conversa } });
   if (error) throw await erroDaFuncao(error, 'O Consultor não respondeu agora. Tente de novo.');
-  return data as { resposta: string; restam: number | null };
+  const r = data as { resposta: string; restam: number | null; video?: unknown };
+  // "VIDEO: pesar.umaum" no fim da resposta vira o botão do vídeo; o código só vale se existir neste app.
+  const sep = separarVideoDaResposta(String(r.resposta ?? ''));
+  const pedido = typeof r.video === 'string' ? separarVideoDaResposta(`VIDEO: ${r.video}`).video : null;
+  return { resposta: sep.texto, restam: r.restam ?? null, video: pedido ?? sep.video };
 }
 
 // ---------- NDVI do satélite ----------

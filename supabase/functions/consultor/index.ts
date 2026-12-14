@@ -5,6 +5,7 @@
 // Custo: modelo pequeno (Haiku), esforço baixo e resposta curta; menos de R$ 0,01 por pergunta.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.4.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
+import { manualParaIA, separarVideoDaResposta } from '../_shared/ajuda.ts';
 import { SISTEMA_CONSULTOR, limparResposta, montarMensagem, validarPedidoConsultor } from '../_shared/consultor.ts';
 
 const ORIGEM_CONSULTOR = Deno.env.get('APP_ORIGIN') ?? '';
@@ -19,6 +20,8 @@ const responder = (corpo: unknown, status: number, origem: string | null) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...corsConsultor(origem), 'Content-Type': 'application/json' } });
 
 const iaConsultor = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
+// Instruções fixas + manual do app (para ensinar a usar e indicar o ponto certo do vídeo de ajuda).
+const SISTEMA = `${SISTEMA_CONSULTOR}\n\n${manualParaIA()}`;
 
 /** Data de hoje em Brasília, por extenso curto (ex.: "01/12/2026"). */
 const hojeBrasil = () => new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -57,14 +60,15 @@ Deno.serve(async (req) => {
     const r = await iaConsultor.messages.create({
       model: 'claude-haiku-5-5',
       max_tokens: 4000,
-      system: SISTEMA_CONSULTOR,
+      system: SISTEMA,
       output_config: { effort: 'low' },
       messages: mensagens,
     } as never) as unknown as { stop_reason: string; content: { type: string; text?: string }[] };
     if (r.stop_reason === 'refusal') return responder({ erro: 'Não consigo responder essa pergunta. Pergunte de outro jeito.' }, 422, origem);
-    const resposta = limparResposta(r.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('\n'));
+    // A linha "VIDEO: codigo" vira o campo video (só código que existe); o texto volta sem ela.
+    const { texto: resposta, video } = separarVideoDaResposta(limparResposta(r.content.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('\n')));
     if (!resposta) return responder({ erro: 'Não consegui responder agora. Tente de novo.' }, 502, origem);
-    return responder({ resposta, restam: typeof restam === 'number' ? restam : null }, 200, origem);
+    return responder({ resposta, video, restam: typeof restam === 'number' ? restam : null }, 200, origem);
   } catch (e) {
     console.error('consultor', (e as Error).message);
     return responder({ erro: 'O Consultor não respondeu agora. Tente de novo daqui a pouco.' }, 502, origem);

@@ -18,6 +18,7 @@ export const PERGUNTAS_EXEMPLO = [
   'Qual lote está ganhando menos peso e o que eu faço?',
   'Quando vale a pena vender o lote mais pesado?',
   'Como segurar o ganho de peso do gado na seca?',
+  'Como eu lanço uma vacina aqui no app?',
 ];
 
 const n1 = (v: number, casas = 1) => v.toLocaleString('pt-BR', { maximumFractionDigits: casas });

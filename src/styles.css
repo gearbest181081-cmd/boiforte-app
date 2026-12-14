@@ -66,6 +66,14 @@ body {
 .topo .voltar svg { width: 24px; height: 24px; stroke-width: 2.6; }
 .topo .voltar:active { background: rgba(255,255,255,.3); }
 @media (max-width: 340px) { .topo .voltar span { display: none; } .topo .voltar { padding: 0 8px; } }
+/* "?" do topo: abre a ajuda da tela (vídeo no ponto certo) */
+.topo .ajuda-topo {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  border: 2px solid rgba(255,255,255,.85); background: rgba(255,255,255,.14); color: #fff;
+  font-size: 24px; font-weight: 800; line-height: 1; text-decoration: none;
+}
+.topo .ajuda-topo:active { background: rgba(255,255,255,.3); }
+@media (max-width: 340px) { .topo .ajuda-topo { width: 40px; height: 40px; } }
 /* Perfil (canto de cima, à direita) */
 .avatar {
   flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85);

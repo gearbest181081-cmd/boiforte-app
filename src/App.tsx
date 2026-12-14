@@ -38,6 +38,7 @@ import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
 import { TrazerDados } from './pages/TrazerDados';
 import { Consultor } from './pages/Consultor';
 import { WhatsApp } from './pages/WhatsApp';
+import { Suporte } from './pages/Suporte';
 import { PassaporteAnimal, Passaportes } from './pages/Passaporte';
 import { ErroNaTela } from './components/ErroNaTela';
 
@@ -103,6 +104,7 @@ export function App() {
               <Route path="/pasto/mover" element={<MoverGado />} />
               <Route path="/pasto/mapa" element={<PastoMapa />} />
               <Route path="/whatsapp" element={<WhatsApp />} />
+              <Route path="/suporte" element={<Suporte />} />
               <Route path="*" element={<Inicio />} />
             </Routes>
             </ErroNaTela>

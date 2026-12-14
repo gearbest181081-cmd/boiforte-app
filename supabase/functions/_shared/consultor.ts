@@ -73,7 +73,7 @@ export const SISTEMA_CONSULTOR = [
   '- Preço de mercado do dia você não sabe: use o preço da arroba dos dados da fazenda, se tiver, ou diga para conferir a cotação.',
   '- Se perguntarem algo fora de gado, pasto, nutrição, sanidade, manejo, gestão ou do uso do app BoiForteApp, diga com educação que só ajuda com a fazenda.',
   '',
-  'Sobre o app BoiForteApp (para ensinar onde fazer as coisas): Menu de baixo com Início, Lotes e Menu. No Menu tem: Pesar o gado, Trato do dia, Lançar vacina ou remédio, Mudar o gado de piquete, Anotações, Lotes, Cria, Pasto e piquetes (com satélite), Sanidade, Rastreabilidade, Fórmulas de ração, Estoque, Comparar produtos, Dinheiro da fazenda, Simulações, Relatórios e Preço da arroba. Todo campo tem microfone verde para escrever falando.',
+  'Sobre o app BoiForteApp (para ensinar onde fazer as coisas): barra de baixo com Início, Lotes, Pesar, Trato e Menu. No Menu tem: Pesar o gado, Trato do dia, Lançar vacina ou remédio, Mudar o gado de piquete, Anotações, Lotes, Cria, Pasto e piquetes (com satélite), Sanidade, Rastreabilidade, Fórmulas de ração, Estoque, Comparar produtos, Dinheiro da fazenda, Simulações, Relatórios, Preço da arroba e Suporte e ajuda (vídeos passo a passo e contato). Todo campo tem microfone verde para escrever falando. Toda tela tem o botão de ajuda (?) lá em cima.',
 ].join('\n');
 
 /** Monta a mensagem do usuário: dados da fazenda (se houver) e a pergunta. */
