@@ -33,6 +33,8 @@ jobs:
           npm install --no-save playwright@1.49.1
           npx playwright install --with-deps chromium
           node e2e/run.cjs
+      - name: Teste da página de vendas (raiz do site) e do app em /app/
+        run: node e2e/site.cjs
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src %SCRIPTS%; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<script>
+(function (l) {
+  // O app abre em /app/. Vão direto para lá: o app instalado (ícone na tela do celular),
+  // links antigos do app (#/lotes...) e a volta do e-mail de entrada, do Google ou da Apple.
+  var h = l.hash, s = l.search;
+  var doApp = /^#\//.test(h) || /(access_token=|error_description=|type=recovery|^#error=)/.test(h) || /[?&](code|error)=/.test(s);
+  var instalado = navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (doApp || instalado) l.replace('app/' + s + h);
+})(location);
+</script>
+<title>BoiForteApp: app de gestão de gado de corte, até sem internet</title>
+<meta name="description" content="Cria, recria e engorda no celular: pesagem e GMD, custo da arroba, trato do dia, pasto no satélite e PDF no WhatsApp. Funciona sem internet. 30 dias grátis.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="%SITE%">
+<meta name="theme-color" content="#1f5130">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="favicon-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="img/icone-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="BoiForteApp">
+<meta property="og:url" content="%SITE%">
+<meta property="og:title" content="BoiForteApp: gestão do seu gado no celular, até sem internet">
+<meta property="og:description" content="Cria, recria e engorda num app simples: você fala e o app anota. Custo da arroba, trato do dia, pasto no satélite e PDF no WhatsApp. Teste 30 dias grátis.">
+<meta property="og:image" content="%SITE%img/compartilhar.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BoiForteApp: gestão de cria, recria e engorda no celular">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" as="image" href="img/tela-inicio.webp" fetchpriority="high">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "%SITE%#empresa",
+      "name": "BoiForteApp",
+      "url": "%SITE%",
+      "logo": "%SITE%img/icone-512.png",
+      "email": "boiforteapp@gmail.com",
+      "contactPoint": { "@type": "ContactPoint", "contactType": "customer support", "email": "boiforteapp@gmail.com", "telephone": "+%WHATSAPP%", "availableLanguage": "Portuguese", "areaServed": "BR" }
+    },
+    {
+      "@type": "WebSite",
+      "@id": "%SITE%#site",
+      "url": "%SITE%",
+      "name": "BoiForteApp",
+      "inLanguage": "pt-BR",
+      "publisher": { "@id": "%SITE%#empresa" }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "%SITE%#app",
+      "name": "BoiForteApp",
+      "url": "%SITE%",
+      "applicationCategory": "BusinessApplication",
+      "applicationSubCategory": "Gestão de pecuária de corte",
+      "operatingSystem": "Android, iOS, navegador",
+      "inLanguage": "pt-BR",
+      "description": "App de gestão de gado de corte para cria, recria e engorda (TIP e confinamento): pesagem e GMD, custo da arroba, nutrição e trato do dia, pasto no satélite, rastreabilidade e relatórios em PDF. Funciona sem internet e aceita entrada por voz.",
+      "image": "%SITE%img/compartilhar.jpg",
+      "screenshot": ["%SITE%img/tela-inicio.webp", "%SITE%img/tela-lote.webp", "%SITE%img/tela-trato.webp"],
+      "publisher": { "@id": "%SITE%#empresa" },
+      "offers": [
+        { "@type": "Offer", "name": "Plano Básico", "price": "39.90", "priceCurrency": "BRL", "url": "%SITE%#planos", "category": "subscription" },
+        { "@type": "Offer", "name": "Plano Pro", "price": "89.90", "priceCurrency": "BRL", "url": "%SITE%#planos", "category": "subscription" }
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "%SITE%#duvidas",
+      "mainEntity": %FAQ%
+    }
+  ]
+}
+</script>
+<style>
+:root{--verde:#1f5130;--verde-esc:#14361f;--verde-2:#2e7243;--verde-claro:#e3efe4;--ouro:#c8a028;--ouro-2:#e2b84a;--creme:#f6f3ea;--texto:#1b271f;--mudo:#56635b;--borda:#dfe4dc;--raio:18px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;font:18px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--texto);background:var(--creme)}
+img{max-width:100%;height:auto;display:block}
+a{color:var(--verde-2)}
+h1,h2,h3{line-height:1.18;margin:0 0 .5em;letter-spacing:-.01em}
+h2{font-size:clamp(28px,5.4vw,40px);color:var(--verde)}
+h3{font-size:21px}
+p{margin:0 0 1em}
+.caixa{width:100%;max-width:1120px;margin:0 auto;padding:0 20px}
+.pular{position:absolute;left:-999px;top:8px;background:#fff;color:var(--verde);padding:8px 14px;border-radius:8px;z-index:20}
+.pular:focus{left:8px}
+:focus-visible{outline:3px solid var(--ouro-2);outline-offset:3px}
+
+/* topo */
+.topo{position:sticky;top:0;z-index:10;background:var(--verde);box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.topo .caixa{display:flex;align-items:center;gap:16px;min-height:64px}
+.topo .marca{display:block;flex:none}
+.topo .marca img{height:34px;width:auto}
+.topo nav{margin-left:auto;display:none;gap:22px}
+.topo nav a{color:#fff;text-decoration:none;font-size:16px;font-weight:600;opacity:.92}
+.topo nav a:hover{opacity:1;text-decoration:underline}
+.topo .entrar{margin-left:auto;color:#fff;border:2px solid rgba(255,255,255,.75);border-radius:99px;padding:7px 18px;font-weight:700;font-size:16px;text-decoration:none;white-space:nowrap}
+.topo .entrar:hover{background:rgba(255,255,255,.12)}
+@media (min-width:900px){.topo nav{display:flex}.topo .entrar{margin-left:8px}}
+
+/* botões */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:56px;padding:12px 26px;border-radius:14px;font-weight:800;font-size:19px;text-decoration:none;text-align:center;border:2px solid transparent;transition:transform .12s ease,box-shadow .12s ease}
+.btn:active{transform:translateY(1px)}
+.btn-ouro{background:var(--ouro-2);color:#16301e;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.btn-ouro:hover{background:#ecc65e}
+.btn-linha{border-color:rgba(255,255,255,.8);color:#fff}
+.btn-linha:hover{background:rgba(255,255,255,.1)}
+.btn-verde{background:var(--verde);color:#fff}
+.btn-verde:hover{background:var(--verde-2)}
+.btn-zap{background:#1f8f4e;color:#fff}
+
+/* hero */
+.hero{background:radial-gradient(120% 80% at 80% 10%,#2c6b40 0%,transparent 60%),linear-gradient(165deg,var(--verde) 0%,var(--verde-esc) 100%);color:#fff;padding:40px 0 56px;overflow:hidden}
+.hero .caixa{display:grid;gap:36px;align-items:center}
+.selo{display:inline-block;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:6px 14px;font-size:15px;font-weight:600;margin-bottom:16px}
+.hero h1{font-size:clamp(34px,7.6vw,56px);font-weight:900;margin-bottom:16px}
+.hero h1 em{font-style:normal;color:var(--ouro-2)}
+.hero .sub{font-size:clamp(18px,2.6vw,21px);color:#e4eee6;max-width:620px}
+.acoes{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0 10px}
+.acoes .btn{flex:1 1 220px}
+.nota{font-size:15px;color:#cfe0d3;margin:0}
+.checks{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:8px}
+.checks li{display:flex;gap:10px;align-items:flex-start;font-weight:600}
+.checks li::before{content:"";flex:none;width:22px;height:22px;margin-top:3px;border-radius:50%;background:var(--ouro-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z' fill='%2316301e'/%3E%3C/svg%3E") center/16px no-repeat}
+@media (min-width:900px){.hero{padding:64px 0 80px}.hero .caixa{grid-template-columns:1.15fr .85fr}.acoes .btn{flex:0 0 auto}}
+
+/* celular */
+.cel{width:min(300px,76vw);margin:0 auto;border-radius:42px;padding:11px;background:#0c1710;box-shadow:0 30px 70px rgba(0,0,0,.4),inset 0 0 0 2px #33453a;position:relative}
+.cel img{width:100%;aspect-ratio:600/1298;object-fit:cover;object-position:top;border-radius:32px;background:#f6f3ea}
+.cel.foto img{aspect-ratio:640/864}
+.hero .cel{transform:rotate(2deg)}
+
+/* faixa de vantagens */
+.faixa{background:#fff;border-bottom:1px solid var(--borda)}
+.faixa ul{list-style:none;margin:0;padding:22px 0;display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.faixa li{display:flex;gap:12px;align-items:center;font-weight:700;font-size:16px;line-height:1.3}
+.ic{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-size:24px;background:var(--verde-claro)}
+@media (min-width:900px){.faixa ul{grid-template-columns:repeat(4,1fr)}}
+
+/* seções */
+section{padding:64px 0}
+.titulo{max-width:760px;margin-bottom:32px}
+.titulo p{color:var(--mudo);font-size:19px}
+.claro{background:#fff}
+.cartoes{display:grid;gap:18px}
+@media (min-width:760px){.cartoes.c3{grid-template-columns:repeat(3,1fr)}.cartoes.c2{grid-template-columns:repeat(2,1fr)}}
+.cartao{background:#fff;border:1px solid var(--borda);border-radius:var(--raio);padding:24px;box-shadow:0 2px 10px rgba(20,54,31,.05)}
+.claro .cartao{background:var(--creme)}
+.cartao .ic{margin-bottom:12px}
+.cartao ul{margin:0;padding-left:20px}
+.cartao li{margin:4px 0}
+.etiqueta{display:inline-block;font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--verde-2);margin-bottom:6px}
+
+/* função com tela */
+.funcao{display:grid;gap:32px;align-items:center;padding:28px 0}
+.funcao + .funcao{border-top:1px solid var(--borda)}
+.funcao h3{font-size:clamp(24px,4vw,30px);color:var(--verde)}
+.funcao ul{padding-left:0;list-style:none;margin:0}
+.funcao li{padding:8px 0 8px 34px;position:relative}
+.funcao li::before{content:"✓";position:absolute;left:0;top:7px;width:24px;height:24px;border-radius:50%;background:var(--verde);color:#fff;font-size:14px;font-weight:900;display:grid;place-items:center}
+@media (min-width:900px){.funcao{grid-template-columns:1fr 1fr;gap:64px}.funcao.inverte .txt{order:2}}
+
+/* grade de funções */
+.grade{display:grid;gap:14px;grid-template-columns:1fr}
+@media (min-width:600px){.grade{grid-template-columns:repeat(2,1fr)}}
+@media (min-width:980px){.grade{grid-template-columns:repeat(3,1fr)}}
+.grade .cartao{padding:20px;display:flex;gap:14px;align-items:flex-start}
+.grade h3{font-size:19px;margin-bottom:4px}
+.grade p{margin:0;color:var(--mudo);font-size:16px}
+
+/* passos */
+.passos{counter-reset:p;display:grid;gap:18px;list-style:none;padding:0;margin:0}
+@media (min-width:860px){.passos{grid-template-columns:repeat(3,1fr)}}
+.passos li{background:#fff;border:1px solid var(--borda);border-radius:var(--raio);padding:24px 24px 24px 84px;position:relative;min-height:120px}
+.passos li::before{counter-increment:p;content:counter(p);position:absolute;left:22px;top:22px;width:44px;height:44px;border-radius:50%;background:var(--ouro-2);color:#16301e;font-weight:900;font-size:22px;display:grid;place-items:center}
+.passos h3{margin-bottom:4px}
+.passos p{margin:0;color:var(--mudo);font-size:16px}
+
+/* planos */
+.teste{background:var(--verde);color:#fff;border-radius:var(--raio);padding:24px;display:grid;gap:14px;align-items:center;margin-bottom:22px}
+.teste h3{font-size:26px;margin:0;color:var(--ouro-2)}
+.teste p{margin:0;color:#e4eee6}
+@media (min-width:860px){.teste{grid-template-columns:1fr auto;padding:28px 32px}}
+.planos{display:grid;gap:20px}
+@media (min-width:860px){.planos{grid-template-columns:1fr 1fr}}
+.plano{background:#fff;border:2px solid var(--borda);border-radius:22px;padding:28px;display:flex;flex-direction:column}
+.plano.destaque{border-color:var(--ouro)}
+.plano .tag{align-self:flex-start;background:var(--ouro-2);color:#16301e;font-size:13px;font-weight:800;border-radius:99px;padding:4px 12px;margin-bottom:10px;text-transform:uppercase;letter-spacing:.04em}
+.plano h3{font-size:26px;color:var(--verde);margin-bottom:2px}
+.preco{font-size:44px;font-weight:900;color:var(--texto);margin:6px 0 2px;line-height:1}
+.preco small{font-size:18px;font-weight:600;color:var(--mudo)}
+.plano ul{list-style:none;padding:0;margin:18px 0 24px;flex:1}
+.plano li{padding:7px 0 7px 32px;position:relative;font-size:17px;border-bottom:1px dashed var(--borda)}
+.plano li::before{content:"✓";position:absolute;left:2px;top:6px;color:var(--verde-2);font-weight:900}
+.breve{display:inline-block;font-size:12px;font-weight:800;background:var(--verde-claro);color:var(--verde);border-radius:99px;padding:1px 8px;margin-left:4px;vertical-align:2px;white-space:nowrap}
+.obs{color:var(--mudo);font-size:16px;margin-top:18px}
+
+/* faq */
+.faq{max-width:860px}
+.faq details{background:#fff;border:1px solid var(--borda);border-radius:14px;margin-bottom:10px}
+.faq summary{cursor:pointer;list-style:none;padding:18px 54px 18px 20px;font-weight:700;font-size:18px;position:relative}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";position:absolute;right:20px;top:50%;transform:translateY(-50%);font-size:28px;font-weight:400;color:var(--verde-2)}
+.faq details[open] summary::after{content:"−"}
+.faq .resp{padding:0 20px 18px;color:#334039}
+.faq .resp p:last-child{margin:0}
+
+/* chamada final */
+.final{background:linear-gradient(165deg,var(--verde) 0%,var(--verde-esc) 100%);color:#fff;text-align:center}
+.final h2{color:#fff}
+.final p{color:#e4eee6;font-size:19px}
+.final .acoes{justify-content:center}
+.final .acoes .btn{flex:0 1 auto}
+
+/* rodapé */
+footer{background:#0f2617;color:#c9d6cd;padding:40px 0 28px;font-size:16px}
+footer .caixa{display:grid;gap:26px}
+footer img{height:30px;width:auto}
+footer h2{font-size:15px;color:#fff;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px}
+footer ul{list-style:none;margin:0;padding:0}
+footer li{margin:6px 0}
+footer a{color:#e7efe9}
+footer .copia{border-top:1px solid rgba(255,255,255,.12);padding-top:18px;font-size:14px;color:#9fb2a5}
+@media (min-width:860px){footer .caixa{grid-template-columns:1.3fr 1fr 1fr}footer .copia{grid-column:1/-1}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+</style>
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="topo">
+  <div class="caixa">
+    <a class="marca" href="./" aria-label="BoiForteApp, página inicial"><img src="img/logo-branco.webp" alt="BoiForteApp" width="200" height="34"></a>
+    <nav aria-label="Seções da página">
+      <a href="#funcoes">Funções</a>
+      <a href="#planos">Planos</a>
+      <a href="#duvidas">Dúvidas</a>
+      <a href="#suporte">Suporte</a>
+    </nav>
+    <a class="entrar" href="app/">Entrar</a>
+  </div>
+</header>
+
+<main id="conteudo">
+<section class="hero" aria-labelledby="t-hero">
+  <div class="caixa">
+    <div>
+      <span class="selo">App de gestão para pecuária de corte</span>
+      <h1 id="t-hero">Gestão do seu gado no celular, <em>até sem internet</em></h1>
+      <p class="sub">Cria, recria e engorda (TIP e confinamento) num app simples: você fala e o BoiForteApp anota. Pesagem e GMD, custo da arroba, trato do dia, pasto no satélite e relatório em PDF para mandar no WhatsApp.</p>
+      <div class="acoes">
+        <a class="btn btn-ouro" href="app/">Testar 30 dias grátis</a>
+        <a class="btn btn-linha" href="#planos">Ver os planos</a>
+      </div>
+      <p class="nota">Sem cartão e sem cobrança automática. Funciona no Android e no iPhone.</p>
+      <ul class="checks">
+        <li>Funciona no pasto e no curral, sem sinal</li>
+        <li>Microfone em todos os campos: fala em vez de digitar</li>
+        <li>Controle por lote ou por cabeça, do pequeno ao grande produtor</li>
+      </ul>
+    </div>
+    <div class="cel"><img src="img/tela-inicio.webp" width="600" height="1298" alt="Tela inicial do BoiForteApp com cabeças, lotes ativos, peso médio e os botões Pesar gado, Vacina, Mudar de piquete e Trato de hoje" fetchpriority="high"></div>
+  </div>
+</section>
+
+<div class="faixa">
+  <div class="caixa"><ul>
+    <li><span class="ic" aria-hidden="true">📵</span>Funciona sem internet</li>
+    <li><span class="ic" aria-hidden="true">🎤</span>Você fala, o app anota</li>
+    <li><span class="ic" aria-hidden="true">🔒</span>Cópia segura na nuvem</li>
+    <li><span class="ic" aria-hidden="true">📄</span>PDF direto no WhatsApp</li>
+  </ul></div>
+</div>
+
+<section id="fases" aria-labelledby="t-fases">
+  <div class="caixa">
+    <div class="titulo">
+      <h2 id="t-fases">Do bezerro ao boi gordo, no mesmo app</h2>
+      <p>Cada fase da pecuária de corte tem as contas que importam. O BoiForteApp faz essas contas para você, com os números da sua fazenda.</p>
+    </div>
+    <div class="cartoes c3">
+      <article class="cartao">
+        <span class="ic" aria-hidden="true">🐄</span>
+        <span class="etiqueta">Cria</span>
+        <h3>Da vaca ao bezerro desmamado</h3>
+        <ul>
+          <li>Parto anotado falando: mãe, pai e brinco do bezerro</li>
+          <li>Na desmama, o app já monta o lote da recria</li>
+          <li>Quanto custou cada bezerro e simulador: vender na desmama ou recriar?</li>
+        </ul>
+      </article>
+      <article class="cartao">
+        <span class="ic" aria-hidden="true">🌱</span>
+        <span class="etiqueta">Recria</span>
+        <h3>Quanto o gado ganha por dia</h3>
+        <ul>
+          <li>Pesagem do lote todo ou um a um, com GMD e curva de crescimento</li>
+          <li>Dias para ganhar 1@ e se o lote está acima ou abaixo da meta</li>
+          <li>Custo da arroba produzida: só da nutrição e com tudo junto</li>
+        </ul>
+      </article>
+      <article class="cartao">
+        <span class="ic" aria-hidden="true">🌽</span>
+        <span class="etiqueta">Engorda: TIP e confinamento</span>
+        <h3>Engorda boa é a que fecha a conta</h3>
+        <ul>
+          <li>Trato do dia: quanto vai no cocho de cada lote</li>
+          <li>O estoque da ração baixa sozinho quando o trato é marcado</li>
+          <li>Quando o lote chega no peso de venda e o preço mínimo da @</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="funcoes" class="claro" aria-labelledby="t-funcoes">
+  <div class="caixa">
+    <div class="titulo">
+      <h2 id="t-funcoes">O que o BoiForteApp faz por você</h2>
+      <p>Telas de verdade do app, com uma fazenda de exemplo.</p>
+    </div>
+
+    <div class="funcao">
+      <div class="txt">
+        <h3>Você sabe quanto custa cada arroba que seu gado põe?</h3>
+        <ul>
+          <li>GMD do último período e desde a entrada, com aviso quando o lote fica abaixo da meta</li>
+          <li>Previsão do dia em que o lote chega no peso de saída</li>
+          <li>Preço mínimo de venda da @ para não ter prejuízo</li>
+          <li>Custo da recria (RIP) e da terminação (TIP) separados, no mesmo lote</li>
+          <li>Comprou mais gado? Junte no lote e cada grupo paga só os seus dias</li>
+        </ul>
+      </div>
+      <div class="cel"><img src="img/tela-lote.webp" width="600" height="1298" loading="lazy" decoding="async" alt="Resumo do lote no BoiForteApp: peso atual, GMD, arrobas por cabeça, dias para ganhar 1 arroba, previsão de saída e preço mínimo de venda"></div>
+    </div>
+
+    <div class="funcao inverte">
+      <div class="txt">
+        <h3>O vaqueiro vê quanto vai no cocho hoje</h3>
+        <ul>
+          <li>Ração de cada lote calculada pelo peso, ajustada sozinha a cada pesagem</li>
+          <li>Marca o trato como feito, até sem sinal, e o estoque baixa sozinho</li>
+          <li>Fórmula da ração com PB, NDT, Ca:P, sódio e custo por kg, com aviso de faixa</li>
+          <li>Compare produtos e ingredientes pelo custo da arroba produzida</li>
+        </ul>
+      </div>
+      <div class="cel"><img src="img/tela-trato.webp" width="600" height="1298" loading="lazy" decoding="async" alt="Trato do dia no BoiForteApp: ração para o lote hoje em quilos, custo do dia e botão Marcar como fornecido"></div>
+    </div>
+
+    <div class="funcao">
+      <div class="txt">
+        <h3>Seu pasto visto do satélite</h3>
+        <ul>
+          <li>Cada piquete no mapa: onde está o gado, qual descansa e qual está pronto</li>
+          <li>Foto nova direto do satélite, sem precisar rodar o pasto</li>
+          <li>Avisa quando o capim começa a cair e mostra o próximo piquete</li>
+          <li>Já desenhou a fazenda no Google Earth? O app lê o arquivo KML ou KMZ</li>
+        </ul>
+      </div>
+      <div class="cel foto"><img src="img/tela-satelite.webp" width="640" height="864" loading="lazy" decoding="async" alt="Pasto no mapa do BoiForteApp: piquetes sobre a imagem de satélite, com cores para com gado, pronto para entrar e descansando"></div>
+    </div>
+  </div>
+</section>
+
+<section id="mais" aria-labelledby="t-mais">
+  <div class="caixa">
+    <div class="titulo">
+      <h2 id="t-mais">E muito mais, tudo no mesmo lugar</h2>
+    </div>
+    <div class="grade">
+      <article class="cartao"><span class="ic" aria-hidden="true">🎤</span><div><h3>Fala que o app anota</h3><p>Diga "brinco doze, peso trezentos e dezoito". Falou em arroba, ele passa para quilo.</p></div></article>
+      <article class="cartao"><span class="ic" aria-hidden="true">📵</span><div><h3>Sem internet</h3><p>Pesa, trata e vacina no meio do pasto. Quando pega sinal, tudo sobe sozinho para a nuvem.</p></div></article>
+      <article class="cartao"><span class="ic" aria-hidden="true">📄</span><div><h3>PDF no WhatsApp</h3><p>Resumo do lote, simulações e fórmulas com um toque. Quem não vê dinheiro recebe sem os valores.</p></div></article>
+      <article class="cartao"><span class="ic" aria-hidden="true">📘</span><div><h3>Passaporte do boi</h3><p>Nascimento, pais, vacinas, GTA e pesagens de cada animal, mais CAR, ITR e CCIR da fazenda.</p></div></article>
+      <article class="cartao"><span class="ic" aria-hidden="true">💉</span><div><h3>Sanidade em dia</h3><p>Vacinas, vermífugos e carência para abate, com lembrete na hora certa.</p></div></article>
+      <article class="cartao"><span class="ic" aria-hidden="true">💰</span><div><h3>Dinheiro por lote</h3><p>Compra, nutrição, mão de obra e gastos da fazenda divididos por lote, com DRE.</p></div></article>
+      <article class="cartao"><span class="ic" aria-hidden="true">🔮</span><div><h3>Simulação "E se"</h3><p>E se o GMD subir? E se eu segurar o lote mais 30 dias? Faça a conta antes de decidir.</p></div></article>
+      <article class="cartao"><span class="ic" aria-hidden="true">📊</span><div><h3>Traz sua planilha</h3><p>Lê seu Excel ou CSV no celular, confere linha por linha e não repete o que já existe.</p></div></article>
+      <article class="cartao"><span class="ic" aria-hidden="true">👥</span><div><h3>Equipe com permissão</h3><p>Cada pessoa vê só o que você liberar. O vaqueiro marca o trato sem ver o financeiro.</p></div></article>
+    </div>
+  </div>
+</section>
+
+<section id="comecar" class="claro" aria-labelledby="t-comecar">
+  <div class="caixa">
+    <div class="titulo">
+      <h2 id="t-comecar">Comece em 3 passos</h2>
+      <p>Não precisa instalar nada da loja: o app abre no navegador e fica na tela do celular como qualquer aplicativo.</p>
+    </div>
+    <ol class="passos">
+      <li><h3>Crie sua conta</h3><p>Só com o seu e-mail. Os 30 dias grátis começam na hora.</p></li>
+      <li><h3>Cadastre a fazenda</h3><p>Lotes, pastos e fórmulas. Ou traga sua planilha e o mapa do Google Earth.</p></li>
+      <li><h3>Use no curral</h3><p>Mesmo sem sinal. Os dados sobem para a nuvem quando o celular pegar internet.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="planos" aria-labelledby="t-planos">
+  <div class="caixa">
+    <div class="titulo">
+      <h2 id="t-planos">Planos</h2>
+      <p>Preço por fazenda, por mês. Você e mais uma pessoa da fazenda já estão incluídos.</p>
+    </div>
+    <div class="teste">
+      <div>
+        <h3>30 dias grátis para testar</h3>
+        <p>Sem cartão e sem cobrança automática. No fim do teste você escolhe se quer assinar, e seus dados continuam guardados.</p>
+      </div>
+      <a class="btn btn-ouro" href="app/">Começar o teste grátis</a>
+    </div>
+    <div class="planos">
+      <article class="plano">
+        <h3>Básico</h3>
+        <p class="preco">R$ 39,90 <small>por mês</small></p>
+        <ul>
+          <li>Lotes, pesagens, GMD e curva de crescimento</li>
+          <li>Nutrição: fórmulas, trato do dia e estoque</li>
+          <li>Dinheiro: custo da @, preço mínimo de venda e DRE</li>
+          <li>Pasto no mapa com satélite e rotação</li>
+          <li>Cria, sanidade, GTA e passaporte do boi</li>
+          <li>Relatórios em PDF para o WhatsApp</li>
+          <li>Funciona sem internet, com entrada por voz</li>
+          <li>Você + 1 pessoa da fazenda</li>
+        </ul>
+        <a class="btn btn-verde" href="app/">Testar grátis</a>
+      </article>
+      <article class="plano destaque">
+        <span class="tag">Com inteligência artificial</span>
+        <h3>Pro</h3>
+        <p class="preco">R$ 89,90 <small>por mês</small></p>
+        <ul>
+          <li>Tudo do plano Básico</li>
+          <li>Leitura por foto: visor da balança, nota fiscal e rótulo do núcleo, 150 fotos por mês <span class="breve">em breve</span></li>
+          <li>BoiForteApp Consultor: pergunte por voz e a IA responde com os números da sua fazenda <span class="breve">em breve</span></li>
+          <li>Você + 1 pessoa da fazenda</li>
+        </ul>
+        <a class="btn btn-verde" href="app/">Testar grátis</a>
+      </article>
+    </div>
+    <p class="obs">Mais gente na equipe? Cada pessoa a mais custa R$ 14,90 por mês, até 50 pessoas por fazenda. Cancele quando quiser, sem multa. Desistiu nos 7 primeiros dias depois da primeira cobrança? Devolvemos tudo. Veja a <a data-se-existir="reembolso.html" href="reembolso.html">Política de Reembolso</a>.</p>
+  </div>
+</section>
+
+<section id="seguranca" class="claro" aria-labelledby="t-seguranca">
+  <div class="caixa">
+    <div class="cartoes c2">
+      <div>
+        <h2 id="t-seguranca">Seus dados são seus</h2>
+        <p>Os dados da fazenda ficam guardados no celular e com cópia segura na nuvem. Se o celular quebrar ou sumir, é só entrar em outro e está tudo lá.</p>
+        <p>Você decide o que cada pessoa da equipe vê. E, como manda a LGPD, pode pedir uma cópia dos seus dados ou a exclusão da conta quando quiser. Leia a <a data-se-existir="privacidade.html" href="privacidade.html">Política de Privacidade</a>.</p>
+      </div>
+      <div class="cartao">
+        <ul>
+          <li>Entrada com e-mail e senha, só você entra na sua conta</li>
+          <li>Permissões por pessoa: quem não pode ver dinheiro não vê os valores</li>
+          <li>Nada some de vez: o que foi apagado fica na lixeira para desfazer</li>
+          <li>Cópia de segurança para guardar ou levar para outro celular</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="duvidas" aria-labelledby="t-duvidas">
+  <div class="caixa">
+    <div class="titulo"><h2 id="t-duvidas">Dúvidas frequentes</h2></div>
+    <div class="faq">
+      <details class="pergunta"><summary>O BoiForteApp funciona sem internet?</summary><div class="resp"><p>Sim. Depois da primeira entrada, o app abre e funciona no pasto e no curral sem sinal. Tudo fica guardado no celular e sobe sozinho para a nuvem quando ele pegar internet de novo.</p></div></details>
+      <details class="pergunta"><summary>Não sou bom de celular. Vou conseguir usar?</summary><div class="resp"><p>Vai. O app foi feito para quem não tem costume com celular: botões grandes, palavras simples e um microfone em todo campo. Você fala o número e o app preenche.</p></div></details>
+      <details class="pergunta"><summary>Funciona no iPhone e no Android?</summary><div class="resp"><p>Sim, nos dois. O app abre pelo navegador e você coloca o ícone na tela inicial, como um aplicativo. Não precisa baixar da loja.</p></div></details>
+      <details class="pergunta"><summary>Como funciona o teste grátis de 30 dias?</summary><div class="resp"><p>Você cria a conta e usa todas as funções de gestão por 30 dias, sem cadastrar cartão. O app avisa antes do fim do teste e nada é cobrado sozinho: você escolhe se quer assinar. Seus dados não são apagados. A inteligência artificial (leitura por foto e Consultor) é do plano Pro.</p></div></details>
+      <details class="pergunta"><summary>Posso cancelar quando quiser? Tem reembolso?</summary><div class="resp"><p>Pode cancelar quando quiser, sem multa, e usa até o fim do mês pago. Se desistir nos 7 primeiros dias depois da primeira cobrança, devolvemos o valor inteiro. O app sempre avisa com antecedência antes de cada renovação.</p></div></details>
+      <details class="pergunta"><summary>Quantas pessoas da fazenda podem usar?</summary><div class="resp"><p>Os planos já incluem você e mais uma pessoa. Cada pessoa a mais custa R$ 14,90 por mês, até 50 pessoas. Você escolhe o que cada uma pode ver e fazer.</p></div></details>
+      <details class="pergunta"><summary>Serve para fazenda pequena?</summary><div class="resp"><p>Serve do pequeno ao grande produtor. Você controla por lote, usando o peso médio, ou animal por animal, pelo brinco.</p></div></details>
+      <details class="pergunta"><summary>Já uso planilha. Vou perder o que tenho?</summary><div class="resp"><p>Não. O app lê seu Excel ou CSV, confere linha por linha e avisa o que está faltando. Você continua de onde parou.</p></div></details>
+      <details class="pergunta"><summary>Meus dados ficam seguros?</summary><div class="resp"><p>Ficam. Só quem você libera entra na fazenda, e o servidor confere cada acesso. Seguimos a Lei Geral de Proteção de Dados (LGPD): você pode pedir uma cópia ou a exclusão dos seus dados quando quiser.</p></div></details>
+    </div>
+  </div>
+</section>
+
+<section id="suporte" class="claro" aria-labelledby="t-suporte">
+  <div class="caixa">
+    <div class="titulo">
+      <h2 id="t-suporte">Ajuda quando precisar</h2>
+      <p>Dentro do app, no Menu, a tela Suporte e ajuda tem vídeos com o passo a passo de cada função. Ficou alguma dúvida? Fale com a gente pelo WhatsApp, por telefone ou por e-mail.</p>
+    </div>
+    <div class="acoes">
+      <a class="btn btn-zap" data-whatsapp href="https://wa.me/%WHATSAPP%?text=Ol%C3%A1!%20Quero%20saber%20mais%20sobre%20o%20BoiForteApp.">WhatsApp %WHATSAPP_ESCRITO%</a>
+      <a class="btn btn-verde" href="mailto:boiforteapp@gmail.com?subject=D%C3%BAvida%20sobre%20o%20BoiForteApp">Mandar e-mail: boiforteapp@gmail.com</a>
+    </div>
+  </div>
+</section>
+
+<section class="final" aria-labelledby="t-final">
+  <div class="caixa">
+    <h2 id="t-final">Sua fazenda no controle, na palma da mão</h2>
+    <p>Teste o BoiForteApp por 30 dias, sem cartão e sem compromisso.</p>
+    <div class="acoes"><a class="btn btn-ouro" href="app/">Testar 30 dias grátis</a><a class="btn btn-linha" data-whatsapp href="https://wa.me/%WHATSAPP%?text=Ol%C3%A1!%20Tenho%20uma%20d%C3%BAvida%20sobre%20o%20BoiForteApp.">Tirar dúvida no WhatsApp</a></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="caixa">
+    <div>
+      <img src="img/logo-branco.webp" alt="BoiForteApp" width="176" height="30" loading="lazy">
+      <p style="margin-top:12px">App de gestão de gado de corte: cria, recria e engorda (TIP e confinamento), feito para o pecuarista brasileiro.</p>
+    </div>
+    <div>
+      <h2>O app</h2>
+      <ul>
+        <li><a href="app/">Entrar no app</a></li>
+        <li><a href="#planos">Planos e preços</a></li>
+        <li><a href="#duvidas">Dúvidas frequentes</a></li>
+        <li data-whatsapp><a href="https://wa.me/%WHATSAPP%">WhatsApp e telefone: %WHATSAPP_ESCRITO%</a></li>
+        <li><a href="mailto:boiforteapp@gmail.com">boiforteapp@gmail.com</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Termos e privacidade</h2>
+      <ul>
+        <li data-se-existir="privacidade.html"><a href="privacidade.html">Política de Privacidade</a></li>
+        <li data-se-existir="termos.html"><a href="termos.html">Termos de Uso</a></li>
+        <li data-se-existir="termos-de-servico.html"><a href="termos-de-servico.html">Termos de Serviço</a></li>
+        <li data-se-existir="reembolso.html"><a href="reembolso.html">Política de Reembolso</a></li>
+        <li data-se-existir="cookies.html"><a href="cookies.html">Aviso de Cookies</a></li>
+        <li data-se-existir="excluir-conta.html"><a href="excluir-conta.html">Excluir minha conta</a></li>
+        <li>Esta página não usa cookies.</li>
+      </ul>
+    </div>
+    <p class="copia">© 2026 BoiForteApp. Todos os direitos reservados.</p>
+  </div>
+</footer>
+</body>
+</html>

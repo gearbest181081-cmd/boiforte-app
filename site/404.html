@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src %SCRIPTS%; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Página não encontrada | BoiForteApp</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:18px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#f6f3ea;color:#1b271f;padding:24px;box-sizing:border-box;text-align:center}
+h1{color:#1f5130;font-size:30px;margin:0 0 8px}
+a{display:inline-block;margin:8px 6px 0;padding:12px 22px;border-radius:12px;background:#1f5130;color:#fff;font-weight:700;text-decoration:none}
+a.sec{background:transparent;color:#1f5130;border:2px solid #1f5130}
+</style>
+</head>
+<body>
+<main>
+  <h1>Página não encontrada</h1>
+  <p>Este endereço não existe no BoiForteApp.</p>
+  <a id="inicio" href="%SITE%">Ir para a página inicial</a>
+  <a id="app" class="sec" href="%SITE%app/">Abrir o app</a>
+</main>
+<script>
+(function () {
+  // Os links funcionam também no endereço provisório (github.io/boiforte-app/), antes do domínio próprio.
+  var base = /github\.io$/.test(location.hostname) ? '/' + location.pathname.split('/')[1] + '/' : '/';
+  document.getElementById('inicio').href = base;
+  document.getElementById('app').href = base + 'app/';
+})();
+</script>
+</body>
+</html>
