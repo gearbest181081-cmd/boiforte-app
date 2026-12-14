@@ -129,6 +129,8 @@ a.cartao:active { transform: scale(.99); }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .grade.tres { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 380px) { .grade.tres { grid-template-columns: 1fr 1fr; } }
+.grade.quatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 420px) { .grade.quatro { grid-template-columns: 1fr 1fr; } }
 .indicador { background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px; padding: 12px; }
 .indicador .rotulo { font-size: 14px; color: var(--texto-2); }
 .indicador .valor { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }

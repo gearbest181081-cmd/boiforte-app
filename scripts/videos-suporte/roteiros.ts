@@ -22,15 +22,6 @@ async function exemplo(page: Page, url: string) {
   await espera(600);
 }
 
-/** Vai para uma tela sem gravar o caminho (o vídeo começa nela). */
-async function irPara(page: Page, rota: string, esperar: string | RegExp) {
-  await page.evaluate((h) => { location.hash = h; }, rota);
-  await page.getByText(esperar).first().waitFor();
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await espera(500);
-}
-
-
 /** Muda um registro direto no banco do celular (só para deixar o exemplo pronto antes de gravar). */
 async function mudarNoBanco(page: Page, tabela: string, achar: Record<string, unknown>, mudar: Record<string, unknown>) {
   await page.evaluate(({ tabela, achar, mudar }) => new Promise<void>((ok, falha) => {
@@ -319,7 +310,12 @@ export const ROTEIROS: Record<string, Roteiro> = {
       await g.tocar(page.getByRole('link', { name: 'Menu', exact: true }), 900);
       await g.tocar(page.getByTestId('menu-financeiro'), 1300);
       await g.passo('resultado');
-      await g.mostrar(page.locator('main .grade').first(), 2400);
+      await g.mostrar(page.getByRole('radio', { name: 'Este ano' }), 1200);
+      await g.mostrar(page.getByRole('heading', { name: /DRE do período/ }), 1200);
+      await g.rolarAte(page.getByText('Total de despesas').first());
+      await g.mostrar(page.getByTestId('resultadoPeriodo').or(page.getByText(/Resultado/).first()).first(), 2000);
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+      await g.esperar(600);
       await g.passo('lancar');
       await g.rolarAte(page.getByRole('button', { name: '+ Lançar despesa ou receita' }));
       await g.tocar(page.getByRole('button', { name: '+ Lançar despesa ou receita' }), 1000);
@@ -338,7 +334,8 @@ export const ROTEIROS: Record<string, Roteiro> = {
       await g.passo('whatsapp');
       await g.tocar(page.getByRole('link', { name: 'Menu', exact: true }), 900);
       await g.tocar(page.getByTestId('menu-whatsapp'), 1300);
-      await g.mostrar(page.getByRole('link', { name: 'Mandar para o dono' }), 2000);
+      await g.mostrar(page.locator('input[name=whatsDono]'), 1200);
+      await g.mostrar(page.getByTestId('mandarDono'), 2000);
     },
   },
 

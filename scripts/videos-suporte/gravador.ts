@@ -102,6 +102,9 @@ export class Gravador {
     if (this.marcas.some((m) => m.id === id)) throw new Error(`passo ${this.video.id}.${id} repetido`);
     this.n++;
     await camada(this.page);
+    // tela mais larga que o celular (rola de lado) é defeito do app: para a gravação para corrigir
+    const largura = await this.page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    if (largura[0] > largura[1] + 1) throw new Error(`a tela está mais larga que o celular (${largura[0]} > ${largura[1]} px) no passo ${id}`);
     const total = this.video.passos.length;
     await this.page.evaluate(({ fala, n, total }) => {
       const l = document.getElementById('gv-legenda')!;
@@ -141,7 +144,14 @@ export class Gravador {
   /** Leva o dedo até o elemento (sem tocar). */
   async apontar(loc: Locator, rolar = true) {
     if (rolar) await this.rolarAte(loc);
-    const b = await loc.boundingBox();
+    // espera a tela parar de rolar (o dedo vai para onde o botão ficou, não para onde ele estava passando)
+    let b = await loc.boundingBox();
+    for (let i = 0; i < 15; i++) {
+      await espera(120);
+      const de = await loc.boundingBox();
+      if (b && de && Math.abs(de.y - b.y) < 1 && Math.abs(de.x - b.x) < 1) break;
+      b = de;
+    }
     if (!b) throw new Error('elemento sem lugar na tela');
     const x = b.x + Math.min(b.width / 2, 150), y = b.y + b.height / 2;
     await this.legendaLonge(y);

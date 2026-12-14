@@ -286,7 +286,7 @@ export const DUVIDAS_AJUDA: DuvidaAjuda[] = [
   // ---------- Venda ----------
   { id: 'vender', pergunta: 'Como lanço uma venda?', video: 'venda.venda', menu: 'venda',
     resposta: 'No Início, toque em Venda ou morte e escolha o lote. Escreva as cabeças, o peso médio e o preço da arroba (ou por cabeça) e salve.',
-    palavras: 'vender venda vendi lancar venda frigorifico boi gordo' },
+    palavras: 'vender venda vendi lancar frigorifico boi gordo gado bois vacas embarque' },
   { id: 'morte', pergunta: 'Como lanço um animal que morreu?', video: 'venda.morte', menu: 'venda',
     resposta: 'No Início, toque em Venda ou morte, escolha o lote, marque Morte e escreva quantas cabeças. O lote fica com menos cabeças.',
     palavras: 'morte morreu morreram baixa perda animal morto' },

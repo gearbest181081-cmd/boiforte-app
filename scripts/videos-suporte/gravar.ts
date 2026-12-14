@@ -139,8 +139,8 @@ await new Promise<void>((ok, falha) => {
   srv.stdout!.on('data', (d) => String(d).includes('Local') && ok());
   srv.on('exit', (c) => falha(new Error('servidor não abriu, código ' + c)));
 });
-// --lang: datas no jeito brasileiro (14/12/2026) nos campos de data
-const browser = await chromium.launch({ args: ['--lang=pt-BR'] });
+// LANG/--lang: datas no jeito brasileiro (14/12/2026) nos campos de data
+const browser = await chromium.launch({ args: ['--lang=pt-BR'], env: { ...process.env, LANG: 'pt_BR.UTF-8', LANGUAGE: 'pt_BR:pt', LC_ALL: 'pt_BR.UTF-8' } });
 const tempos = lerTempos();
 let ok = true;
 try {

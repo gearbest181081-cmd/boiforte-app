@@ -69,13 +69,14 @@ export function VideoAjuda({ video, inicio, tocar = 0, aoFechar }: {
 
   // Abre no passo pedido (e toca, se a pessoa pediu).
   useEffect(() => {
+    const seg = (inicio && video.passos.find((p) => p.id === inicio)?.seg) || 0;
+    // o passo pedido já fica marcado na lista, mesmo antes do vídeo carregar (ou se ele não abrir sem internet)
+    const i = passoNoTempo(video, seg);
+    fala.current.atual = i; setAtual(i);
     const v = ref.current;
     if (!v) return;
-    const seg = (inicio && video.passos.find((p) => p.id === inicio)?.seg) || 0;
     const ir = () => {
       try { v.currentTime = seg; } catch { /* ainda sem o vídeo */ }
-      const i = passoNoTempo(video, seg);
-      fala.current.atual = i; setAtual(i);
       if (tocar) {
         v.play().catch(() => {});
         falar(i);
@@ -105,12 +106,14 @@ export function VideoAjuda({ video, inicio, tocar = 0, aoFechar }: {
 
   const irPara = (i: number) => {
     const v = ref.current;
-    if (!v) return;
     desbloquearVoz();
     calar();
-    v.currentTime = video.passos[i].seg;
     fala.current.atual = i; setAtual(i);
-    v.play().catch(() => {});
+    // sem o vídeo (sem internet), o passo fica marcado e o celular lê o passo escrito
+    if (v) {
+      v.currentTime = video.passos[i].seg;
+      v.play().catch(() => {});
+    }
     falar(i);
   };
 
@@ -161,9 +164,9 @@ export function VideoAjuda({ video, inicio, tocar = 0, aoFechar }: {
           <b>O vídeo não abriu</b>Ele precisa de internet. O passo a passo escrito está aqui embaixo.
         </div></div>
       )}
-      {!erro && (
+      {(!erro || temVoz) && (
         <div className="botoes">
-          <button type="button" className="btn" onClick={assistir} data-testid="assistirVideo">{tocando ? '⏸ Pausar' : '▶ Assistir'}</button>
+          {!erro && <button type="button" className="btn" onClick={assistir} data-testid="assistirVideo">{tocando ? '⏸ Pausar' : '▶ Assistir'}</button>}
           {temVoz && (
             <button type="button" className="btn sec" onClick={trocarNarrar} aria-pressed={narrar} data-testid="narracao">
               {narrar ? '🔊 Narração ligada' : '🔇 Narração desligada'}
@@ -171,11 +174,11 @@ export function VideoAjuda({ video, inicio, tocar = 0, aoFechar }: {
           )}
         </div>
       )}
-      <p className="mudo" style={{ margin: '4px 0 8px' }}>Toque num passo para ir direto a ele:</p>
+      <p className="mudo" style={{ margin: '4px 0 8px' }}>{!erro ? 'Toque num passo para ir direto a ele:' : narrar ? 'Toque num passo para o celular ler em voz alta:' : 'O passo a passo:'}</p>
       <ol className="passos-video">
         {video.passos.map((p, i) => (
           <li key={p.id}>
-            <button type="button" className={i === atual ? 'atual' : ''} aria-current={i === atual ? 'step' : undefined} onClick={() => irPara(i)} disabled={erro}
+            <button type="button" className={i === atual ? 'atual' : ''} aria-current={i === atual ? 'step' : undefined} onClick={() => irPara(i)}
               data-testid={`passo-${p.id}`}>
               <span className="tempo">{tempoTexto(p.seg)}</span>
               <span className="txt"><b>{i + 1}. {p.titulo}</b><small>{p.fala}</small></span>
