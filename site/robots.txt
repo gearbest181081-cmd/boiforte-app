@@ -1,0 +1,6 @@
+# BoiForteApp: a página de vendas e as políticas podem aparecer no Google.
+# O app (/app/) tem "noindex" na própria página: ele fica liberado aqui para o Google conseguir ler esse aviso.
+User-agent: *
+Allow: /
+
+Sitemap: %SITE%sitemap.xml

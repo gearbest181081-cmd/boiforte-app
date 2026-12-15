@@ -139,9 +139,18 @@ npm run dev        # abre em http://localhost:5173
 npm test           # testes dos cálculos, da voz, do banco local e do servidor (Postgres em memória)
 npm run build
 node e2e/run.cjs   # teste de ponta a ponta num celular simulado (precisa do Playwright)
+node e2e/site.cjs  # teste da página de vendas e da ligação com o app em /app/
 ```
 
-A cada envio para `main`, o GitHub Actions roda os testes e publica o app no GitHub Pages.
+A cada envio para `main`, o GitHub Actions roda os testes e publica no GitHub Pages:
+
+- **raiz do site**: a página de vendas (pasta `site/`, HTML puro, sem cookies e sem script de fora), com `robots.txt`,
+  `sitemap.xml`, imagem de compartilhamento e as políticas. `scripts/montarSite.mjs` copia a pasta para o `dist/`,
+  troca `%SITE%` pelo domínio (constante `SITE`), põe o hash dos scripts na CSP, monta o sitemap e confere os links.
+  Número do WhatsApp do atendimento: constante `WHATSAPP` no mesmo arquivo (vazio = botão escondido).
+- **/app/**: o app (o `vite build` grava em `dist/app`). Quem instalou o app quando ele abria na raiz continua abrindo
+  o app: a página de vendas manda o app instalado, os links antigos (`#/...`) e a volta da entrada (e-mail, Google,
+  Apple) para `/app/`, e `site/sw.js` substitui o service worker antigo da raiz para isso funcionar também sem internet.
 
 ## Organização
 
