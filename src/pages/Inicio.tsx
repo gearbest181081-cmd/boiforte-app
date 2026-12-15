@@ -11,6 +11,7 @@ import { fmtData, fmtGmd, fmtKg, fmtNum, hojeISO } from '../calc';
 import { pesoAlvoDoLote } from '../fases';
 import { Indicador, Topo } from '../components/ui';
 import { AvisoInstalar } from '../components/Instalar';
+import { AvisoAssinatura } from '../components/AvisoAssinatura';
 import { usePapel } from '../nuvem/useNuvem';
 import { nuvemConfigurada } from '../nuvem/cliente';
 import { contarAnotacoes } from '../anotacoes';
@@ -38,6 +39,7 @@ export function Inicio() {
         <Topo titulo="BoiForteApp" voltar={false} />
         <main>
           <AvisoInstalar />
+          <AvisoAssinatura />
           <div className="vazio">
             <img src="./apple-touch-icon.png" alt="" width={96} height={96} style={{ borderRadius: 22, display: 'block', margin: '0 auto 8px' }} />
             <h2>Bem-vindo ao BoiForteApp</h2>
@@ -80,6 +82,7 @@ export function Inicio() {
         {papel === 'consultor' && <div className="dica">Você está como consultor: pode olhar tudo, mas o que mudar aqui não vai para a fazenda.</div>}
 
         <AvisoInstalar />
+        <AvisoAssinatura />
 
         <Atalhos />
 
