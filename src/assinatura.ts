@@ -8,11 +8,31 @@ export const DIAS_DESISTIR = 7;
 /** Avisar a partir de quantos dias antes do fim do teste e da renovação. */
 export const DIAS_AVISO = 7;
 
-export interface Plano { id: 'basico' | 'pro'; nome: string; preco: number; inclui: string }
-export const PLANOS: Plano[] = [
-  { id: 'basico', nome: 'Básico', preco: 39.9, inclui: 'Todas as funções de gestão, nuvem e equipe com 2 pessoas (você + 1). Sem inteligência artificial.' },
-  { id: 'pro', nome: 'Pro', preco: 89.9, inclui: 'Tudo do Básico, mais leitura por foto (150 por mês) e o Consultor por voz. 2 pessoas (você + 1).' },
+/** Prazos: mês a mês (sem fidelidade) ou contrato de 12 ou 24 meses com preço menor (Termos de Serviço, itens 2 e 3). */
+export type Prazo = 'mensal' | 'm12' | 'm24';
+export const PRAZOS: { id: Prazo; meses: 0 | 12 | 24; nome: string }[] = [
+  { id: 'mensal', meses: 0, nome: 'Mês a mês' },
+  { id: 'm12', meses: 12, nome: '12 meses' },
+  { id: 'm24', meses: 24, nome: '24 meses' },
 ];
+export interface Plano { id: 'basico' | 'pro'; nome: string; precos: Record<Prazo, number>; inclui: string }
+export const PLANOS: Plano[] = [
+  { id: 'basico', nome: 'Básico', precos: { mensal: 59.9, m12: 49.9, m24: 39.9 }, inclui: 'Todas as funções de gestão, nuvem e equipe com 2 pessoas (você + 1). Sem inteligência artificial.' },
+  { id: 'pro', nome: 'Pro', precos: { mensal: 109.9, m12: 99.9, m24: 89.9 }, inclui: 'Tudo do Básico, mais leitura por foto (150 por mês) e o Consultor por voz. 2 pessoas (você + 1).' },
+];
+/** Avisar o fim do contrato a partir de quantos dias antes. */
+export const DIAS_AVISO_CONTRATO = 30;
+/** Custo de saída de um contrato (mesma conta do servidor, bf_privado.custo_saida): d × k × (n − k) ÷ n. */
+export function custoSaida(descontoMes: number, parcelasPagas: number, meses: number): number {
+  const k = Math.min(Math.max(parcelasPagas, 0), meses);
+  return meses > 0 && descontoMes > 0 ? Math.round(descontoMes * k * (meses - k) / meses * 100) / 100 : 0;
+}
+/** O maior custo de saída de cada contrato (no meio dele), igual para os dois planos. */
+export function custoSaidaMaximo(meses: 12 | 24): number {
+  const p = PLANOS[0];
+  const d = p.precos.mensal - p.precos[meses === 12 ? 'm12' : 'm24'];
+  return custoSaida(d, meses / 2, meses);
+}
 export const PRECO_PESSOA_A_MAIS = 14.9;
 export const nomePlano = (p: string | null | undefined) => PLANOS.find((x) => x.id === p)?.nome ?? 'BoiForteApp';
 
@@ -35,12 +55,13 @@ export function diasAte(iso: string, agora: number): number {
 }
 const emDias = (d: number) => (d <= 0 ? 'hoje' : d === 1 ? 'amanhã' : `em ${d} dias`);
 
-export type TipoAviso = 'fim_teste' | 'teste_acabou' | 'renovacao' | 'fim_assinatura';
+export type TipoAviso = 'fim_teste' | 'teste_acabou' | 'renovacao' | 'fim_assinatura' | 'fim_contrato';
 export interface AvisoAssinatura { tipo: TipoAviso; nivel: 'atencao' | 'ruim'; titulo: string; texto: string; referencia: string }
 
 /**
  * O aviso que o Início mostra (ou nada). Vale para quem paga: quem é da equipe de uma fazenda usa o plano dela.
- * Teste: a partir de 7 dias antes do fim. Assinatura: 7 dias antes de cada renovação (Termos de Serviço, item 5).
+ * Teste: a partir de 7 dias antes do fim. Assinatura: 7 dias antes de cada cobrança e 30 dias antes do fim do contrato
+ * (Termos de Serviço, itens 3 e 6).
  */
 export function avisoDaAssinatura(a: AssinaturaServidor | null | undefined, agora: number): AvisoAssinatura | null {
   if (!a?.situacao || a.situacao === 'cortesia' || a.situacao === 'encerrada') return null;
@@ -63,12 +84,32 @@ export function avisoDaAssinatura(a: AssinaturaServidor | null | undefined, agor
     };
   }
   // ativa
+  const valor = a.valor_mensal != null ? reais(Number(a.valor_mensal)) : null;
+  // fim do contrato: 30 dias antes
+  if (a.meses_contrato && a.contrato_ate && Date.parse(a.contrato_ate) > agora && diasAte(a.contrato_ate, agora) <= DIAS_AVISO_CONTRATO) {
+    const dc = diasAte(a.contrato_ate, agora);
+    const depois = a.valor_sem_contrato != null ? ` por ${reais(Number(a.valor_sem_contrato))} por mês` : '';
+    return {
+      tipo: 'fim_contrato', nivel: 'atencao', referencia: dataBrasil(a.contrato_ate),
+      titulo: `Seu contrato de ${a.meses_contrato} meses termina ${emDias(dc)} (${diaMes(a.contrato_ate)})`,
+      texto: a.renovacao_automatica
+        ? `Depois, a assinatura continua mês a mês${depois}, sem fidelidade. Para manter o preço menor, renove o contrato. Toque para ver.`
+        : 'A renovação está desligada: depois dessa data nada mais será cobrado. Toque para ver.',
+    };
+  }
   if (!a.pago_ate) return null;
   const d = diasAte(a.pago_ate, agora);
   if (d > DIAS_AVISO) return null;
   const ref = dataBrasil(a.pago_ate);
-  const valor = a.valor_mensal != null ? reais(Number(a.valor_mensal)) : null;
+  const noContrato = !!a.contrato_ate && Date.parse(a.contrato_ate) > Date.parse(a.pago_ate) + 86400000;
   if (Date.parse(a.pago_ate) > agora) {
+    if (noContrato) {
+      return {
+        tipo: 'renovacao', nivel: 'atencao', referencia: ref,
+        titulo: `Próxima parcela do contrato ${emDias(d)} (${diaMes(a.pago_ate)})`,
+        texto: `${valor ? `Vamos cobrar ${valor} do plano ${nomePlano(a.plano)}.` : `Vamos cobrar a parcela do plano ${nomePlano(a.plano)}.`} Toque para ver o contrato.`,
+      };
+    }
     if (a.renovacao_automatica) {
       return {
         tipo: 'renovacao', nivel: 'atencao', referencia: ref,
@@ -89,11 +130,15 @@ export function avisoDaAssinatura(a: AssinaturaServidor | null | undefined, agor
   };
 }
 
-/** Pode desistir com reembolso total? (até 7 dias depois da primeira cobrança, CDC art. 49) */
+/** Pode desistir com reembolso total? (até 7 dias depois da primeira cobrança ou do começo do contrato, CDC art. 49) */
 export function podeDesistir(a: AssinaturaServidor | null | undefined, agora: number): boolean {
-  if (!a?.primeira_cobranca_em || a.situacao !== 'ativa') return false;
-  return agora <= Date.parse(a.primeira_cobranca_em) + DIAS_DESISTIR * 86400000;
+  if (a?.situacao !== 'ativa') return false;
+  const ate = (iso: string | null | undefined) => !!iso && agora <= Date.parse(iso) + DIAS_DESISTIR * 86400000;
+  return ate(a.primeira_cobranca_em) || ate(a.contrato_inicio);
 }
+/** Contrato de 12 ou 24 meses ainda em andamento? */
+export const emContrato = (a: AssinaturaServidor | null | undefined, agora: number) =>
+  !!a && a.situacao === 'ativa' && !!a.meses_contrato && !!a.contrato_ate && Date.parse(a.contrato_ate) > agora;
 
 /** Como a assinatura está, em uma frase (tela Minha assinatura). */
 export function situacaoEmPalavras(a: AssinaturaServidor | null | undefined, agora: number): { titulo: string; texto: string; nivel: 'bom' | 'atencao' | 'ruim' } {
@@ -116,10 +161,14 @@ export function situacaoEmPalavras(a: AssinaturaServidor | null | undefined, ago
         : { titulo: 'O teste grátis terminou', texto: `Acabou em ${diaMes(a.teste_ate)}. Seus dados continuam guardados.`, nivel: 'ruim' };
     }
     case 'ativa': {
-      const plano = `Plano ${nomePlano(a.plano)}${a.pessoas_extras ? ` + ${a.pessoas_extras} pessoa(s) a mais` : ''}`;
+      const contrato = emContrato(a, agora) ? `, contrato de ${a.meses_contrato} meses` : '';
+      const plano = `Plano ${nomePlano(a.plano)}${contrato}${a.pessoas_extras ? ` + ${a.pessoas_extras} pessoa(s) a mais` : ''}`;
       const valor = a.valor_mensal != null ? ` (${reais(Number(a.valor_mensal))} por mês)` : '';
       if (!a.pago_ate) return { titulo: plano, texto: `Assinatura ativa${valor}.`, nivel: 'bom' };
       if (Date.parse(a.pago_ate) <= agora) return { titulo: plano, texto: `O período pago acabou em ${diaMes(a.pago_ate)}.`, nivel: 'ruim' };
+      if (contrato) {
+        return { titulo: plano, texto: `Ativa${valor}. Próxima parcela em ${diaMes(a.pago_ate)}; o contrato vai até ${new Date(a.contrato_ate!).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. Avisamos 7 dias antes de cada cobrança.`, nivel: 'bom' };
+      }
       return a.renovacao_automatica
         ? { titulo: plano, texto: `Ativa${valor}. Próxima cobrança em ${diaMes(a.pago_ate)}; avisamos 7 dias antes.`, nivel: 'bom' }
         : { titulo: plano, texto: `Renovação desligada: você usa até ${diaMes(a.pago_ate)} e nada mais é cobrado.`, nivel: 'atencao' };

@@ -2127,6 +2127,18 @@ function confere(cond, msg) {
       confere(/faltam 5 dias/.test(await pl.getByTestId('situacaoAssinatura').innerText()), 'Minha assinatura mostra os dias que faltam do teste');
       confere(await pl.getByText('R$ 39,90', { exact: false }).count() > 0 && await pl.getByText('R$ 89,90', { exact: false }).count() > 0, 'Minha assinatura mostra os planos com os preços');
       await pl.screenshot({ path: guardarPrint('04-minha-assinatura.png'), fullPage: true });
+      // Contrato de 24 meses no meio: a tela mostra até quando vai e quanto custa sair (conta do servidor)
+      await pl.unroute(/\/rest\/v1\/rpc\/minha_assinatura/);
+      const ini = new Date(Date.now() - 170 * 86400000);
+      await pl.route(/\/rest\/v1\/rpc\/minha_assinatura/, json({ situacao: 'ativa', plano: 'basico', valor_mensal: 39.9, valor_sem_contrato: 59.9, meses_contrato: 24,
+        contrato_inicio: ini.toISOString(), contrato_ate: new Date(ini.getTime() + 730 * 86400000).toISOString(), pago_ate: new Date(Date.now() + 15 * 86400000).toISOString(),
+        primeira_cobranca_em: ini.toISOString(), renovacao_automatica: true, custo_saida: 90, vai_cobrar: true, vale: true, coberta_por: null, agora: new Date().toISOString() }));
+      await pl.reload();
+      await pl.getByTestId('cartaoContrato').waitFor();
+      confere(/contrato de 24 meses/.test(await pl.getByTestId('situacaoAssinatura').innerText()), 'Minha assinatura mostra o contrato de 24 meses');
+      confere(/R\$\s90,00/.test(await pl.getByTestId('custoSaida').innerText()), 'mostra quanto custa sair do contrato hoje');
+      confere(await pl.getByTestId('plano-basico').getByText('Contrato de 12 meses').count() === 1, 'cada plano mostra mês a mês, 12 e 24 meses');
+      await pl.screenshot({ path: guardarPrint('04b-contrato-24-meses.png'), fullPage: true });
 
       // Menu › Termos e políticas
       await pl.getByRole('link', { name: 'Menu', exact: true }).click();

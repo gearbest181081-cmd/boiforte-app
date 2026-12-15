@@ -12,9 +12,9 @@ import reembolso from './reembolso.md?raw';
 import cookies from './cookies.md?raw';
 import excluirConta from './excluir-conta.md?raw';
 
-export const VERSAO_LEGAL = '2026-12-14';
+export const VERSAO_LEGAL = '2026-12-15';
 /** Data em que a versão passa a valer, como aparece nos textos. */
-export const VIGENCIA = '14/12/2026';
+export const VIGENCIA = '15/12/2026';
 
 export type IdDoc = 'termos-de-uso' | 'termos-de-servico' | 'privacidade' | 'reembolso' | 'cookies' | 'excluir-conta';
 

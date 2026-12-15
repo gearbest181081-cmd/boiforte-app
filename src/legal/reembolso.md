@@ -2,7 +2,7 @@
 
 Versão {{VERSAO}}, em vigor desde {{VIGENCIA}}.
 
-> **Em poucas palavras:** o teste de 30 dias é grátis e não cobra nada sozinho. Depois de assinar, você tem 7 dias, a partir da primeira cobrança, para desistir e receber tudo de volta. Depois disso, cancela quando quiser, sem multa, e usa até o fim do mês já pago.
+> **Em poucas palavras:** o teste de 30 dias é grátis e não cobra nada sozinho. Depois de assinar, você tem 7 dias, a partir da primeira cobrança, para desistir e receber tudo de volta. Depois disso, no mês a mês cancela quando quiser, sem multa; no contrato de 12 ou 24 meses, quem sai antes do fim paga só uma parte do desconto que já recebeu (no máximo R$ 30 ou R$ 120). Em todos os casos, usa até o fim do mês já pago.
 
 Esta Política completa os [Termos de Serviço](doc:termos-de-servico) e segue o Código de Defesa do Consumidor (Lei nº 8.078/1990) e o Decreto nº 7.962/2013 (comércio eletrônico).
 
@@ -12,16 +12,16 @@ Durante os 30 dias de teste nada é cobrado. Não pedimos cartão e não há cob
 
 ## 2. Direito de desistir em 7 dias (arrependimento)
 
-- Você pode desistir da assinatura em até **7 dias corridos depois da primeira cobrança** (CDC, art. 49), sem precisar dar motivo.
+- Você pode desistir da assinatura, mês a mês ou contrato, em até **7 dias corridos depois da primeira cobrança** (CDC, art. 49), sem precisar dar motivo e sem custo de saída.
 - Devolvemos **tudo o que você pagou**, inclusive eventuais taxas, pelo mesmo meio de pagamento.
 - **Como pedir:** no app, em Menu › Minha assinatura › Desistir e pedir reembolso, ou pelo e-mail {{EMAIL}} com o assunto "Desistência". Você recebe na hora a confirmação do pedido com um número de protocolo.
 - Ao receber o pedido, cancelamos a renovação na hora e pedimos o estorno ao meio de pagamento em até 5 dias úteis. No cartão de crédito, o estorno pode aparecer em até 2 faturas, conforme a operadora. No Pix ou boleto, devolvemos na conta de quem pagou em até 5 dias úteis.
 
 ## 3. Cancelamento depois dos 7 dias
 
-- Cancele quando quiser, sem multa e sem fidelidade: Menu › Minha assinatura › Cancelar a renovação, ou pelo e-mail {{EMAIL}}.
-- A renovação para na hora e nenhuma cobrança nova é feita. Você continua usando o app até o fim do período já pago.
-- Não devolvemos o valor proporcional do mês em andamento, salvo nos casos dos itens 4 e 5.
+- **Mês a mês:** cancele quando quiser, sem multa e sem fidelidade: Menu › Minha assinatura › Cancelar a renovação, ou pelo e-mail {{EMAIL}}. A renovação para na hora e nenhuma cobrança nova é feita.
+- **Contrato de 12 ou 24 meses:** você pode sair a qualquer hora em Menu › Minha assinatura › Sair do contrato, ou pelo e-mail. Antes de confirmar, o app mostra o custo de saída: uma parte do desconto que você já recebeu, proporcional ao tempo que falta (desconto por mês × parcelas já pagas × meses que faltam ÷ meses do contrato). Nunca passa de R$ 30 no contrato de 12 meses nem de R$ 120 no de 24 meses, e é zero nos 7 primeiros dias, no fim do contrato e quando a saída é por falha nossa. As regras completas estão nos [Termos de Serviço](doc:termos-de-servico), item 3.
+- Em todos os casos, você continua usando o app até o fim do período já pago. Não devolvemos o valor proporcional do mês em andamento, salvo nos casos dos itens 4 e 5.
 
 ## 4. Cobrança errada ou em dobro
 
@@ -35,9 +35,9 @@ Se o serviço ficar fora do ar por culpa nossa por mais de 72 horas seguidas, vo
 
 Se você assinou pelo Google Play ou pela App Store, a cobrança é feita pela loja e o estorno também passa por ela. Você pode pedir pela própria loja ou pelo nosso e-mail: ajudamos no pedido, e o seu direito de desistir em 7 dias continua valendo.
 
-## 7. Aviso antes de renovar
+## 7. Aviso antes de cobrar
 
-Avisamos com pelo menos 7 dias de antecedência antes de cada renovação mensal (30 dias em plano anual, se houver), no app e por e-mail, com a data, o valor e o botão de cancelar.
+Avisamos com pelo menos 7 dias de antecedência antes de cada cobrança mensal, e com pelo menos 30 dias antes do fim de cada contrato de 12 ou 24 meses, no app e por e-mail, com a data, o valor e o caminho para cancelar.
 
 ## 8. Contato
 

@@ -426,3 +426,7 @@ table.tab.custo-fases td.n { white-space: nowrap; }
 .plano .preco { color: var(--verde); font-size: 20px; font-weight: 800; white-space: nowrap; }
 .plano .preco small { font-size: 14px; font-weight: 600; }
 .plano.atual { border: 2px solid var(--verde); }
+.prazos { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.prazos a { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid var(--verde); border-radius: 12px; text-decoration: none; color: inherit; min-height: 52px; }
+.prazos a b { color: var(--verde); font-size: 19px; white-space: nowrap; }
+.prazos a b small { font-size: 13px; font-weight: 600; }

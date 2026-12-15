@@ -11,8 +11,9 @@ const RESUMO = [
   'Os dados da sua fazenda são seus: você baixa ou apaga quando quiser.',
   'Não vendemos seus dados, não mostramos propaganda e não usamos rastreadores.',
   '30 dias grátis, sem cartão e sem cobrança automática no fim.',
-  'Se assinar: desiste em até 7 dias depois da primeira cobrança e recebe tudo de volta, ou cancela quando quiser, sem multa.',
-  'Avisamos com 7 dias de antecedência antes de cada renovação.',
+  'Se assinar: desiste em até 7 dias depois da primeira cobrança e recebe tudo de volta.',
+  'Mês a mês: cancela quando quiser, sem multa. Contrato de 12 ou 24 meses: preço menor e, se sair antes do fim, paga só uma parte do desconto (no máximo R$ 30 ou R$ 120).',
+  'Avisamos 7 dias antes de cada cobrança e 30 dias antes do fim do contrato.',
   'As contas do app são estimativas: confira com o veterinário, o zootecnista ou o contador antes de decidir.',
 ];
 

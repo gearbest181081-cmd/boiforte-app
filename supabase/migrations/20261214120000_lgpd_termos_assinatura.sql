@@ -65,7 +65,14 @@ create table if not exists public.assinaturas (
   primeira_cobranca_em timestamptz,       -- começo do prazo de 7 dias para desistir (CDC art. 49)
   pago_ate timestamptz,                   -- fim do período pago = data da próxima cobrança
   renovacao_automatica boolean not null default false,
-  atualizado_em timestamptz not null default now()
+  -- Contrato de 12 ou 24 meses com preço menor (0 = mês a mês, sem fidelidade). Pedido do Luiz, 2026-12-15.
+  meses_contrato integer not null default 0 check (meses_contrato in (0, 12, 24)),
+  contrato_inicio timestamptz,            -- primeira parcela do contrato
+  contrato_ate timestamptz,               -- fim do contrato (depois disso, mês a mês sem fidelidade)
+  valor_sem_contrato numeric(10, 2) check (valor_sem_contrato is null or (valor_sem_contrato >= 0 and valor_sem_contrato < 100000)),
+                                          -- preço por mês sem contrato na data da assinatura: base do custo para sair antes
+  atualizado_em timestamptz not null default now(),
+  check ((meses_contrato = 0) = (contrato_ate is null))
 );
 alter table public.assinaturas enable row level security;
 revoke all on public.assinaturas from anon, authenticated;
@@ -86,7 +93,7 @@ revoke all on sequence public.historico_assinatura_id_seq from anon, authenticat
 
 create table if not exists public.avisos_assinatura (
   usuario_id uuid not null,
-  tipo text not null check (tipo in ('fim_teste', 'teste_acabou', 'renovacao', 'fim_assinatura')),
+  tipo text not null check (tipo in ('fim_teste', 'teste_acabou', 'renovacao', 'fim_assinatura', 'fim_contrato')),
   referencia date not null,               -- fim do teste ou data da cobrança a que o aviso se refere
   canal text not null check (canal in ('app', 'email', 'whatsapp')),
   em timestamptz not null default now(),
@@ -104,6 +111,7 @@ create table if not exists public.solicitacoes (
   tipo text not null,
   descricao text not null default '' check (char_length(descricao) <= 2000),
   dentro_do_prazo boolean,                -- desistência: pedida até 7 dias depois da primeira cobrança?
+  valor numeric(10, 2),                   -- cancelamento no meio do contrato: custo de saída calculado na hora do pedido
   criado_em timestamptz not null default now(),
   prazo timestamptz not null,
   situacao text not null default 'aberta' check (situacao in ('aberta', 'em_andamento', 'respondida', 'recusada')),
@@ -170,6 +178,32 @@ language sql stable set search_path = public, pg_temp as $$
     when 'teste' then now() < a.teste_ate
     when 'ativa' then a.pago_ate is null or now() < a.pago_ate
     else false end
+$$;
+
+-- Custo para sair antes do fim de um contrato de 12 ou 24 meses (Termos de Serviço, item 3):
+-- parte do desconto já recebido, proporcional ao tempo que falta. d = desconto por mês, k = parcelas já cobradas,
+-- n = meses do contrato: d × k × (n − k) ÷ n. Zero nos 7 primeiros dias do contrato (desistência) e no fim dele.
+-- Nunca passa de d × n ÷ 4 (o meio do contrato).
+create or replace function bf_privado.custo_saida(a public.assinaturas) returns numeric
+language plpgsql stable set search_path = public, pg_temp as $$
+declare n integer := coalesce(a.meses_contrato, 0); k integer; d numeric;
+begin
+  if a.situacao is distinct from 'ativa' or n = 0 or a.contrato_inicio is null or a.contrato_ate is null
+     or a.contrato_ate <= now() or now() <= a.contrato_inicio + interval '7 days' then
+    return 0;
+  end if;
+  d := coalesce(a.valor_sem_contrato, 0) - coalesce(a.valor_mensal, 0);
+  if d <= 0 then return 0; end if;
+  k := (extract(year from age(now(), a.contrato_inicio)) * 12 + extract(month from age(now(), a.contrato_inicio)))::integer + 1;
+  k := least(greatest(k, 1), n);
+  return round(d * k * (n - k) / n, 2);
+end $$;
+
+-- Vai haver cobrança na data pago_ate? (renovação ligada ou contrato que continua depois dela)
+create or replace function bf_privado.vai_cobrar(a public.assinaturas) returns boolean
+language sql stable set search_path = public, pg_temp as $$
+  select a.situacao = 'ativa' and a.pago_ate is not null
+     and (a.renovacao_automatica or coalesce(a.contrato_ate > a.pago_ate + interval '1 day', false))
 $$;
 
 create or replace function bf_privado.versao_vigente() returns text
@@ -272,7 +306,8 @@ begin
                   where d.fazenda_id = m.fazenda_id and d.papel = 'dono' and bf_privado.assinatura_vale(s))
    order by m.entrou_em limit 1;
   if a.usuario_id is null then return jsonb_build_object('agora', now(), 'coberta_por', cob); end if;
-  return (to_jsonb(a) - 'usuario_id') || jsonb_build_object('agora', now(), 'coberta_por', cob, 'vale', bf_privado.assinatura_vale(a));
+  return (to_jsonb(a) - 'usuario_id') || jsonb_build_object('agora', now(), 'coberta_por', cob, 'vale', bf_privado.assinatura_vale(a),
+    'custo_saida', bf_privado.custo_saida(a), 'vai_cobrar', bf_privado.vai_cobrar(a));
 end $$;
 
 -- Liga ou desliga a renovação automática (só de assinatura ativa e ainda paga).
@@ -299,6 +334,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   u uuid := public.bf_exigir_login();
   e text; v_assunto text; v_prazo timestamptz := now() + interval '15 days'; dentro boolean; prot text; a public.assinaturas;
+  v_valor numeric;
 begin
   perform public.bf_limite('solicitacao', 10, 86400);
   if p_tipo in ('confirmacao', 'acesso', 'correcao', 'eliminacao', 'anonimizacao', 'portabilidade', 'compartilhamento',
@@ -315,10 +351,14 @@ begin
     -- Desistir ou cancelar para a renovação na hora (Decreto 7.962/2013, art. 5º).
     select * into a from public.assinaturas where usuario_id = u for update;
     if p_tipo = 'arrependimento' then
-      dentro := a.primeira_cobranca_em is not null and now() <= a.primeira_cobranca_em + interval '7 days';
+      -- 7 dias depois da primeira cobrança ou do começo de um contrato (CDC art. 49)
+      dentro := (a.primeira_cobranca_em is not null and now() <= a.primeira_cobranca_em + interval '7 days')
+             or (a.contrato_inicio is not null and now() <= a.contrato_inicio + interval '7 days');
       v_prazo := now() + interval '7 days';
     else
       v_prazo := now() + interval '2 days';
+      -- No meio do contrato, o custo de saída fica registrado no pedido (a conta é a do servidor, não a do celular).
+      if a.usuario_id is not null then v_valor := bf_privado.custo_saida(a); end if;
     end if;
     if a.renovacao_automatica then
       update public.assinaturas set renovacao_automatica = false, atualizado_em = now() where usuario_id = u;
@@ -330,21 +370,21 @@ begin
   loop
     prot := 'BF-' || to_char(now() at time zone 'America/Sao_Paulo', 'YYMMDD') || '-' || substr(public.bf_codigo(), 1, 5);
     begin
-      insert into public.solicitacoes (protocolo, usuario_id, email, assunto, tipo, descricao, dentro_do_prazo, prazo)
-      values (prot, u, e, v_assunto, p_tipo, coalesce(trim(p_descricao), ''), dentro, v_prazo);
+      insert into public.solicitacoes (protocolo, usuario_id, email, assunto, tipo, descricao, dentro_do_prazo, prazo, valor)
+      values (prot, u, e, v_assunto, p_tipo, coalesce(trim(p_descricao), ''), dentro, v_prazo, v_valor);
       exit;
     exception when unique_violation then
       null; -- protocolo repetido: sorteia outro
     end;
   end loop;
-  return jsonb_build_object('protocolo', prot, 'prazo', v_prazo, 'dentro_do_prazo', dentro);
+  return jsonb_build_object('protocolo', prot, 'prazo', v_prazo, 'dentro_do_prazo', dentro, 'valor', v_valor);
 end $$;
 
 create or replace function public.minhas_solicitacoes() returns jsonb
 language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object('protocolo', s.protocolo, 'assunto', s.assunto, 'tipo', s.tipo, 'descricao', s.descricao,
            'criado_em', s.criado_em, 'prazo', s.prazo, 'situacao', s.situacao, 'resposta', s.resposta, 'respondido_em', s.respondido_em,
-           'dentro_do_prazo', s.dentro_do_prazo) order by s.criado_em desc), '[]'::jsonb)
+           'dentro_do_prazo', s.dentro_do_prazo, 'valor', s.valor) order by s.criado_em desc), '[]'::jsonb)
   from (select * from public.solicitacoes where usuario_id = public.bf_exigir_login() order by criado_em desc limit 100) s
 $$;
 
@@ -353,7 +393,7 @@ create or replace function public.registrar_aviso_assinatura(p_tipo text, p_refe
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare u uuid := public.bf_exigir_login();
 begin
-  if p_tipo not in ('fim_teste', 'teste_acabou', 'renovacao', 'fim_assinatura') then perform public.bf_erro('Aviso desconhecido.'); end if;
+  if p_tipo not in ('fim_teste', 'teste_acabou', 'renovacao', 'fim_assinatura', 'fim_contrato') then perform public.bf_erro('Aviso desconhecido.'); end if;
   if p_referencia is null or p_referencia not between current_date - 60 and current_date + 60 then perform public.bf_erro('Data do aviso inválida.'); end if;
   perform public.bf_limite('aviso_assinatura', 30, 86400);
   insert into public.avisos_assinatura (usuario_id, tipo, referencia, canal) values (u, p_tipo, p_referencia, 'app')
@@ -395,23 +435,33 @@ end $$;
 -- ---------------------------------------------------------------- funções só do servidor (chave de serviço / SQL Editor)
 
 -- Muda a assinatura de uma conta (futura função de pagamento ou o Luiz pelo SQL Editor).
+-- Contrato: p_meses_contrato 12 ou 24 (0 = mês a mês), p_valor_sem_contrato = preço por mês sem contrato (mesmas pessoas),
+-- p_contrato_inicio = primeira parcela do contrato (padrão: agora).
 create or replace function public.definir_assinatura(p_usuario uuid, p_situacao text, p_plano text default null,
   p_extras integer default 0, p_valor numeric default null, p_pago_ate timestamptz default null,
-  p_renovacao boolean default false, p_primeira_cobranca timestamptz default null, p_teste_ate timestamptz default null) returns void
+  p_renovacao boolean default false, p_primeira_cobranca timestamptz default null, p_teste_ate timestamptz default null,
+  p_meses_contrato integer default 0, p_valor_sem_contrato numeric default null, p_contrato_inicio timestamptz default null) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare a public.assinaturas;
+declare a public.assinaturas; n integer := coalesce(p_meses_contrato, 0); ini timestamptz;
 begin
   if p_situacao not in ('teste', 'ativa', 'cortesia', 'encerrada') then perform public.bf_erro('Situação desconhecida.'); end if;
   if p_plano is not null and p_plano not in ('basico', 'pro') then perform public.bf_erro('Plano desconhecido.'); end if;
+  if n not in (0, 12, 24) then perform public.bf_erro('Contrato só de 12 ou 24 meses (0 = mês a mês).'); end if;
+  if n > 0 and p_situacao <> 'ativa' then perform public.bf_erro('Contrato só em assinatura ativa.'); end if;
   if not exists (select 1 from auth.users where id = p_usuario) then perform public.bf_erro('Conta não encontrada.'); end if;
+  ini := case when n > 0 then coalesce(p_contrato_inicio, now()) end;
   select * into a from public.assinaturas where usuario_id = p_usuario for update;
-  insert into public.assinaturas (usuario_id, situacao, plano, pessoas_extras, valor_mensal, pago_ate, renovacao_automatica, primeira_cobranca_em, teste_ate)
+  insert into public.assinaturas (usuario_id, situacao, plano, pessoas_extras, valor_mensal, pago_ate, renovacao_automatica, primeira_cobranca_em, teste_ate,
+                                  meses_contrato, contrato_inicio, contrato_ate, valor_sem_contrato)
   values (p_usuario, p_situacao, p_plano, coalesce(p_extras, 0), p_valor, p_pago_ate, coalesce(p_renovacao, false), p_primeira_cobranca,
-          coalesce(p_teste_ate, now() + interval '30 days'))
+          coalesce(p_teste_ate, now() + interval '30 days'),
+          n, ini, case when n > 0 then ini + make_interval(months => n) end, case when n > 0 then p_valor_sem_contrato end)
   on conflict (usuario_id) do update set situacao = excluded.situacao, plano = excluded.plano, pessoas_extras = excluded.pessoas_extras,
     valor_mensal = excluded.valor_mensal, pago_ate = excluded.pago_ate, renovacao_automatica = excluded.renovacao_automatica,
     primeira_cobranca_em = coalesce(excluded.primeira_cobranca_em, assinaturas.primeira_cobranca_em),
-    teste_ate = coalesce(p_teste_ate, assinaturas.teste_ate), atualizado_em = now();
+    teste_ate = coalesce(p_teste_ate, assinaturas.teste_ate), meses_contrato = excluded.meses_contrato,
+    contrato_inicio = excluded.contrato_inicio, contrato_ate = excluded.contrato_ate, valor_sem_contrato = excluded.valor_sem_contrato,
+    atualizado_em = now();
   perform bf_privado.mudar_assinatura(p_usuario, 'servidor', 'definir_assinatura', a);
 end $$;
 
@@ -425,7 +475,7 @@ begin
   if not found then perform public.bf_erro('Protocolo não encontrado.'); end if;
 end $$;
 
--- Quem precisa receber aviso (fim do teste ou renovação nos próximos 7 dias) e ainda não recebeu por este canal.
+-- Quem precisa receber aviso (fim do teste ou cobrança nos próximos 7 dias; fim do contrato nos próximos 30) e ainda não recebeu por este canal.
 create or replace function public.avisos_para_enviar(p_canal text default 'email')
 returns table (usuario_id uuid, email text, tipo text, referencia date, plano text, valor_mensal numeric)
 language sql stable security definer set search_path = public, pg_temp as $$
@@ -437,7 +487,10 @@ language sql stable security definer set search_path = public, pg_temp as $$
       where a.situacao = 'teste' and a.teste_ate > now() and a.teste_ate <= now() + interval '7 days'
     union all
     select 'renovacao', (a.pago_ate at time zone 'America/Sao_Paulo')::date
-      where a.situacao = 'ativa' and a.renovacao_automatica and a.pago_ate > now() and a.pago_ate <= now() + interval '7 days'
+      where bf_privado.vai_cobrar(a) and a.pago_ate > now() and a.pago_ate <= now() + interval '7 days'
+    union all
+    select 'fim_contrato', (a.contrato_ate at time zone 'America/Sao_Paulo')::date
+      where a.situacao = 'ativa' and a.meses_contrato > 0 and a.contrato_ate > now() and a.contrato_ate <= now() + interval '30 days'
   ) t
   where not exists (select 1 from public.avisos_assinatura v
                     where v.usuario_id = a.usuario_id and v.tipo = t.tipo and v.referencia = t.ref and v.canal = p_canal)
@@ -479,19 +532,20 @@ end $$;
 -- GERADO por src/legal/legal.test.ts a partir de src/legal/*.md. Não edite à mão: rode `npm run gerar-legais`.
 -- INICIO VERSAO LEGAL
 insert into public.versoes_legais (versao, vigente_desde, documentos) values
-  ('2026-12-14', '2026-12-14 00:00:00-03', '{"termos-de-uso":"570184f6583c45c48d11b8b68ae02fd8bc9f313b2cb107f718f124f14795c529","termos-de-servico":"d43b4b6d6d7cbe32485dbc8d285e139f93f7b5f34f93d4ac222cad603404a2c0","privacidade":"ca20475a8eccfb82f5989d94fc1a1eb306f133828bc99b3c1b50a3b8395eca5b","reembolso":"c7b6f980ea891d560d15bf69da32a57a47e2bc5821514b1708ebdde525c26e61","cookies":"678a362aa6ab6e649ffcbc33ba1c20e5879a3af64d3225dcb482544693c31f99","excluir-conta":"c749a339c53bb90e036c1295443f899211472e3e9860da6de16b3f9d0bffb51c"}'::jsonb)
+  ('2026-12-15', '2026-12-15 00:00:00-03', '{"termos-de-uso":"fb8ad492a018b575b75b905ecdd4b46232d0c27cde432268182c4d4d427be7b6","termos-de-servico":"ef5da9f3cec1577b330316f0670da93ee7e2d816a8a2002b986e1fd86a409432","privacidade":"3bd1bd10da3d853ce3fa0df0d669cef4c04aeef1a0be554a14faf6e0e599a6e1","reembolso":"fe14af368075844742b292e4e1374e007fedd88f80527d7be2d009f0fca1eef1","cookies":"d562bf87734c180af4c105de4f838df64d16588b42601d333929cd060e875715","excluir-conta":"b7801ad99e9f1925bf802a104259442e16532b1b71a935e2b08d3e93f1f3b6e4"}'::jsonb)
 on conflict (versao) do nothing;
 -- FIM VERSAO LEGAL
 
 -- ---------------------------------------------------------------- permissões
 revoke execute on function bf_privado.cabecalho(text), bf_privado.ip(), bf_privado.aparelho(),
-  bf_privado.assinatura_vale(public.assinaturas), bf_privado.versao_vigente(),
+  bf_privado.assinatura_vale(public.assinaturas), bf_privado.custo_saida(public.assinaturas), bf_privado.vai_cobrar(public.assinaturas),
+  bf_privado.versao_vigente(),
   bf_privado.mudar_assinatura(uuid, text, text, public.assinaturas), bf_privado.membro_aceitou_termos(), public.bf_conta_apagada()
   from public, anon, authenticated;
 revoke execute on function public.aceitar_termos(text, timestamptz), public.meu_aceite(), public.registrar_acesso(),
   public.minha_assinatura(), public.mudar_renovacao(boolean), public.fazer_solicitacao(text, text), public.minhas_solicitacoes(),
   public.registrar_aviso_assinatura(text, date), public.meus_dados(),
-  public.definir_assinatura(uuid, text, text, integer, numeric, timestamptz, boolean, timestamptz, timestamptz),
+  public.definir_assinatura(uuid, text, text, integer, numeric, timestamptz, boolean, timestamptz, timestamptz, integer, numeric, timestamptz),
   public.responder_solicitacao(text, text, text), public.avisos_para_enviar(text), public.marcar_aviso_enviado(uuid, text, date, text),
   public.apagar_registros_vencidos()
   from public, anon, authenticated;
@@ -499,7 +553,7 @@ grant execute on function public.aceitar_termos(text, timestamptz), public.meu_a
   public.minha_assinatura(), public.mudar_renovacao(boolean), public.fazer_solicitacao(text, text), public.minhas_solicitacoes(),
   public.registrar_aviso_assinatura(text, date), public.meus_dados()
   to authenticated;
-grant execute on function public.definir_assinatura(uuid, text, text, integer, numeric, timestamptz, boolean, timestamptz, timestamptz),
+grant execute on function public.definir_assinatura(uuid, text, text, integer, numeric, timestamptz, boolean, timestamptz, timestamptz, integer, numeric, timestamptz),
   public.responder_solicitacao(text, text, text), public.avisos_para_enviar(text), public.marcar_aviso_enviado(uuid, text, date, text),
   public.apagar_registros_vencidos()
   to service_role;

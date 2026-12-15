@@ -139,6 +139,48 @@ describe('assinatura', () => {
     expect((await s.rpc<{ dentro_do_prazo: boolean }>(v, 'fazer_solicitacao', { p_tipo: 'arrependimento' })).dentro_do_prazo).toBe(false);
   });
 
+  it('contrato de 12 ou 24 meses: fim calculado, custo de saída proporcional e zero nos 7 primeiros dias', async () => {
+    const u = await s.novoUsuario('contrato@e');
+    // Básico 24 meses a 39,90; sem contrato 59,90 (desconto de 20 por mês). Começou há 5 meses e meio: 6 parcelas cobradas.
+    await q(`select public.definir_assinatura($1, 'ativa', 'basico', 0, 39.90, now() + interval '15 days', true, now() - interval '5 months 15 days',
+               null, 24, 59.90, now() - interval '5 months 15 days')`, [u]);
+    const a = await s.rpc<{ meses_contrato: number; contrato_inicio: string; contrato_ate: string; custo_saida: number; vai_cobrar: boolean }>(u, 'minha_assinatura', {});
+    expect(a.meses_contrato).toBe(24);
+    expect(dias(a.contrato_ate, a.contrato_inicio)).toBeGreaterThan(729);
+    expect(dias(a.contrato_ate, a.contrato_inicio)).toBeLessThan(732);
+    expect(Number(a.custo_saida)).toBe(90); // 20 × 6 × 18 ÷ 24
+    // desligar a renovação no meio do contrato não para as parcelas: só não continua depois do fim
+    const b = await s.rpc<{ vai_cobrar: boolean; custo_saida: number }>(u, 'mudar_renovacao', { p_ligar: false });
+    expect(b.vai_cobrar).toBe(true);
+    // pedir para sair agora: o custo calculado pelo servidor fica no pedido
+    const p = await s.rpc<{ protocolo: string; valor: number }>(u, 'fazer_solicitacao', { p_tipo: 'cancelamento', p_descricao: 'Vou vender a fazenda' });
+    expect(Number(p.valor)).toBe(90);
+    const [m] = await s.rpc<{ tipo: string; valor: number }[]>(u, 'minhas_solicitacoes', {});
+    expect(Number(m.valor)).toBe(90);
+    // nos 7 primeiros dias do contrato, sair não custa nada (desistência)
+    const v = await s.novoUsuario('contrato-novo@e');
+    await q(`select public.definir_assinatura($1, 'ativa', 'pro', 0, 99.90, now() + interval '27 days', true, now() - interval '3 days',
+               null, 12, 109.90, now() - interval '3 days')`, [v]);
+    expect(Number((await s.rpc<{ custo_saida: number }>(v, 'minha_assinatura', {})).custo_saida)).toBe(0);
+    // o maior custo é no meio do contrato: 12 meses, desconto 10, 6 parcelas → 10 × 6 × 6 ÷ 12 = 30
+    await q(`update public.assinaturas set contrato_inicio = now() - interval '5 months 10 days' where usuario_id = $1`, [v]);
+    expect(Number((await s.rpc<{ custo_saida: number }>(v, 'minha_assinatura', {})).custo_saida)).toBe(30);
+    await expect(q(`select public.definir_assinatura($1, 'ativa', 'pro', 0, 99.90, null, true, null, null, 6, 109.90)`, [v])).rejects.toThrow(/12 ou 24/);
+  });
+
+  it('aviso do fim do contrato 30 dias antes; parcela do contrato avisa mesmo com a renovação desligada', async () => {
+    const u = await s.novoUsuario('fimcontrato@e');
+    await q(`select public.definir_assinatura($1, 'ativa', 'basico', 0, 49.90, now() + interval '20 days', false, now() - interval '11 months 10 days',
+               null, 12, 59.90, now() - interval '11 months 10 days')`, [u]);
+    const tipos = async () => (await q<{ tipo: string }>(`select tipo from public.avisos_para_enviar('email') where usuario_id = $1 order by tipo`, [u])).map((x) => x.tipo);
+    expect(await tipos()).toEqual(['fim_contrato']);
+    await q(`update public.assinaturas set pago_ate = now() + interval '5 days', contrato_ate = now() + interval '25 days' where usuario_id = $1`, [u]);
+    expect(await tipos()).toEqual(['fim_contrato', 'renovacao']);
+    const ref = (await q<{ d: string }>(`select to_char((contrato_ate at time zone 'America/Sao_Paulo')::date, 'YYYY-MM-DD') d from public.assinaturas where usuario_id = $1`, [u]))[0].d;
+    await s.rpc(u, 'registrar_aviso_assinatura', { p_tipo: 'fim_contrato', p_referencia: ref });
+    expect((await q(`select 1 from public.avisos_assinatura where usuario_id = $1 and tipo = 'fim_contrato'`, [u])).length).toBe(1);
+  });
+
   it('o aviso do app fica registrado uma vez; a lista de e-mails a mandar respeita o que já foi enviado', async () => {
     const u = await s.novoUsuario('aviso@e', { semAceite: true });
     await s.rpc(u, 'aceitar_termos', { p_versao: VERSAO_LEGAL });

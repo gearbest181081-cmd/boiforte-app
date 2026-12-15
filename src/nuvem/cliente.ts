@@ -440,6 +440,14 @@ export interface AssinaturaServidor {
   renovacao_automatica?: boolean;
   vale?: boolean;
   coberta_por?: string | null;
+  meses_contrato?: 0 | 12 | 24;
+  contrato_inicio?: string | null;
+  contrato_ate?: string | null;
+  valor_sem_contrato?: number | null;
+  /** Quanto custa sair do contrato agora (conta do servidor). */
+  custo_saida?: number;
+  /** Vai haver cobrança no fim do período pago (renovação ligada ou contrato que continua)? */
+  vai_cobrar?: boolean;
   agora: string;
 }
 export const minhaAssinatura = () => rpc<AssinaturaServidor>('minha_assinatura', {});
@@ -449,9 +457,10 @@ export const registrarAvisoAssinatura = (tipo: string, referencia: string) => rp
 export interface Solicitacao {
   protocolo: string; assunto: 'lgpd' | 'assinatura'; tipo: string; descricao: string; criado_em: string; prazo: string;
   situacao: 'aberta' | 'em_andamento' | 'respondida' | 'recusada'; resposta: string | null; respondido_em: string | null; dentro_do_prazo: boolean | null;
+  valor?: number | null;
 }
 export const fazerSolicitacao = (tipo: string, descricao: string) =>
-  rpc<{ protocolo: string; prazo: string; dentro_do_prazo: boolean | null }>('fazer_solicitacao', { p_tipo: tipo, p_descricao: descricao });
+  rpc<{ protocolo: string; prazo: string; dentro_do_prazo: boolean | null; valor: number | null }>('fazer_solicitacao', { p_tipo: tipo, p_descricao: descricao });
 export const minhasSolicitacoes = () => rpc<Solicitacao[]>('minhas_solicitacoes', {});
 /** Tudo o que o servidor guarda sobre quem está logado (LGPD art. 19). */
 export const meusDados = () => rpc<Record<string, unknown>>('meus_dados', {});

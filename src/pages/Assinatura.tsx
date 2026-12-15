@@ -1,8 +1,9 @@
-// Menu › Minha assinatura: situação (teste, plano, próxima cobrança), planos e preços, cancelar a renovação
-// e desistir em 7 dias. Quem muda a assinatura é o servidor; aqui a pessoa só vê e pede.
+// Menu › Minha assinatura: situação (teste, plano, contrato, próxima cobrança), planos e preços por prazo,
+// cancelar a renovação, sair do contrato (com o custo calculado pelo servidor) e desistir em 7 dias.
+// Quem muda a assinatura é o servidor; aqui a pessoa só vê e pede.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PLANOS, PRECO_PESSOA_A_MAIS, nomePlano, podeDesistir, reais, situacaoEmPalavras } from '../assinatura';
+import { PLANOS, PRAZOS, PRECO_PESSOA_A_MAIS, custoSaidaMaximo, emContrato, nomePlano, podeDesistir, reais, situacaoEmPalavras } from '../assinatura';
 import { fazerSolicitacao, mudarRenovacao, nuvemConfigurada } from '../nuvem/cliente';
 import { useSessao } from '../nuvem/sessao';
 import { useAssinatura } from '../components/AvisoAssinatura';
@@ -20,13 +21,31 @@ export function Assinatura() {
   const sit = situacaoEmPalavras(a, agora);
   const ativa = a?.situacao === 'ativa' && (!a.pago_ate || Date.parse(a.pago_ate) > agora);
   const desistir = podeDesistir(a, agora);
-  const quero = (plano: string) => `mailto:${EMPRESA.email}?subject=${encodeURIComponent(`Quero assinar o plano ${plano}`)}&body=${encodeURIComponent(`Conta: ${conta?.email ?? ''}\nPlano: ${plano}\nPessoas a mais na equipe: 0`)}`;
+  const contrato = emContrato(a, agora);
+  const fimContrato = a?.contrato_ate ? new Date(a.contrato_ate).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
+  const custo = Number(a?.custo_saida ?? 0);
+  const quero = (plano: string, prazo: string) => `mailto:${EMPRESA.email}?subject=${encodeURIComponent(`Quero assinar o plano ${plano} (${prazo})`)}&body=${encodeURIComponent(`Conta: ${conta?.email ?? ''}\nPlano: ${plano}\nPrazo: ${prazo}\nPessoas a mais na equipe: 0`)}`;
 
   const renovacao = async (ligar: boolean) => {
-    if (!ligar && !window.confirm(`Cancelar a renovação? Nada mais será cobrado e você usa até ${a?.pago_ate ? new Date(a.pago_ate).toLocaleDateString('pt-BR') : 'o fim do período pago'}. Sem multa.`)) return;
+    if (!ligar && !contrato && !window.confirm(`Cancelar a renovação? Nada mais será cobrado e você usa até ${a?.pago_ate ? new Date(a.pago_ate).toLocaleDateString('pt-BR') : 'o fim do período pago'}. Sem multa.`)) return;
     setOcupado(true);
-    try { await mudarRenovacao(ligar); atualizar(); aviso(ligar ? 'Renovação ligada de novo.' : 'Renovação cancelada. Nada mais será cobrado.'); }
+    try {
+      await mudarRenovacao(ligar); atualizar();
+      aviso(contrato
+        ? (ligar ? 'Depois do contrato, continua mês a mês.' : 'Combinado: no fim do contrato a assinatura para.')
+        : (ligar ? 'Renovação ligada de novo.' : 'Renovação cancelada. Nada mais será cobrado.'));
+    }
     catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+  };
+  const sairDoContrato = async () => {
+    const quanto = custo > 0 ? `O custo para sair agora é ${reais(custo)} (parte do desconto que você já recebeu).` : 'Sair agora não tem custo.';
+    if (!window.confirm(`Sair do contrato? ${quanto} Nenhuma parcela nova será cobrada e você usa o app até o fim do mês já pago.`)) return;
+    setOcupado(true);
+    try {
+      const r = await fazerSolicitacao('cancelamento', 'Saída do contrato pelo app.');
+      atualizar();
+      aviso(`Pedido recebido. Protocolo ${r.protocolo}.${r.valor ? ` Custo de saída: ${reais(Number(r.valor))}.` : ''}`);
+    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
   };
   const pedirReembolso = async () => {
     if (!window.confirm('Desistir da assinatura e receber de volta tudo o que pagou? A renovação para agora e pedimos o estorno em até 5 dias úteis.')) return;
@@ -49,7 +68,23 @@ export function Assinatura() {
         {!nuvemConfigurada() && <p className="mudo">Esta versão do app não está ligada a um servidor.</p>}
         {nuvemConfigurada() && !online && <p className="mudo">Sem internet: mostrando o que foi visto da última vez.</p>}
 
-        {ativa && (
+        {ativa && contrato && (
+          <div className="cartao" data-testid="cartaoContrato">
+            <h3>Seu contrato de {a?.meses_contrato} meses</h3>
+            <p className="mudo">Vai até {fimContrato}. O preço não muda até lá. Avisamos 7 dias antes de cada parcela e 30 dias antes do fim.</p>
+            {a?.renovacao_automatica
+              ? <><p className="mudo">Depois do fim, continua mês a mês{a?.valor_sem_contrato != null ? ` por ${reais(Number(a.valor_sem_contrato))}` : ''}, sem fidelidade.</p>
+                <button className="btn sec largo" disabled={ocupado || !online} onClick={() => renovacao(false)}>Parar no fim do contrato</button></>
+              : <><p className="mudo">No fim do contrato, a assinatura para e nada mais é cobrado.</p>
+                <button className="btn sec largo" disabled={ocupado || !online} onClick={() => renovacao(true)}>Continuar mês a mês depois do contrato</button></>}
+            <p className="mudo" style={{ marginTop: 12 }} data-testid="custoSaida">
+              {custo > 0 ? <>Sair antes do fim custa hoje <b>{reais(custo)}</b>: parte do desconto que você já recebeu, menor quanto mais perto do fim.</> : <>Sair agora não tem custo.</>}
+            </p>
+            <button className="btn perigo largo" disabled={ocupado || !online} onClick={sairDoContrato}>Sair do contrato</button>
+          </div>
+        )}
+
+        {ativa && !contrato && (
           <div className="cartao">
             <h3>Renovação automática</h3>
             {a?.renovacao_automatica
@@ -70,18 +105,28 @@ export function Assinatura() {
 
         <h2>Planos</h2>
         {PLANOS.map((p) => (
-          <div key={p.id} className={`cartao plano${a?.situacao === 'ativa' && a.plano === p.id ? ' atual' : ''}`}>
-            <h3>{p.nome} <span className="preco">{reais(p.preco)}<small>/mês</small></span></h3>
+          <div key={p.id} className={`cartao plano${a?.situacao === 'ativa' && a.plano === p.id ? ' atual' : ''}`} data-testid={`plano-${p.id}`}>
+            <h3>{p.nome}</h3>
             <p className="mudo">{p.inclui}</p>
-            {!(a?.situacao === 'ativa' && a.plano === p.id) && <a className="btn sec largo" href={quero(p.nome)}>Quero o {p.nome}</a>}
+            <ul className="prazos">
+              {PRAZOS.map((z) => (
+                <li key={z.id}>
+                  <a href={quero(p.nome, z.nome)}>
+                    <span>{z.meses ? `Contrato de ${z.nome}` : 'Mês a mês, sem fidelidade'}</span>
+                    <b>{reais(p.precos[z.id])}<small>/mês</small></b>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         ))}
-        <p className="mudo">Pessoa a mais na equipe: {reais(PRECO_PESSOA_A_MAIS)} por mês cada, nos dois planos, até 50 pessoas.</p>
+        <p className="mudo">Pessoa a mais na equipe: {reais(PRECO_PESSOA_A_MAIS)} por mês cada, nos dois planos e em qualquer prazo, até 50 pessoas.</p>
         <div className="dica">
-          <b>30 dias grátis, sem cartão e sem cobrança automática.</b> Se assinar, desiste em até 7 dias depois da primeira cobrança e recebe tudo de volta,
-          ou cancela quando quiser, sem multa. Avisamos 7 dias antes de cada renovação.
+          <b>30 dias grátis, sem cartão e sem cobrança automática.</b> Se assinar, desiste em até 7 dias depois da primeira cobrança e recebe tudo de volta.
+          No mês a mês, cancela quando quiser, sem multa. No contrato, o preço não muda até o fim, e sair antes custa no máximo {reais(custoSaidaMaximo(12))} (12 meses)
+          ou {reais(custoSaidaMaximo(24))} (24 meses). Avisamos 7 dias antes de cada cobrança.
         </div>
-        {a?.situacao === 'ativa' && <p className="mudo">Seu plano: {nomePlano(a.plano)}.</p>}
+        {a?.situacao === 'ativa' && <p className="mudo">Seu plano: {nomePlano(a.plano)}{contrato ? `, contrato de ${a.meses_contrato} meses` : ', mês a mês'}.</p>}
         <p className="mudo">Para assinar ou mudar de plano, por enquanto fale com a gente por e-mail ({EMPRESA.email}).</p>
         <LinksDocs ids={['termos-de-servico', 'reembolso']} />
         <Link to="/privacidade" className="btn sec largo" style={{ marginTop: 8 }}>Meus dados e privacidade</Link>

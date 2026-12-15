@@ -20,7 +20,7 @@ No site: `https://boiforteapp.com.br/privacidade.html` etc. (o endereço que vai
    Na próxima abertura, cada pessoa vê "Atualizamos os termos" e aceita de novo.
 3. Rode `npm run gerar-legais`: refaz as páginas públicas e o bloco da versão na migração (com o resumo SHA-256 de cada texto).
    Versão nova = **migração nova** com o bloco da versão (copie o bloco `INICIO VERSAO LEGAL` da última migração).
-4. Mudança de preço ou de regra da assinatura: avisar os assinantes com 30 dias (Termos de Serviço, item 6).
+4. Mudança de preço ou de regra da assinatura: avisar os assinantes com 30 dias (Termos de Serviço, item 7).
 
 ## Onde fica a prova do aceite
 

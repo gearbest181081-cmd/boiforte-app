@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import termosServico from './legal/termos-de-servico.md?raw';
 import reembolso from './legal/reembolso.md?raw';
 import {
-  avisoDaAssinatura, dataBrasil, diasAte, DIAS_DESISTIR, DIAS_TESTE, PLANOS, podeDesistir, PRECO_PESSOA_A_MAIS, reais, situacaoEmPalavras,
+  avisoDaAssinatura, custoSaida, custoSaidaMaximo, dataBrasil, diasAte, DIAS_DESISTIR, DIAS_TESTE, emContrato, PLANOS, podeDesistir,
+  PRAZOS, PRECO_PESSOA_A_MAIS, reais, situacaoEmPalavras,
 } from './assinatura';
 import type { AssinaturaServidor } from './nuvem/cliente';
 
@@ -97,9 +98,59 @@ describe('situação em palavras', () => {
   });
 });
 
+describe('contrato de 12 ou 24 meses', () => {
+  const contrato = (inicioDias: number, meses: 12 | 24, pagoAteDias: number, renovar = true): AssinaturaServidor => ({
+    ...base, situacao: 'ativa', plano: 'basico', valor_mensal: 39.9, valor_sem_contrato: 59.9, meses_contrato: meses,
+    contrato_inicio: daqui(inicioDias), contrato_ate: daqui(inicioDias + (meses === 12 ? 365 : 730)), pago_ate: daqui(pagoAteDias), renovacao_automatica: renovar,
+  });
+  it('custo de saída: zero no começo e no fim, maior no meio, igual à conta do servidor', () => {
+    expect(custoSaida(20, 0, 24)).toBe(0);
+    expect(custoSaida(20, 6, 24)).toBe(90);
+    expect(custoSaida(20, 12, 24)).toBe(120);
+    expect(custoSaida(20, 24, 24)).toBe(0);
+    expect(custoSaida(10, 6, 12)).toBe(30);
+    expect(custoSaida(0, 6, 12)).toBe(0);
+  });
+  it('o máximo dito nos termos é o do meio do contrato, nos dois planos', () => {
+    expect(custoSaidaMaximo(12)).toBe(30);
+    expect(custoSaidaMaximo(24)).toBe(120);
+    for (const p of PLANOS) {
+      expect(custoSaida(p.precos.mensal - p.precos.m12, 6, 12)).toBe(custoSaidaMaximo(12));
+      expect(custoSaida(p.precos.mensal - p.precos.m24, 12, 24)).toBe(custoSaidaMaximo(24));
+    }
+  });
+  it('avisa 30 dias antes do fim do contrato, dizendo o preço mês a mês que passa a valer', () => {
+    expect(avisoDaAssinatura(contrato(-690, 24, 20), AGORA)).toBeNull(); // faltam 40 dias para o fim e 20 para a parcela
+    const a = avisoDaAssinatura(contrato(-710, 24, 20), AGORA)!;
+    expect(a.tipo).toBe('fim_contrato');
+    expect(a.titulo).toContain('contrato de 24 meses termina em 20 dias');
+    expect(a.texto).toContain(reais(59.9));
+    expect(avisoDaAssinatura(contrato(-710, 24, 20, false), AGORA)!.texto).toContain('nada mais será cobrado');
+  });
+  it('parcela no meio do contrato avisa 7 dias antes mesmo com a renovação desligada', () => {
+    const a = avisoDaAssinatura(contrato(-100, 24, 5, false), AGORA)!;
+    expect(a.tipo).toBe('renovacao');
+    expect(a.titulo).toContain('Próxima parcela do contrato em 5 dias');
+    expect(avisoDaAssinatura(contrato(-100, 24, 10), AGORA)).toBeNull();
+  });
+  it('desistência vale 7 dias depois do começo do contrato; a situação mostra até quando vai', () => {
+    expect(podeDesistir(contrato(-3, 12, 27), AGORA)).toBe(true);
+    expect(podeDesistir(contrato(-30, 12, 1), AGORA)).toBe(false);
+    expect(emContrato(contrato(-30, 12, 1), AGORA)).toBe(true);
+    expect(emContrato(contrato(-400, 12, 1), AGORA)).toBe(false);
+    const s = situacaoEmPalavras(contrato(-100, 24, 20), AGORA);
+    expect(s.titulo).toBe('Plano Básico, contrato de 24 meses');
+    expect(s.texto).toContain('o contrato vai até');
+  });
+});
+
 describe('preços e prazos batem com os Termos de Serviço e a Política de Reembolso', () => {
-  it('cada plano, a pessoa a mais e o teste aparecem no texto', () => {
-    for (const p of PLANOS) expect(termosServico).toContain(reais(p.preco));
+  it('cada plano em cada prazo, a pessoa a mais, o teste e o custo máximo de saída aparecem no texto', () => {
+    for (const p of PLANOS) for (const z of PRAZOS) expect(termosServico).toContain(reais(p.precos[z.id]));
+    for (const m of [12, 24] as const) {
+      expect(termosServico).toContain(reais(custoSaidaMaximo(m)).replace(',00', ''));
+      expect(reembolso).toContain(reais(custoSaidaMaximo(m)).replace(',00', ''));
+    }
     expect(termosServico).toContain(reais(PRECO_PESSOA_A_MAIS));
     expect(termosServico).toContain(`${DIAS_TESTE} dias`);
     expect(reembolso).toContain(`${DIAS_DESISTIR} dias`);
