@@ -70,8 +70,10 @@
       "screenshot": ["%SITE%img/tela-inicio.webp", "%SITE%img/tela-lote.webp", "%SITE%img/tela-trato.webp"],
       "publisher": { "@id": "%SITE%#empresa" },
       "offers": [
-        { "@type": "Offer", "name": "Plano Básico", "price": "39.90", "priceCurrency": "BRL", "url": "%SITE%#planos", "category": "subscription" },
-        { "@type": "Offer", "name": "Plano Pro", "price": "89.90", "priceCurrency": "BRL", "url": "%SITE%#planos", "category": "subscription" }
+        { "@type": "Offer", "name": "Plano Básico, contrato de 24 meses", "price": "39.90", "priceCurrency": "BRL", "url": "%SITE%#planos", "category": "subscription", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "39.90", "priceCurrency": "BRL", "unitText": "por mês", "billingDuration": "P24M" } },
+        { "@type": "Offer", "name": "Plano Básico, contrato de 12 meses", "price": "49.90", "priceCurrency": "BRL", "url": "%SITE%#planos", "category": "subscription", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "49.90", "priceCurrency": "BRL", "unitText": "por mês", "billingDuration": "P12M" } },
+        { "@type": "Offer", "name": "Plano Pro, contrato de 24 meses", "price": "89.90", "priceCurrency": "BRL", "url": "%SITE%#planos", "category": "subscription", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "89.90", "priceCurrency": "BRL", "unitText": "por mês", "billingDuration": "P24M" } },
+        { "@type": "Offer", "name": "Plano Pro, contrato de 12 meses", "price": "99.90", "priceCurrency": "BRL", "url": "%SITE%#planos", "category": "subscription", "priceSpecification": { "@type": "UnitPriceSpecification", "price": "99.90", "priceCurrency": "BRL", "unitText": "por mês", "billingDuration": "P12M" } }
       ]
     },
     {
@@ -201,6 +203,10 @@ section{padding:64px 0}
 .plano h3{font-size:26px;color:var(--verde);margin-bottom:2px}
 .preco{font-size:44px;font-weight:900;color:var(--texto);margin:6px 0 2px;line-height:1}
 .preco small{font-size:18px;font-weight:600;color:var(--mudo)}
+.prazo{margin:6px 0 0;font-weight:700;color:var(--verde)}
+.economia{display:inline-block;background:var(--ouro-2);color:#16301e;font-size:13px;font-weight:800;border-radius:99px;padding:2px 10px;margin-left:4px;vertical-align:1px;white-space:nowrap}
+.outro{margin:10px 0 0;padding-top:10px;border-top:1px solid var(--borda);color:var(--mudo);font-size:17px}
+.outro b{color:var(--texto)}
 .plano ul{list-style:none;padding:0;margin:18px 0 24px;flex:1}
 .plano li{padding:7px 0 7px 32px;position:relative;font-size:17px;border-bottom:1px dashed var(--borda)}
 .plano li::before{content:"✓";position:absolute;left:2px;top:6px;color:var(--verde-2);font-weight:900}
@@ -411,19 +417,21 @@ footer .copia{border-top:1px solid rgba(255,255,255,.12);padding-top:18px;font-s
   <div class="caixa">
     <div class="titulo">
       <h2 id="t-planos">Planos</h2>
-      <p>Preço por fazenda, por mês. Você e mais uma pessoa da fazenda já estão incluídos.</p>
+      <p>Preço por fazenda, por mês, no contrato de 12 ou de 24 meses. Você e mais uma pessoa da fazenda já estão incluídos.</p>
     </div>
     <div class="teste">
       <div>
         <h3>30 dias grátis para testar</h3>
-        <p>Sem cartão e sem cobrança automática. No fim do teste você escolhe se quer assinar, e seus dados continuam guardados.</p>
+        <p>Sem cartão e sem cobrança automática. No fim do teste você escolhe o plano e o contrato, e seus dados continuam guardados.</p>
       </div>
       <a class="btn btn-ouro" href="app/">Começar o teste grátis</a>
     </div>
     <div class="planos">
       <article class="plano">
         <h3>Básico</h3>
-        <p class="preco">R$ 39,90 <small>por mês</small></p>
+        <p class="preco" data-preco="39.90">R$ 39,90 <small>por mês</small></p>
+        <p class="prazo">no contrato de 24 meses <span class="economia">economia de R$ 240</span></p>
+        <p class="outro" data-preco="49.90">ou <b>R$ 49,90 por mês</b> no contrato de 12 meses</p>
         <ul>
           <li>Lotes, pesagens, GMD e curva de crescimento</li>
           <li>Nutrição: fórmulas, trato do dia e estoque</li>
@@ -439,7 +447,9 @@ footer .copia{border-top:1px solid rgba(255,255,255,.12);padding-top:18px;font-s
       <article class="plano destaque">
         <span class="tag">Com inteligência artificial</span>
         <h3>Pro</h3>
-        <p class="preco">R$ 89,90 <small>por mês</small></p>
+        <p class="preco" data-preco="89.90">R$ 89,90 <small>por mês</small></p>
+        <p class="prazo">no contrato de 24 meses <span class="economia">economia de R$ 240</span></p>
+        <p class="outro" data-preco="99.90">ou <b>R$ 99,90 por mês</b> no contrato de 12 meses</p>
         <ul>
           <li>Tudo do plano Básico</li>
           <li>Leitura por foto: visor da balança, nota fiscal e rótulo do núcleo, 150 fotos por mês <span class="breve">em breve</span></li>
@@ -449,7 +459,7 @@ footer .copia{border-top:1px solid rgba(255,255,255,.12);padding-top:18px;font-s
         <a class="btn btn-verde" href="app/">Testar grátis</a>
       </article>
     </div>
-    <p class="obs">Mais gente na equipe? Cada pessoa a mais custa R$ 14,90 por mês, até 50 pessoas por fazenda. Cancele quando quiser, sem multa. Desistiu nos 7 primeiros dias depois da primeira cobrança? Devolvemos tudo. Veja a <a data-se-existir="reembolso.html" href="reembolso.html">Política de Reembolso</a>.</p>
+    <p class="obs">Mais gente na equipe? Cada pessoa a mais custa R$ 14,90 por mês, até 50 pessoas por fazenda. Desistiu nos 7 primeiros dias depois da primeira cobrança? Devolvemos tudo. Saiu antes do fim do contrato? Você paga só o desconto que já recebeu nos meses usados, nada além disso. O app avisa 30 dias antes do fim do contrato. Veja a <a data-se-existir="reembolso.html" href="reembolso.html">Política de Reembolso</a>.</p>
   </div>
 </section>
 
@@ -481,7 +491,8 @@ footer .copia{border-top:1px solid rgba(255,255,255,.12);padding-top:18px;font-s
       <details class="pergunta"><summary>Não sou bom de celular. Vou conseguir usar?</summary><div class="resp"><p>Vai. O app foi feito para quem não tem costume com celular: botões grandes, palavras simples e um microfone em todo campo. Você fala o número e o app preenche.</p></div></details>
       <details class="pergunta"><summary>Funciona no iPhone e no Android?</summary><div class="resp"><p>Sim, nos dois. O app abre pelo navegador e você coloca o ícone na tela inicial, como um aplicativo. Não precisa baixar da loja.</p></div></details>
       <details class="pergunta"><summary>Como funciona o teste grátis de 30 dias?</summary><div class="resp"><p>Você cria a conta e usa todas as funções de gestão por 30 dias, sem cadastrar cartão. O app avisa antes do fim do teste e nada é cobrado sozinho: você escolhe se quer assinar. Seus dados não são apagados. A inteligência artificial (leitura por foto e Consultor) é do plano Pro.</p></div></details>
-      <details class="pergunta"><summary>Posso cancelar quando quiser? Tem reembolso?</summary><div class="resp"><p>Pode cancelar quando quiser, sem multa, e usa até o fim do mês pago. Se desistir nos 7 primeiros dias depois da primeira cobrança, devolvemos o valor inteiro. O app sempre avisa com antecedência antes de cada renovação.</p></div></details>
+      <details class="pergunta"><summary>Qual a diferença entre o contrato de 12 e o de 24 meses?</summary><div class="resp"><p>Só o preço por mês. No contrato de 24 meses você paga R$ 10 a menos por mês, nos dois planos: são R$ 240 de economia no contrato. As funções são as mesmas.</p></div></details>
+      <details class="pergunta"><summary>E se eu quiser sair antes do fim do contrato? Tem reembolso?</summary><div class="resp"><p>Se desistir nos 7 primeiros dias depois da primeira cobrança, devolvemos o valor inteiro. Depois disso, quem sai antes do fim do contrato paga só o desconto que já recebeu nos meses usados, nada além disso. O app avisa antes do fim do teste e 30 dias antes do fim do contrato.</p></div></details>
       <details class="pergunta"><summary>Quantas pessoas da fazenda podem usar?</summary><div class="resp"><p>Os planos já incluem você e mais uma pessoa. Cada pessoa a mais custa R$ 14,90 por mês, até 50 pessoas. Você escolhe o que cada uma pode ver e fazer.</p></div></details>
       <details class="pergunta"><summary>Serve para fazenda pequena?</summary><div class="resp"><p>Serve do pequeno ao grande produtor. Você controla por lote, usando o peso médio, ou animal por animal, pelo brinco.</p></div></details>
       <details class="pergunta"><summary>Já uso planilha. Vou perder o que tenho?</summary><div class="resp"><p>Não. O app lê seu Excel ou CSV, confere linha por linha e avisa o que está faltando. Você continua de onde parou.</p></div></details>

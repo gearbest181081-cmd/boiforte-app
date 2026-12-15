@@ -52,8 +52,11 @@ function confere(cond, msg) {
     const perguntasNaTela = await page.locator('details.pergunta summary').allTextContents();
     confere(faq.mainEntity.length === perguntasNaTela.length && faq.mainEntity.every((q, i) => q.name === perguntasNaTela[i].trim()), `as ${perguntasNaTela.length} dúvidas dos dados estruturados são as mesmas da tela`);
     const app = dados.flatMap((d) => d['@graph'] || [d]).find((x) => x['@type'] === 'SoftwareApplication');
-    const precosTela = (await page.locator('.plano .preco').allTextContents()).map((t) => t.match(/[\d.,]+/)[0].replace(',', '.'));
-    confere(JSON.stringify(app.offers.map((o) => o.price)) === JSON.stringify(precosTela), `preços dos dados estruturados iguais aos da tela (${precosTela.join(' e ')})`);
+    // Cada preço da tela (data-preco) tem de estar escrito igual no texto e nos dados estruturados.
+    const precosTela = await page.locator('.plano [data-preco]').evaluateAll((l) => l.map((e) => [e.dataset.preco, e.textContent]));
+    const escritoIgual = precosTela.every(([v, txt]) => txt.includes('R$ ' + v.replace('.', ',')));
+    const nosDados = app.offers.map((o) => o.price).sort().join();
+    confere(escritoIgual && nosDados === precosTela.map(([v]) => v).sort().join(), `preços dos dados estruturados iguais aos da tela (${precosTela.map(([v]) => v).join(', ')})`);
     confere(await page.getByText('30 dias grátis para testar').isVisible(), 'mostra o teste de 30 dias grátis');
     const imgs = await page.locator('img').evaluateAll((l) => l.map((i) => { i.loading = 'eager'; return i.currentSrc || i.src; }));
     await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))));
