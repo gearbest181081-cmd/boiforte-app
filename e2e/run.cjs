@@ -1777,7 +1777,9 @@ function confere(cond, msg) {
 
       // Ficha do lote: diária por cabeça e custo da @, só nutrição e geral
       await p6.goto(URL + '#/lotes');
-      await p6.getByRole('link', { name: /Macho — 1º lote/ }).click();
+      // Espera a tela Lotes: logo depois do exemplo o Início ainda pode estar na tela, com avisos que também citam o lote
+      await p6.getByRole('heading', { name: 'Lotes', exact: true }).waitFor();
+      await p6.locator('a.cartao', { hasText: 'Macho — 1º lote' }).click();
       await p6.getByTestId('quantoSai').waitFor();
       const valor = async (id) => Number((await p6.getByTestId(id).innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
       const dn = await valor('diariaNutricao'), dg = await valor('diariaGeral'), mo = await valor('diariaMaoDeObra'), dd = await valor('diariaDemais');
@@ -1884,7 +1886,9 @@ function confere(cond, msg) {
       await p7.getByRole('button', { name: 'Carregar exemplo' }).click();
       await p7.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       await p7.goto(URL + '#/lotes');
-      await p7.getByRole('link', { name: /Macho — 1º lote/ }).click();
+      // Espera a tela Lotes: logo depois do exemplo o Início ainda pode estar na tela, com avisos que também citam o lote
+      await p7.getByRole('heading', { name: 'Lotes', exact: true }).waitFor();
+      await p7.locator('a.cartao', { hasText: 'Macho — 1º lote' }).click();
       await p7.getByRole('heading', { name: 'Macho — 1º lote' }).waitFor();
       confere(await p7.getByTestId('custoFases').count() === 0, 'lote que nunca mudou de fase não mostra o cartão das fases');
       await p7.getByRole('link', { name: 'Passar para TIP' }).click();

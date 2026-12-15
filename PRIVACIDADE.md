@@ -33,4 +33,4 @@ Sem o aceite da versão atual, o app não abre e o servidor não deixa a conta e
 ## Pedidos dos titulares (LGPD art. 18)
 
 O cliente faz o pedido em *Menu › Meus dados e privacidade* (ou por e-mail) e recebe um protocolo. Os pedidos ficam
-na tabela `solicitacoes`, com prazo de 15 dias. Como responder: ver [CONFIGURAR.md](CONFIGURAR.md), seção 7.
+na tabela `solicitacoes`, com prazo de 15 dias. Como responder: ver [CONFIGURAR.md](CONFIGURAR.md), seção 8.

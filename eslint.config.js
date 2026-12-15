@@ -38,6 +38,8 @@ export default tseslint.config(
   { files: ['supabase/functions/_shared/foto.ts'], rules: { 'no-control-regex': 'off' } },
   // Service worker: __FILES__ é trocado pela lista de arquivos no build (vite.config.ts).
   { files: ['src/sw-template.js'], languageOptions: { globals: { ...globals.serviceworker, __FILES__: 'readonly' } } },
+  // Service worker da raiz do site (só para quem instalou o app quando ele abria na raiz).
+  { files: ['site/sw.js'], languageOptions: { globals: { ...globals.serviceworker } } },
   // Testes, teste no celular simulado e scripts de apoio: o console é a saída deles.
   {
     files: ['e2e/**/*.cjs', 'scripts/**/*.{cjs,mjs}', 'src/**/*.test.ts'],

@@ -83,8 +83,9 @@ No painel do Supabase, em *Authentication*:
   - *Confirm signup* e *Magic Link*: assunto "Confirme seu e-mail no BoiForteApp", corpo de `supabase/templates/confirmar.html`.
   - *Reset Password*: assunto "Criar senha nova no BoiForteApp", corpo de `supabase/templates/nova-senha.html`.
   Sem SMTP próprio, os e-mails chegam com o texto padrão do Supabase (em inglês), mas o link funciona igual.
-- *URL Configuration*: *Site URL* = endereço do app (ex.: `https://SEU-USUARIO.github.io/boiforte-app/`) e em
-  *Redirect URLs* o mesmo endereço com `**` no fim.
+- *URL Configuration*: *Site URL* = endereço do site (ex.: `https://SEU-USUARIO.github.io/boiforte-app/`) e em
+  *Redirect URLs* o mesmo endereço com `**` no fim (isso cobre o app, que abre em `/app/`).
+  Com o domínio próprio: *Site URL* `https://boiforteapp.com.br/` e *Redirect URLs* `https://boiforteapp.com.br/**`.
 - **SMTP próprio** (*Project Settings › Auth › SMTP*, ex.: Resend com o domínio do BoiForteApp): sem ele o Supabase só
   manda e-mail para quem é da equipe da conta do Supabase e poucos por hora. Para clientes e funcionários receberem o
   link de primeiro acesso, o SMTP próprio é obrigatório.
@@ -255,7 +256,34 @@ VITE_ARCGIS_KEY=a-chave-publica-da-esri
 
 A chave é pública (vai no app); a proteção é a restrição de endereço no painel da Esri.
 
-## 7. Termos, LGPD e assinaturas
+## 7. Domínio próprio (boiforteapp.com.br) e Google
+
+A página de vendas fica na raiz do site e o app em `/app/`. O endereço oficial está na constante `SITE` de
+`scripts/montarSite.mjs` (canônico, sitemap, robots e dados estruturados usam ele).
+
+1. **GitHub** (*Settings › Pages › Add a domain*, na conta, não no repositório): verifique `boiforteapp.com.br`.
+   O GitHub mostra um registro TXT (`_github-pages-challenge-gearbest181081-cmd`) para criar no DNS. Isso impede que
+   outra conta use o domínio.
+2. **Registro.br** (*Domínios › boiforteapp.com.br › Configurar endereçamento › Modo avançado*, se ainda não estiver):
+   *Nova entrada* para cada linha e *Salvar alterações*:
+   - `A` (nome vazio): `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
+   - `AAAA` (nome vazio): `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`
+   - `CNAME` `www` → `gearbest181081-cmd.github.io`
+   - `TXT` do passo 1 e o `TXT` do Google Search Console (passo 5).
+3. **Repositório** (*Settings › Pages › Custom domain*): `boiforteapp.com.br`, *Save*, espere a verificação do DNS
+   e marque **Enforce HTTPS** (pode levar até 24 h). O endereço antigo `github.io/boiforte-app/` passa a redirecionar.
+   Antes de trocar: abra o app nos celulares com internet e confira que tudo subiu para a nuvem; no endereço novo a
+   pessoa entra de novo e os dados descem da nuvem (o que ficou só no celular, no endereço antigo, não vai junto).
+4. **Supabase e Google** (para a entrada continuar funcionando no endereço novo):
+   - *Authentication › URL Configuration*: ver o item da seção 3.
+   - `supabase secrets set APP_ORIGIN=https://boiforteapp.com.br`.
+   - Google Cloud (entrar com Google): em *Origens JavaScript autorizadas* acrescente `https://boiforteapp.com.br`.
+5. **Google Search Console** (https://search.google.com/search-console): *Adicionar propriedade › Domínio*,
+   `boiforteapp.com.br`, copie o TXT e crie no Registro.br (passo 2). Depois de verificado: *Sitemaps* →
+   `https://boiforteapp.com.br/sitemap.xml` e *Inspeção de URL* → `https://boiforteapp.com.br/` → *Solicitar indexação*.
+   **Bing** (https://www.bing.com/webmasters): *Importar do Google Search Console* (o Bing também alimenta outros buscadores).
+
+## 8. Termos, LGPD e assinaturas
 
 Migração `20261214120000_lgpd_termos_assinatura.sql` (cópia em `migracoes/16-lgpd-termos-assinatura.sql`). Ela cria:
 `versoes_legais`, `aceites` (prova do aceite), `assinaturas` (teste grátis e plano de cada pessoa que paga),
