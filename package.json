@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/montarSite.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint . --max-warnings 0",
-    "e2e": "node e2e/run.cjs",
+    "e2e": "node e2e/run.cjs && node e2e/site.cjs",
     "gerar-funcoes": "node scripts/funcaoUnica.mjs --resumo",
-    "gerar-sql": "ATUALIZAR_SQL=1 vitest run src/nuvem/servidor.test.ts -t \"SQL das regras\""
+    "gerar-sql": "ATUALIZAR_SQL=1 vitest run src/nuvem/servidor.test.ts -t \"SQL das regras\"",
+    "gerar-legais": "ATUALIZAR_LEGAIS=1 vitest run src/legal/legal.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",

@@ -9,7 +9,8 @@ const PASTA = fileURLToPath(new URL('../../supabase/migrations/', import.meta.ur
 
 const IMITACAO_SUPABASE = `
 create schema auth;
-create table auth.users (id uuid primary key, email text, encrypted_password text, email_confirmed_at timestamptz default now());
+create table auth.users (id uuid primary key, email text, encrypted_password text, email_confirmed_at timestamptz default now(),
+  created_at timestamptz default now(), last_sign_in_at timestamptz, raw_app_meta_data jsonb default '{}'::jsonb);
 create function auth.uid() returns uuid language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
                   (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid
@@ -36,7 +37,11 @@ grant all on storage.objects, storage.buckets to anon, authenticated, service_ro
 
 export interface Servidor {
   pg: PGlite;
-  novoUsuario(email: string): Promise<string>;
+  /**
+   * Cria uma conta. Como o app só deixa usar a nuvem depois do aceite dos termos (e o servidor confere isso ao entrar
+   * numa fazenda), a conta já nasce com o aceite da versão em vigor; semAceite: true cria sem.
+   */
+  novoUsuario(email: string, opcoes?: { semAceite?: boolean }): Promise<string>;
   /** Roda como a pessoa logada (papel "authenticated", como faz a API do Supabase). */
   como<T>(uid: string | null, fn: () => Promise<T>): Promise<T>;
   /** Chama uma função RPC como a pessoa. Erros do servidor viram exceção com a mensagem. */
@@ -66,9 +71,13 @@ export async function subirServidor(opcoes: { privilegiosPadraoSupabase?: boolea
   return {
     pg,
     como,
-    async novoUsuario(email) {
+    async novoUsuario(email, opcoes = {}) {
       const id = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
       await pg.query('insert into auth.users (id, email) values ($1, $2)', [id, email]);
+      if (!opcoes.semAceite) {
+        await pg.query(`insert into public.aceites (usuario_id, email, versao, documentos)
+          select $1, $2, versao, documentos from public.versoes_legais order by vigente_desde desc, versao desc limit 1`, [id, email]);
+      }
       return id;
     },
     async rpc(uid, nome, args) {

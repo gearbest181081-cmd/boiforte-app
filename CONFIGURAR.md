@@ -83,8 +83,9 @@ No painel do Supabase, em *Authentication*:
   - *Confirm signup* e *Magic Link*: assunto "Confirme seu e-mail no BoiForteApp", corpo de `supabase/templates/confirmar.html`.
   - *Reset Password*: assunto "Criar senha nova no BoiForteApp", corpo de `supabase/templates/nova-senha.html`.
   Sem SMTP próprio, os e-mails chegam com o texto padrão do Supabase (em inglês), mas o link funciona igual.
-- *URL Configuration*: *Site URL* = endereço do app (ex.: `https://SEU-USUARIO.github.io/boiforte-app/`) e em
-  *Redirect URLs* o mesmo endereço com `**` no fim.
+- *URL Configuration*: *Site URL* = endereço do site (ex.: `https://SEU-USUARIO.github.io/boiforte-app/`) e em
+  *Redirect URLs* o mesmo endereço com `**` no fim (isso cobre o app, que abre em `/app/`).
+  Com o domínio próprio: *Site URL* `https://boiforteapp.com.br/` e *Redirect URLs* `https://boiforteapp.com.br/**`.
 - **SMTP próprio** (*Project Settings › Auth › SMTP*, ex.: Resend com o domínio do BoiForteApp): sem ele o Supabase só
   manda e-mail para quem é da equipe da conta do Supabase e poucos por hora. Para clientes e funcionários receberem o
   link de primeiro acesso, o SMTP próprio é obrigatório.
@@ -254,3 +255,62 @@ VITE_ARCGIS_KEY=a-chave-publica-da-esri
 ```
 
 A chave é pública (vai no app); a proteção é a restrição de endereço no painel da Esri.
+
+## 7. Domínio próprio (boiforteapp.com.br) e Google
+
+A página de vendas fica na raiz do site e o app em `/app/`. O endereço oficial está na constante `SITE` de
+`scripts/montarSite.mjs` (canônico, sitemap, robots e dados estruturados usam ele).
+
+1. **GitHub** (*Settings › Pages › Add a domain*, na conta, não no repositório): verifique `boiforteapp.com.br`.
+   O GitHub mostra um registro TXT (`_github-pages-challenge-gearbest181081-cmd`) para criar no DNS. Isso impede que
+   outra conta use o domínio.
+2. **Registro.br** (*Domínios › boiforteapp.com.br › Configurar endereçamento › Modo avançado*, se ainda não estiver):
+   *Nova entrada* para cada linha e *Salvar alterações*:
+   - `A` (nome vazio): `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
+   - `AAAA` (nome vazio): `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`
+   - `CNAME` `www` → `gearbest181081-cmd.github.io`
+   - `TXT` do passo 1 e o `TXT` do Google Search Console (passo 5).
+3. **Repositório** (*Settings › Pages › Custom domain*): `boiforteapp.com.br`, *Save*, espere a verificação do DNS
+   e marque **Enforce HTTPS** (pode levar até 24 h). O endereço antigo `github.io/boiforte-app/` passa a redirecionar.
+   Antes de trocar: abra o app nos celulares com internet e confira que tudo subiu para a nuvem; no endereço novo a
+   pessoa entra de novo e os dados descem da nuvem (o que ficou só no celular, no endereço antigo, não vai junto).
+4. **Supabase e Google** (para a entrada continuar funcionando no endereço novo):
+   - *Authentication › URL Configuration*: ver o item da seção 3.
+   - `supabase secrets set APP_ORIGIN=https://boiforteapp.com.br`.
+   - Google Cloud (entrar com Google): em *Origens JavaScript autorizadas* acrescente `https://boiforteapp.com.br`.
+5. **Google Search Console** (https://search.google.com/search-console): *Adicionar propriedade › Domínio*,
+   `boiforteapp.com.br`, copie o TXT e crie no Registro.br (passo 2). Depois de verificado: *Sitemaps* →
+   `https://boiforteapp.com.br/sitemap.xml` e *Inspeção de URL* → `https://boiforteapp.com.br/` → *Solicitar indexação*.
+   **Bing** (https://www.bing.com/webmasters): *Importar do Google Search Console* (o Bing também alimenta outros buscadores).
+
+## 8. Termos, LGPD e assinaturas
+
+Migração `20261214120000_lgpd_termos_assinatura.sql` (cópia em `migracoes/16-lgpd-termos-assinatura.sql`). Ela cria:
+`versoes_legais`, `aceites` (prova do aceite), `assinaturas` (teste grátis e plano de cada pessoa que paga),
+`historico_assinatura`, `avisos_assinatura` (prova de que avisamos antes de cobrar), `solicitacoes` (pedidos LGPD
+e de cancelamento, com protocolo) e `acessos` (registro de acesso que o Marco Civil manda guardar por 6 meses).
+Ninguém pelo app escreve direto nessas tabelas: só pelas funções, que conferem tudo.
+
+- **Contas que já existem** ficam como `cortesia` (sem cobrança). Conta nova ganha 30 dias de teste no primeiro aceite
+  (um teste por e-mail, mesmo se apagar e criar a conta de novo).
+- **Ver as assinaturas:** `select a.*, u.email from assinaturas a join auth.users u on u.id = a.usuario_id order by a.teste_ate;`
+- **Dar 30 dias de teste a uma conta cortesia** (exemplo):
+  `select definir_assinatura((select id from auth.users where email = 'cliente@exemplo.com'), 'teste');`
+- **Quando o cliente pagar** (até a cobrança automática existir), mês a mês:
+  `select definir_assinatura(<id>, 'ativa', 'pro', 0, 109.90, now() + interval '1 month', true, now());`
+  (plano, pessoas a mais, valor por mês, pago até, renovação ligada, data da primeira cobrança — conta os 7 dias de desistência).
+- **Contrato de 12 ou 24 meses:** os mesmos campos e mais `p_meses_contrato` e `p_valor_sem_contrato` (o preço mês a mês do mesmo plano,
+  base do custo para sair antes):
+  `select definir_assinatura(<id>, 'ativa', 'basico', 0, 39.90, now() + interval '1 month', true, now(), p_meses_contrato => 24, p_valor_sem_contrato => 59.90);`
+  O servidor calcula o fim do contrato e o custo de saída (Termos de Serviço, item 3); o cliente vê os dois em *Minha assinatura*.
+  Pedido de saída aparece em `solicitacoes` com tipo `cancelamento` e o custo na coluna `valor`.
+- **Pedidos LGPD e de cancelamento:** `select * from solicitacoes where situacao in ('aberta','em_andamento') order by prazo;`
+  Responder: `select responder_solicitacao('BF-261214-AB12C', 'respondida', 'Texto da resposta');` — o cliente vê a resposta
+  em *Menu › Meus dados e privacidade*. Prazos: pedidos LGPD 15 dias; desistência e cobrança errada 7 dias; cancelamento 2 dias.
+  Desistência em 7 dias: o servidor já desliga a renovação; o estorno do valor é feito por você no meio de pagamento.
+- **Avisos por e-mail antes de cobrar** (quando tiver o Resend/SMTP): `select * from avisos_para_enviar('email');` lista
+  quem está a 7 dias do fim do teste ou de uma cobrança, ou a 30 dias do fim do contrato; depois de mandar, `select marcar_aviso_enviado(<id>, '<tipo>', '<data>', 'email');`.
+  Hoje o aviso aparece no Início do app e fica registrado (canal `app`).
+- **Limpeza** (uma vez por mês, no SQL Editor): `select apagar_registros_vencidos();` — apaga acessos com mais de 6 meses
+  e aceites/pedidos de contas apagadas há mais de 5 anos.
+- **Mudou os termos?** Ver [PRIVACIDADE.md](PRIVACIDADE.md): versão nova = migração nova, e todos aceitam de novo.

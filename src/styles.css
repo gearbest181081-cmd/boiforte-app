@@ -388,3 +388,55 @@ table.tab.custo-fases td.n { white-space: nowrap; }
 .passos-instalar { padding-left: 24px; margin: 12px 0; font-size: 17px; }
 .passos-instalar li { margin-bottom: 10px; }
 .passos-instalar .mudo { font-size: 15px; }
+
+/* ---------- Termos, privacidade e assinatura ---------- */
+.doc { font-size: 17px; line-height: 1.55; }
+.doc h1 { font-size: 24px; line-height: 1.25; margin: 4px 0 6px; }
+.doc h2 { font-size: 19px; margin: 24px 0 6px; }
+.doc h3 { font-size: 17px; margin: 16px 0 4px; }
+.doc ul, .doc ol { padding-left: 22px; margin: 0 0 10px; }
+.doc li { margin-bottom: 6px; }
+.doc a { color: var(--verde); font-weight: 600; }
+.doc-destaque { background: var(--verde-claro); border-left: 5px solid var(--verde); border-radius: 10px; padding: 12px 14px; margin: 12px 0 16px; }
+.doc-tabela { overflow-x: auto; margin: 8px 0 14px; }
+.doc-tabela table { border-collapse: collapse; width: 100%; font-size: 15px; background: var(--cartao); }
+.doc-tabela th, .doc-tabela td { border: 1px solid var(--borda); padding: 8px; text-align: left; vertical-align: top; }
+.doc-tabela th { background: var(--verde-claro); }
+.doc-ouvir { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.doc-rodape { margin-top: 18px; font-size: 14px; }
+.doc-sobreposto { position: fixed; inset: 0; z-index: 30; background: var(--fundo); overflow-y: auto; display: flex; flex-direction: column; }
+.doc-sobreposto main { padding-bottom: 40px; }
+.links-docs { list-style: none; padding: 0; margin: 4px 0 0; }
+.links-docs li { margin: 0 0 8px; }
+.links-docs a { color: var(--verde); font-weight: 700; font-size: 17px; display: inline-block; min-height: 32px; }
+.links-docs.em-linha { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; }
+.links-docs.em-linha a { font-size: 15px; font-weight: 600; text-decoration: underline; }
+.legal-entrada { margin-top: 14px; text-align: center; }
+.legal-entrada p { margin-bottom: 4px; font-size: 15px; }
+.resumo-termos { padding-left: 20px; margin: 4px 0 12px; }
+.resumo-termos li { margin-bottom: 8px; }
+.aceite-caixa { align-items: flex-start; background: var(--cartao); border: 2px solid var(--verde); border-radius: 12px; padding: 12px; margin: 8px 0 14px; }
+.aceite-caixa input[type=checkbox] { margin-top: 2px; width: 28px; height: 28px; min-height: 28px; }
+.aviso-cookies {
+  position: fixed; left: 12px; right: 12px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 25; max-width: 600px; margin: 0 auto;
+  background: var(--cartao); color: var(--texto); border: 1px solid var(--borda); border-radius: 14px; padding: 12px 14px;
+  box-shadow: 0 6px 24px rgba(0,0,0,.25); font-size: 16px;
+}
+.aviso-cookies p { margin: 0 0 10px; }
+.aviso-cookies .botoes { margin: 0; }
+.item-doc { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.item-doc .ic { font-size: 26px; }
+.item-doc > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; }
+.lista-dados { padding-left: 20px; margin: 4px 0 12px; }
+.lista-dados li { margin-bottom: 6px; }
+.pedido { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--borda); }
+.pedido:last-child { border-bottom: 0; }
+.pedido-resposta { background: var(--verde-claro); border-radius: 8px; padding: 8px 10px; margin-top: 4px; font-size: 16px; }
+.plano h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.plano .preco { color: var(--verde); font-size: 20px; font-weight: 800; white-space: nowrap; }
+.plano .preco small { font-size: 14px; font-weight: 600; }
+.plano.atual { border: 2px solid var(--verde); }
+.prazos { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.prazos a { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid var(--verde); border-radius: 12px; text-decoration: none; color: inherit; min-height: 52px; }
+.prazos a b { color: var(--verde); font-size: 19px; white-space: nowrap; }
+.prazos a b small { font-size: 13px; font-weight: 600; }
