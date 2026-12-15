@@ -27,6 +27,9 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   base: './',
+  // O app fica em /app/ e a página de vendas (pasta site/) na raiz: scripts/montarSite.mjs copia o site para dist/.
+  // Tudo no app é relativo ('./'), então ele não muda nada por estar numa pasta.
+  build: { outDir: 'dist/app' },
   plugins: [react(), serviceWorker()],
   test: { environment: 'node' },
 } as any);
