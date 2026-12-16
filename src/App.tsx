@@ -39,6 +39,7 @@ import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
 import { TrazerDados } from './pages/TrazerDados';
 import { Consultor } from './pages/Consultor';
 import { WhatsApp } from './pages/WhatsApp';
+import { Suporte } from './pages/Suporte';
 import { PassaporteAnimal, Passaportes } from './pages/Passaporte';
 import { ErroNaTela } from './components/ErroNaTela';
 import { Legal, LegalDoc } from './pages/Legal';
@@ -113,6 +114,7 @@ export function App() {
               <Route path="/legal/:id" element={<LegalDoc />} />
               <Route path="/privacidade" element={<MeusDados />} />
               <Route path="/assinatura" element={<Assinatura />} />
+              <Route path="/suporte" element={<Suporte />} />
               <Route path="*" element={<Inicio />} />
             </Routes>
             </ErroNaTela>

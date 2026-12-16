@@ -3,7 +3,7 @@
 // com IA, só no plano Pro e com limite de perguntas por dia. Com "usar os dados da fazenda", vai junto um resumo
 // dos lotes, do trato e do estoque para a resposta fazer a conta com os números reais.
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BotaoMic, CampoTexto, Topo, useOnline } from '../components/ui';
 import { carregarTudo } from '../hooks';
 import { nuvemConfigurada, perguntarConsultor, planoDaFazenda } from '../nuvem/cliente';
@@ -12,6 +12,10 @@ import {
   conversaParaEnviar, leituraDisponivel, lerEmVozAlta, MAX_PERGUNTA, montarDadosFazenda, pararLeitura, perguntaFalada, PERGUNTAS_EXEMPLO,
 } from '../consultor';
 import type { TrocaConsultor } from '../../supabase/functions/_shared/consultor';
+import { acharPasso } from '../suporte';
+
+/** Troca guardada no celular: com o ponto do vídeo de ajuda que a IA indicou (se indicou). */
+type Troca = TrocaConsultor & { video?: string | null };
 
 const CHAVE_CONVERSA = 'boiforte-consultor';
 const CHAVE_DADOS = 'boiforte-consultor-dados';
@@ -31,8 +35,10 @@ export function Consultor() {
   const veDinheiro = useVeDinheiro();
   const fazenda = est?.fazenda?.id;
   const ligada = nuvemConfigurada() && !!fazenda;
-  const [pergunta, setPergunta] = useState('');
-  const [conversa, setConversa] = useState<TrocaConsultor[]>(() => lerGuardado<TrocaConsultor[]>(CHAVE_CONVERSA, []).filter((t) => t && typeof t.pergunta === 'string' && typeof t.resposta === 'string'));
+  const [params] = useSearchParams();
+  // Vindo do Suporte ("Perguntar à IA"), a dúvida já vem escrita; a pessoa confere e toca em Perguntar.
+  const [pergunta, setPergunta] = useState(() => (params.get('p') ?? '').slice(0, MAX_PERGUNTA));
+  const [conversa, setConversa] = useState<Troca[]>(() => lerGuardado<Troca[]>(CHAVE_CONVERSA, []).filter((t) => t && typeof t.pergunta === 'string' && typeof t.resposta === 'string'));
   const [usarDados, setUsarDados] = useState(() => lerGuardado<boolean>(CHAVE_DADOS, true) !== false);
   const [pensando, setPensando] = useState(false);
   const [erro, setErro] = useState('');
@@ -64,7 +70,7 @@ export function Consultor() {
     try {
       const dados = usarDados ? montarDadosFazenda(await carregarTudo(), veDinheiro) : '';
       const r = await perguntarConsultor(fazenda!, p, dados, conversaParaEnviar(conversa));
-      const nova = [...conversa, { pergunta: p, resposta: r.resposta }].slice(-GUARDAR);
+      const nova: Troca[] = [...conversa, { pergunta: p, resposta: r.resposta, video: r.video }].slice(-GUARDAR);
       setConversa(nova); guardar(CHAVE_CONVERSA, nova);
       setRestam(r.restam);
       setPergunta('');
@@ -154,6 +160,7 @@ export function Consultor() {
           <div key={t.i} className="cartao" data-testid="respostaConsultor">
             <p className="mudo" style={{ margin: '0 0 6px' }}>Você perguntou: <b style={{ display: 'inline' }}>{t.pergunta}</b></p>
             <div style={{ whiteSpace: 'pre-line', fontSize: 18, lineHeight: 1.45 }}>{t.resposta}</div>
+            <BotaoVideoDaResposta codigo={t.video} />
             {leituraDisponivel() && (
               <button className="btn sec pequeno" style={{ marginTop: 10 }} onClick={() => ouvirResposta(t.i, t.resposta)}>
                 {lendo === t.i ? '⏹ Parar de ler' : '🔊 Ouvir a resposta'}
@@ -172,5 +179,16 @@ export function Consultor() {
         )}
       </main>
     </>
+  );
+}
+
+/** A IA indicou um ponto do vídeo de ajuda: botão que abre o vídeo ali (só se o vídeo existe neste app). */
+function BotaoVideoDaResposta({ codigo }: { codigo?: string | null }) {
+  const a = acharPasso(codigo);
+  if (!a) return null;
+  return (
+    <Link className="btn largo" style={{ marginTop: 10 }} to={`/suporte?video=${a.video.id}&passo=${a.passo.id}`} data-testid="videoDaResposta">
+      ▶ Ver no vídeo: {a.passo.titulo}
+    </Link>
   );
 }

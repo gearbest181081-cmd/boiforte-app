@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Entrar } from '../components/Entrar';
+import { FaleComAGente } from '../components/FaleComAGente';
 import { AvisoInstalar } from '../components/Instalar';
 import {
   definirSenha, entrarCom, NOME_PROVEDOR, problemaNaSenha, provedoresGuardados, provedoresLigados, sair, SENHA_MINIMA, ultimoEmail,
@@ -94,6 +95,10 @@ function TelaEntrada() {
             <p className="mudo">30 dias grátis, sem cartão. Ao entrar, você vai ler e aceitar:</p>
           </LinksDocs>
         </div>
+        <details className="ajuda-entrar" data-testid="ajudaEntrar">
+          <summary>Precisa de ajuda para entrar?</summary>
+          <FaleComAGente duvida="Não consigo entrar no app." comIA={false} />
+        </details>
       </main>
     </div>
   );

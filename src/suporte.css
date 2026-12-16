@@ -1,0 +1,61 @@
+/* ---------- Suporte e ajuda: vídeos passo a passo, dúvidas e contato ---------- */
+.suporte-busca label { display: block; font-weight: 700; font-size: 19px; margin-bottom: 8px; }
+.suporte-busca input { font-size: 18px; }
+.suporte-busca small { display: block; margin-top: 6px; color: var(--texto-2); font-size: 14px; }
+
+.video-ajuda { padding-bottom: 8px; }
+.video-ajuda-cab { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.video-ajuda-cab h3 { flex: 1; margin: 0; font-size: 19px; }
+.video-ajuda-ic { font-size: 28px; line-height: 1; }
+.video-ajuda .fechar { flex: none; width: 44px; height: 44px; margin: -6px -6px 0 0; background: transparent; border: 0; color: var(--texto-2); font-size: 32px; line-height: 1; cursor: pointer; }
+.video-ajuda video {
+  display: block; width: 100%; max-height: 62vh; aspect-ratio: 360 / 780; object-fit: contain;
+  background: #14301d; border-radius: 12px;
+}
+.video-ajuda .botoes { margin: 12px 0 6px; }
+
+.passos-video { list-style: none; margin: 0; padding: 0; border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; }
+.passos-video li + li { border-top: 1px solid var(--borda); }
+.passos-video button {
+  display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 10px 12px; min-height: 56px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.passos-video button:active { background: var(--verde-claro); }
+.passos-video button.atual { background: var(--verde-claro); box-shadow: inset 4px 0 0 var(--verde); }
+.passos-video button:disabled { cursor: default; }
+.passos-video .tempo {
+  flex: none; min-width: 48px; padding: 3px 8px; border-radius: 99px; background: var(--verde); color: var(--sobre-verde);
+  font-size: 14px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums;
+}
+.passos-video .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.passos-video .txt b { font-size: 17px; line-height: 1.25; }
+.passos-video .txt small { font-size: 15px; line-height: 1.35; color: var(--texto-2); }
+
+.videos-lista { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.video-item {
+  display: flex; gap: 12px; align-items: center; width: 100%; padding: 8px; text-align: left; cursor: pointer;
+  background: var(--cartao); color: inherit; font: inherit; border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra);
+}
+.video-item:active { background: var(--verde-claro); }
+.video-item img { flex: none; width: 72px; height: 104px; object-fit: cover; object-position: center 30%; border-radius: 10px; background: #14301d; }
+.video-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.video-txt b { font-size: 17px; line-height: 1.25; }
+.video-txt small { font-size: 14px; color: var(--texto-2); line-height: 1.3; }
+.video-txt .video-dur { color: var(--verde); font-weight: 700; }
+
+.duvida summary { font-size: 17px; line-height: 1.3; padding: 2px 0; }
+.duvida p { margin: 10px 0 0; font-size: 17px; line-height: 1.45; }
+.duvida .botoes { margin: 12px 0 2px; }
+
+.fale-conosco h3 { margin-top: 0; }
+.fale-conosco .btn { margin-top: 10px; }
+.fale-conosco .btn.whats { background: #1f7a3d; color: #fff; }
+.fale-email { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; font-weight: 700; word-break: break-all; }
+.fale-email .btn { margin-top: 0; }
+.fale-conosco small { display: block; margin-top: 6px; font-size: 14px; }
+.fale-cuidado { font-size: 14px; margin: 12px 0 0; }
+
+/* Tela de entrada: ajuda para quem não consegue entrar */
+.ajuda-entrar { margin-top: 14px; }
+.ajuda-entrar summary { cursor: pointer; text-align: center; color: var(--verde); font-weight: 700; padding: 8px 0; min-height: 44px; }
+.ajuda-entrar .cartao { margin-top: 8px; }

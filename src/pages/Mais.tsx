@@ -71,6 +71,10 @@ export function Mais() {
           <span className="ic">☁️</span>
           <div><b>Nuvem e equipe</b>{nuvem?.fazenda ? (nuvem.pendentes ? `${nuvem.pendentes} alteração(ões) para enviar.` : nuvem.erros.length ? 'Há registros recusados. Toque para ver.' : `Ligado à ${nuvem.fazenda.nome}.`) : 'Guarde os dados fora do celular e trabalhe com a equipe.'}</div>
         </Link>
+        <Link to="/suporte" className="alerta bom" style={{ textDecoration: 'none' }} data-testid="cartaoSuporte">
+          <span className="ic">🛟</span>
+          <div><b>Suporte e ajuda</b>Vídeos passo a passo, tire sua dúvida ou fale com a gente pelo WhatsApp ou e-mail.</div>
+        </Link>
         <MenuFuncoes />
 
         <h2>Ajustes</h2>
