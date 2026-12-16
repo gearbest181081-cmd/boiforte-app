@@ -344,7 +344,9 @@ A IA está pronta no app e no banco; falta só a chave e publicar as duas funç�
 
 Modelo da leitura por foto: padrão **Claude Haiku 5.5** (o mais barato, ~40 vezes mais barato que o Opus). Se a leitura
 ficar ruim, crie o segredo `LER_FOTO_MODELO` = `claude-opus-5-5` (não precisa publicar de novo); para voltar ao Haiku, apague o segredo.
-O Consultor sempre usa o Haiku.
+Quando o primeiro modelo não consegue (erro, recusa, resposta cortada ou "não legível"), a função tenta uma vez o
+**Opus** (reserva); só essas fotos difíceis custam o preço do Opus. Segredo `LER_FOTO_RESERVA` troca a reserva (`nenhum` desliga).
+Nos *Logs* da função aparece qual modelo falhou e por quê. O Consultor sempre usa o Haiku.
 
 Limites que protegem o custo (no banco): foto 30 por pessoa/dia, 150 por fazenda/mês, 300 por dia no sistema;
 Consultor 20 por pessoa/dia, 600 por fazenda/mês, 3.000 por dia no sistema.
