@@ -123,9 +123,9 @@ describe('esquema enviado à IA', () => {
     }
   });
   it('número -1, texto "" e categoria "outro" viram vazio', () => {
-    const r = limparLeitura('rotulo', { legivel: true, categoria: 'outro', nome: '', pb: 28, ndt: 56, ca: -1, umidade: -1, consumo_texto: '', consumo_pct_pv: -1, monensina: 100 }) as Record<string, unknown>;
+    const r = limparLeitura('rotulo', { legivel: true, categoria: 'outro', nome: '', pb: 28, ndt: 56, ca: -1, umidade: -1, consumo_texto: '', consumo_pct_pv: -1, monensina: 100 }) as unknown as Record<string, unknown>;
     expect(r).toMatchObject({ categoria: null, nome: null, pb: 28, ca: null, ms: null, consumo: null, consumoPctPV: null, monensina: 100 });
-    const n = limparLeitura('nota', { legivel: true, itens: [{ descricao: 'Boi', unidade: '', quantidade: 10, valor_unitario: -1, valor_total: 5000 }], frete: -1 }) as Record<string, unknown>;
+    const n = limparLeitura('nota', { legivel: true, itens: [{ descricao: 'Boi', unidade: '', quantidade: 10, valor_unitario: -1, valor_total: 5000 }], frete: -1 }) as unknown as Record<string, unknown>;
     expect(n).toMatchObject({ frete: null, itens: [{ descricao: 'Boi', unidade: null, valorUnit: null, valorTotal: 5000 }] });
   });
 });
