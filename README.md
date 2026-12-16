@@ -1,5 +1,8 @@
 # BoiForteApp
 
+> **© 2026 BoiForteApp. Todos os direitos reservados.** Este código é proprietário: poder vê-lo não dá
+> licença para copiar, modificar, publicar ou reutilizar, no todo ou em parte (Lei 9.609/1998). Ver [LICENSE](LICENSE).
+
 Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento) feito para o produtor usar no celular, **mesmo sem internet**.
 
 ## Etapa 1 (esta versão)

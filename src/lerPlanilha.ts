@@ -2,6 +2,7 @@
 // Devolve as abas como linhas de células: número, texto ou data (AAAA-MM-DD, quando o Excel guardou como data).
 // Nunca confia no arquivo: limita tamanho, linhas e colunas, e só lê os arquivos do zip que interessam.
 import { unzipSync } from 'fflate';
+import { recusarProgramaDisfarcado, tipoReal } from './tipoArquivo';
 
 /** Célula lida: número (do Excel), texto, ou data já em AAAA-MM-DD (objeto, para não confundir com texto digitado). */
 export type Cel = string | number | { data: string } | null;
@@ -37,6 +38,9 @@ export function lerPlanilha(bytes: Uint8Array, nome = ''): Aba[] {
     throw new Error('Essa planilha está no formato antigo do Excel (.xls). Abra no Excel ou no Google Planilhas e salve como .xlsx (Pasta de Trabalho do Excel) ou .csv.');
   }
   if (/\.(pdf|jpe?g|png|docx?)$/i.test(nome)) throw new Error('Esse arquivo não é uma planilha. Para foto da ficha, use o botão "Foto da ficha de papel".');
+  recusarProgramaDisfarcado(bytes);
+  const real = tipoReal(bytes);
+  if (real !== 'texto' && real !== 'xml') throw new Error('Esse arquivo não é uma planilha (nem .xlsx nem .csv). Para foto da ficha, use o botão "Foto da ficha de papel".');
   return [{ nome: nome.replace(/\.[^.]+$/, '') || 'Planilha', linhas: lerCsv(bytes) }];
 }
 

@@ -1,10 +1,12 @@
 // Abre o PDF no próprio celular (pdf.js, carregado só quando precisa) e devolve o texto com a posição
 // de cada pedaço, para notaFiscal.ts achar os campos. Também desenha a página como imagem para a IA,
 // quando o PDF é uma nota escaneada (sem texto).
+// Antes e depois de abrir, o PDF passa pela conferência de segurança de pdfSeguro.ts.
 import type { Trecho } from './notaFiscal';
+import { conferirPdf, conferirPdfAberto, type DocPdf } from './pdfSeguro';
 
-/** Tamanho máximo do PDF aceito (uma nota tem poucas páginas; isto evita travar o celular). */
-export const MAX_PDF = 15 * 1024 * 1024;
+export { MAX_PDF } from './pdfSeguro';
+/** Páginas lidas para achar os campos da nota. */
 export const MAX_PAGINAS = 6;
 
 type PdfJs = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -39,15 +41,19 @@ export async function trechosDaPagina(pag: Pagina, numero: number): Promise<Trec
 export interface PdfAberto { trechos: Trecho[]; paginas: number; imagemPagina1: (lado?: number) => Promise<string> }
 
 export async function abrirPdf(bytes: ArrayBuffer): Promise<PdfAberto> {
-  if (bytes.byteLength > MAX_PDF) throw new Error('Este PDF é grande demais para uma nota fiscal.');
+  // 1) os bytes, antes de o leitor tocar no arquivo (recusa com PdfBloqueado)
+  conferirPdf(new Uint8Array(bytes));
   const lib = await carregar();
   let doc;
   try {
-    doc = await lib.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, enableXfa: false }).promise;
+    // sem JavaScript do PDF, sem XFA, sem eval e sem carregar as fontes do PDF no navegador
+    doc = await lib.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false, enableXfa: false, disableFontFace: true }).promise;
   } catch (e) {
     if ((e as Error)?.name === 'PasswordException') throw new Error('Este PDF tem senha. Abra no computador, salve sem senha e tente de novo.');
     throw new Error('Não consegui abrir este PDF. Confira se é o arquivo da nota.');
   }
+  // 2) o que o próprio leitor achou (anexos, JavaScript, ações automáticas...)
+  try { await conferirPdfAberto(doc as unknown as DocPdf); } catch (e) { await doc.destroy(); throw e; }
   const trechos: Trecho[] = [];
   const n = Math.min(doc.numPages, MAX_PAGINAS);
   for (let i = 1; i <= n; i++) trechos.push(...await trechosDaPagina(await doc.getPage(i), i));

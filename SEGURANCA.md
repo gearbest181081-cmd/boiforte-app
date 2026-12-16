@@ -21,6 +21,10 @@ O que já está protegido:
 | PDF/Excel com dados de terceiros | Os arquivos são gerados no próprio celular, sem enviar nada para servidor; o resumo do WhatsApp só sai se o produtor tocar no botão. |
 | Dinheiro e sanidade inconsistentes | Compra, venda/baixa (com volta das cabeças ao desfazer) e aplicação com custo são transações atômicas; valores e datas passam pela validação do banco. |
 | Perda de dados | Pedido de armazenamento persistente ao navegador e cópia de segurança em arquivo. |
+| Arquivo disfarçado (programa com nome de .pdf, .xml, planilha ou mapa) | O app decide o que o arquivo é pelos primeiros bytes (`src/tipoArquivo.ts`), não pelo nome nem pelo tipo que o celular informa. Programa e página da internet disfarçados são recusados em toda tela que recebe arquivo. |
+| PDF malicioso na nota fiscal anexada | Conferido em duas etapas (`src/pdfSeguro.ts`). **Antes de abrir**, pelos bytes: tamanho (até 15 MB), tipo real, arquivo completo, nada grudado depois do fim do PDF, e recusa JavaScript, ações que rodam sozinhas ao abrir (`/OpenAction` que não seja ir para uma página, `/AA`), abrir programa (`/Launch`), arquivo escondido dentro (`/EmbeddedFile`, anexos, programa do Windows), formulário XFA, vídeo/som/Flash, envio de dados (`/SubmitForm`, `/ImportData`), abrir outro arquivo (`/GoToR`, `/GoToE`), inclusive disfarçados com `#xx` no nome ou dentro de objetos compactados (`/ObjStm`, abertos com teto contra "bomba" de 64 MB); compactação incomum nesses objetos é tratada como disfarce. **Depois de aberto**, pelo próprio leitor (pdf.js): anexos, JavaScript do documento, das páginas e das anotações, ação automática, XFA, portfólio, anotação de arquivo ou mídia, e no máximo 60 páginas. O leitor abre sem JavaScript, sem XFA, sem `eval` e sem carregar as fontes do PDF no navegador. O PDF não sai do celular. Testes com PDFs perigosos de mentira em `src/pdfSeguro.test.ts`. |
+| XML malicioso na nota | Só XML de texto até 2 MB; recusa `DOCTYPE`/`ENTITY` (que "explodem" o arquivo), script e folha de estilo. A nota é lida por busca de texto, sem interpretador de XML. |
+| Foto ou áudio estranho vindo da nuvem | Antes de guardar no celular, o app confere pelos bytes que é JPEG ou um dos áudios que ele mesmo grava; o resto é descartado. Toda foto escolhida pela pessoa é redesenhada pelo app (o que estiver escondido nela fica para trás). |
 
 ### Tela de entrada (login)
 
@@ -57,7 +61,7 @@ Os testes `src/nuvem/servidor.test.ts` sobem essas mesmas migrações e tentam f
 | Posse da fazenda | Fica só na tabela de membros. Apagar a conta de quem criou a fazenda não apaga a fazenda dos outros. |
 | Plano e número de pessoas | O plano fica na fazenda e só o servidor muda (`definir_plano`, chave de serviço); o app não tem permissão de alterar a tabela. Básico e Pro: quem assina + 1 pessoa; cada pessoa a mais é paga (até 50 no total). Uma trava no banco (gatilho em `membros`) recusa quem passar do limite, por qualquer caminho, trancando a linha da fazenda antes de contar (dois convites aceitos ao mesmo tempo não passam juntos). Convites em aberto ocupam vaga. Se o plano diminuir, ninguém é apagado: quem passou do limite fica pausado (não baixa, não envia, não usa foto); donos têm prioridade, depois quem entrou antes. |
 | Convite vazado | O dono vê os convites ainda não usados e pode cancelar cada um. |
-| Leitura por foto | Função no servidor: exige login e ser da fazenda (sem estar pausado), só no plano Pro, confere tipo e tamanho da imagem; cotas no banco: 150 por mês por fazenda (contador atômico, recusa não gasta), 30 por pessoa por dia e teto de 300 por dia no sistema todo; chave da IA só no servidor. O CORS só deixa o endereço do app usar a função pelo navegador; não é a proteção principal. A resposta é limpa por faixas plausíveis (peso de um animal até 2.000 kg; peso do lote todo até 200 t, quantidade inteira, e a média só vale se bater com total ÷ quantidade) e o app mostra para a pessoa conferir antes de salvar. A foto não é guardada. |
+| Leitura por foto | Função no servidor: exige login e ser da fazenda (sem estar pausado), só no plano Pro, confere tipo e tamanho da imagem, e pelos primeiros bytes que é mesmo JPEG, PNG ou WebP do tipo informado (PDF, programa ou página disfarçados de foto são recusados antes de chegar à IA); cotas no banco: 150 por mês por fazenda (contador atômico, recusa não gasta), 30 por pessoa por dia e teto de 300 por dia no sistema todo; chave da IA só no servidor. O CORS só deixa o endereço do app usar a função pelo navegador; não é a proteção principal. A resposta é limpa por faixas plausíveis (peso de um animal até 2.000 kg; peso do lote todo até 200 t, quantidade inteira, e a média só vale se bater com total ÷ quantidade) e o app mostra para a pessoa conferir antes de salvar. A foto não é guardada. |
 | BoiForteApp Consultor | Função `consultor` no servidor: exige login e ser da fazenda (sem estar pausado), só no plano Pro; limites no banco (`pode_usar_consultor`): 20 perguntas por pessoa por dia, 600 por fazenda por mês e 3.000 por dia no sistema todo (contadores atômicos, recusa não gasta). Pergunta até 600 letras, resumo da fazenda até 6.000, no máximo 4 trocas anteriores; caracteres de controle tirados. O resumo vai marcado como dados (`<dados_da_fazenda>`, sem dar para fechar a marcação) e as instruções dizem que é informação, não ordem. O vaqueiro não manda preço nem custo no resumo. A resposta volta sem HTML/markdown e com tamanho limitado. Chave da IA só no servidor. Testes em `src/consultor.test.ts` e `src/nuvem/consultor.servidor.test.ts`. |
 | Anotações e tarefas (com foto) | O vaqueiro vê e grava anotações, mas só apaga as que ele mesmo fez. Quem anotou e quem resolveu são carimbados no servidor (gatilho em `registros`, nome da pessoa na equipe); o que o app mandar nesses campos é ignorado. Os ids das fotos são conferidos no formato. As fotos ficam no Storage, balde **privado** `anotacoes`, pasta por fazenda (`<fazenda>/<foto>.jpg`), com RLS: só quem é da fazenda (sem estar pausado) vê; dono, gerente e vaqueiro enviam; só JPEG até 1 MB; nome conferido; 300 fotos por pessoa por dia e 5.000 por fazenda; ninguém troca uma foto já enviada; apagar só dono, gerente ou quem enviou. As funções dessas regras ficam no schema `bf_privado` (fora da API). Testes em `src/nuvem/anotacoes.servidor.test.ts`. |
 | Pasto: um lote por piquete | Gatilhos em `registros` (`20261124150000_pasto.sql`): lote ou grupo de manejo ativo não entra em piquete que já tem outro, ocupações do mesmo piquete (e do mesmo lote/grupo) não se cruzam no tempo, saída não pode ser antes da entrada; tranca o piquete durante a conferência (dois celulares ao mesmo tempo não passam juntos). O vaqueiro grava entradas e saídas e muda só o piquete e as cabeças do lote; só dono e gerente apagam um registro. Fotos e áudios do pasto usam o mesmo balde privado `anotacoes` (JPEG e áudio webm/ogg/m4a, até 1 MB). Testes em `src/nuvem/pasto.servidor.test.ts`. |
@@ -67,6 +71,31 @@ Os testes `src/nuvem/servidor.test.ts` sobem essas mesmas migrações e tentam f
 | Cotações | Gravadas só pela função agendada (cabeçalho secreto comparado em tempo constante, chave de serviço); números fora da faixa plausível são descartados no banco. O app só lê. |
 | Página adulterada / scripts de fora | Content-Security-Policy: só scripts do próprio site; conexões só com o próprio site e o Supabase. |
 | LGPD | Exportação pela cópia de segurança; "Apagar minha conta" apaga conta e fazendas só da pessoa (de verdade, fora da Lixeira), e apagar a fazenda da nuvem também. Ver `PRIVACIDADE.md`. |
+
+## E-mail de primeiro acesso e convite da equipe
+
+- O e-mail de confirmar e criar a senha (e o de senha nova) sai do Supabase Auth com os modelos de `supabase/templates`.
+  Ele **não tem anexo** (o Supabase nem manda anexo nesses e-mails), só o link de confirmação gerado pelo próprio Supabase e o
+  código de 6 números. O link só volta para endereços cadastrados em *Authentication › URL Configuration* (Site URL e Redirect URLs);
+  qualquer outro endereço pedido pelo app é trocado pelo Site URL. O texto do e-mail diz que ele não tem anexo e que o app nunca pede senha.
+  `src/nuvem/emails.test.ts` trava os modelos: um único link (`{{ .ConfirmationURL }}`), nenhum script, formulário, imagem ou endereço
+  escrito à mão, e nenhum campo que venha de outra pessoa.
+- O código do convite da equipe é sorteado no servidor (10 letras e números, 7 dias, uso único, 10 tentativas por hora) e vai pelo
+  WhatsApp do dono, em texto, só com o passo a passo. Nome de fazenda com cara de link não entra na mensagem.
+- Para os e-mails não serem imitados por golpistas, o domínio próprio precisa de SPF, DKIM e DMARC (ver CONFIGURAR.md, SMTP próprio).
+
+## Cópia e violação
+
+- **O que roda no celular sempre pode ser lido.** Todo aplicativo web (e todo app de loja) entrega o código da tela ao aparelho.
+  Por isso nada que importa fica só na tela: login, papéis, limites de plano, cobrança, validação e contas de dinheiro são conferidos
+  no servidor (seções acima). Copiar a tela não dá acesso aos dados de ninguém nem ao servidor.
+- **Código publicado sem o original:** o site publica só o código final, compactado, sem "source map" (o CI falha se aparecer um `.map`),
+  com aviso de direitos autorais no topo de cada arquivo.
+- **Licença:** `LICENSE` (todos os direitos reservados, Lei 9.609/1998) e `package.json` com `"license": "UNLICENSED"`.
+- **Repositório:** enquanto o repositório no GitHub for público, qualquer pessoa pode ver e baixar o código-fonte e o histórico (a licença
+  proíbe usar, mas não impede de ver). Deixar o repositório privado fecha isso daqui para a frente; o GitHub Pages em repositório privado
+  exige um plano pago do GitHub (ou outra hospedagem que publique de repositório privado). Nenhuma chave secreta está no repositório nem
+  no histórico (conferido em 14/12/2026): a chave do Supabase que vai no app é a pública, e o GitHub está com a busca de segredos ligada.
 
 ### Pendências conhecidas
 
