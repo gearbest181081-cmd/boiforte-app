@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AVISO_PESO_EM_KG, escolherOpcaoFalada, explicarArroba, KG_POR_ARROBA_VIVA, melhorData, melhorNumero, melhorPeso, ouvir, textoFalado, vozDisponivel, type FormatoTexto } from '../voz';
 import { hojeISO } from '../calc';
 import { telaDeCima } from '../navegacao';
@@ -81,7 +81,7 @@ export function mensagemDeErro(e: unknown): string {
  */
 export function Topo({ titulo, voltar = true, paraOnde }: { titulo: string; voltar?: boolean; paraOnde?: string }) {
   const nav = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const online = useOnline();
   const mostrarVoltar = voltar && pathname !== '/';
   const irVoltar = () => {
@@ -95,6 +95,9 @@ export function Topo({ titulo, voltar = true, paraOnde }: { titulo: string; volt
         ? <h1 className="topo-marca"><img src="./marca-verde.webp" alt="BoiForteApp" height={36} /></h1>
         : <h1>{titulo}</h1>}
       {!online && <span className="offline" title="Tudo continua sendo salvo no celular">Sem internet</span>}
+      {!pathname.startsWith('/suporte') && (
+        <Link to={`/suporte?de=${encodeURIComponent(pathname + search)}`} className="ajuda-topo" aria-label="Ajuda desta tela" title="Ajuda desta tela" data-testid="ajudaTela">?</Link>
+      )}
       <Perfil />
     </header>
   );

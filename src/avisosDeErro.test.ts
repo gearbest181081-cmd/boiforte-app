@@ -21,7 +21,7 @@ describe('mensagem do erro não tratado', () => {
 
 describe('service worker (funciona sem internet)', () => {
   /** Roda o sw-template.js com um navegador de mentira e devolve o que ficou guardado no cache. */
-  async function rodarSw(respostaDaRede: { ok: boolean; status: number }) {
+  async function rodarSw(respostaDaRede: { ok: boolean; status: number }, pedido: { url?: string; destination?: string; headers?: Record<string, string> } = {}) {
     const fonte = readFileSync(new URL('./sw-template.js', import.meta.url), 'utf8').replace('__VERSION__', 't').replace('__FILES__', '["./"]');
     const ouvintes: Record<string, (e: unknown) => void> = {};
     const guardados: string[] = [];
@@ -31,7 +31,8 @@ describe('service worker (funciona sem internet)', () => {
     const fetch = async () => ({ ...respostaDaRede, clone() { return this; } });
     runInNewContext(fonte, { self, caches, fetch, URL, Promise });
     let resposta: Promise<unknown> | undefined;
-    ouvintes.fetch({ request: { method: 'GET', mode: 'no-cors', url: 'https://app.exemplo/assets/index-abc.js' }, respondWith: (p: Promise<unknown>) => { resposta = p; } });
+    const request = { method: 'GET', mode: 'no-cors', url: pedido.url ?? 'https://app.exemplo/assets/index-abc.js', destination: pedido.destination ?? 'script', headers: new Headers(pedido.headers) };
+    ouvintes.fetch({ request, respondWith: (p: Promise<unknown>) => { resposta = p; } });
     const r = await resposta;
     await new Promise((ok) => setTimeout(ok, 0));
     return { r, guardados };
@@ -47,5 +48,20 @@ describe('service worker (funciona sem internet)', () => {
       expect((r as { status: number }).status).toBe(status);
       expect(guardados).toEqual([]);
     }
+  });
+  it('vídeo de ajuda (Suporte) não passa pelo cache: vai direto à internet, em pedaços', async () => {
+    const casos = [
+      { url: 'https://app.exemplo/suporte/pesar.mp4', destination: 'video' },
+      { url: 'https://app.exemplo/suporte/pesar.mp4', destination: '', headers: { range: 'bytes=0-' } },
+      { url: 'https://app.exemplo/suporte/lote.mp4', destination: '' },
+    ];
+    for (const pedido of casos) {
+      const { r, guardados } = await rodarSw({ ok: true, status: 206 }, pedido);
+      expect(r).toBeUndefined(); // o service worker não respondeu: o navegador busca sozinho
+      expect(guardados).toEqual([]);
+    }
+    // a capa do vídeo (foto pequena) continua guardada para abrir sem internet
+    const capa = await rodarSw({ ok: true, status: 200 }, { url: 'https://app.exemplo/suporte/pesar.jpg', destination: 'image' });
+    expect(capa.guardados).toEqual(['https://app.exemplo/suporte/pesar.jpg']);
   });
 });

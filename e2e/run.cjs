@@ -1105,7 +1105,7 @@ function confere(cond, msg) {
         `/nutricao/formula/${formulaId}`, '/nutricao/formula/nova', '/nutricao/ingrediente/novo', '/estoque', '/trato', '/financeiro', '/sanidade', '/simular', '/relatorios', '/nuvem', '/funcionarios', '/funcionarios/novo', '/anotacoes', '/anotacoes/nova', '/pasto', '/pasto/mover', '/pasto/mapa',
         '/cria', '/cria/grupo/novo', '/cria/animal/novo', '/cria/evento/cobertura', '/cria/evento/diagnostico', '/cria/evento/parto', '/cria/pesar', '/cria/desmama', '/cria/simular',
         `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira', '/trazer', '/consultor', '/whatsapp', '/passaporte', `/passaporte/${animalId}`,
-        `/lotes/${loteId}/entrada`];
+        `/lotes/${loteId}/entrada`, '/suporte', '/suporte?de=%2Fpesar', '/suporte?video=pesar&passo=todo'];
       const semVoltar = [], semMic = [];
       // telas abertas pelo Menu já na parte certa (escolher o lote, formulário aberto, aba no endereço)
       telas.push('/lotes?escolher=saude', '/lotes?escolher=entrada', '/lotes?escolher=venda', `/lotes/${loteId}?aba=dinheiro&acao=venda`, `/lotes/${loteId}?aba=saude`, '/financeiro?aba=lancamentos&acao=novo', '/simular?aba=comparar');
@@ -1564,6 +1564,14 @@ function confere(cond, msg) {
       await p4.getByTestId('perguntar').click();
       await p4.getByTestId('respostaConsultor').nth(1).waitFor();
       confere(pedidos[1]?.dados === '' && pedidos[1]?.conversa?.length === 1, 'sem os dados da fazenda e com a conversa anterior');
+      // a IA indica o ponto do vídeo que ensina (Suporte e ajuda); código inventado pela IA não vira botão nem aparece
+      respostaFalsa = { status: 200, corpo: { resposta: 'Toque em Pesar, escolha o lote e depois Lote todo.\nVIDEO: pesar.voar', video: 'pesar.todo', restam: 18 } };
+      await p4.locator('textarea[name=perguntaConsultor]').fill('Como lanço a pesagem do lote todo?');
+      await p4.getByTestId('perguntar').click();
+      await p4.getByTestId('respostaConsultor').nth(2).waitFor();
+      const r3 = p4.getByTestId('respostaConsultor').first(); // a mais nova fica em cima
+      confere(!(await r3.innerText()).includes('VIDEO'), 'a linha "VIDEO:" da IA não aparece para a pessoa');
+      confere((await r3.getByTestId('videoDaResposta').getAttribute('href') || '').includes('video=pesar&passo=todo'), 'resposta da IA com o botão "Ver no vídeo" no passo certo');
       respostaFalsa = { status: 429, corpo: { erro: 'Você já fez as 20 perguntas de hoje. Amanhã pode perguntar de novo.' } };
       await p4.locator('textarea[name=perguntaConsultor]').fill('Mais uma pergunta');
       await p4.getByTestId('perguntar').click();
@@ -1572,6 +1580,9 @@ function confere(cond, msg) {
       await p4.reload();
       await p4.getByTestId('respostaConsultor').nth(1).waitFor();
       confere(true, 'a conversa continua lá depois de fechar e abrir');
+      await p4.getByTestId('videoDaResposta').click();
+      await p4.getByTestId('videoAjuda').waitFor();
+      confere(await p4.getByTestId('passo-todo').getAttribute('aria-current') === 'step', '"Ver no vídeo" abre o Suporte no passo que a IA indicou');
       await ctx4.close();
     }
 
@@ -2254,6 +2265,80 @@ function confere(cond, msg) {
       await po.getByText('Chácara Teste').first().waitFor();
       confere(true, 'o celular fica ligado à fazenda da nuvem');
       await co.close();
+    }
+
+    // 33. Suporte e ajuda (pedido do Luiz, 14/12/2026): a dúvida leva ao ponto certo do vídeo, "?" em toda tela, contato
+    {
+      console.log('33. Suporte e ajuda: dúvida → ponto certo do vídeo, ajuda de cada tela e contato');
+      const ctxS = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctxS.route(/supabase\.co/, (r) => r.abort());
+      const pS = await ctxS.newPage();
+      pS.on('pageerror', (e) => erros.push(e.message));
+      pS.on('dialog', (d) => d.accept());
+      await pS.goto(URL);
+      if (nuvemNoBuild) {
+        // na tela de entrada: ajuda para quem não consegue entrar (sem IA, que precisa estar dentro)
+        await pS.getByTestId('ajudaEntrar').click();
+        confere((await pS.getByTestId('ajudaEntrar').getByTestId('suporteWhatsApp').getAttribute('href') || '').startsWith('https://wa.me/5563984484457?text='), 'entrada: "Precisa de ajuda para entrar?" com WhatsApp do suporte');
+        confere(await pS.getByTestId('ajudaEntrar').getByTestId('suporteIA').count() === 0, 'entrada: sem o botão da IA (precisa estar dentro do app)');
+        await pS.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('31313131-3131-4131-8131-313131313131', 'dono@exemplo.com'));
+        await pS.reload();
+      }
+      // "?" do Início abre a ajuda desta tela, no passo que explica o Início
+      await pS.getByTestId('ajudaTela').click();
+      await pS.getByRole('heading', { name: 'Ajuda desta tela' }).waitFor();
+      confere(await pS.getByTestId('videoAjuda').getAttribute('data-video') === 'comecar' && await pS.getByTestId('passo-inicio').getAttribute('aria-current') === 'step', '"?" do Início abre o vídeo Começar no passo do Início');
+      // "?" da tela Pesar
+      await pS.goto(URL + '#/pesar');
+      await pS.getByTestId('ajudaTela').click();
+      await pS.getByRole('heading', { name: 'Ajuda desta tela' }).waitFor();
+      confere(await pS.getByTestId('videoAjuda').getAttribute('data-video') === 'pesar' && await pS.getByTestId('passo-lote').getAttribute('aria-current') === 'step', '"?" da tela Pesar abre o vídeo de pesagem no passo certo');
+      confere(await pS.getByTestId('ajudaTela').count() === 0, 'na própria tela de Suporte o "?" não aparece');
+      // pelo Menu: cartão no topo
+      await pS.getByRole('link', { name: 'Menu', exact: true }).click();
+      await pS.getByTestId('cartaoSuporte').click();
+      await pS.getByRole('heading', { name: 'Suporte e ajuda' }).waitFor();
+      confere(await pS.getByTestId('videoAjuda').count() === 0 && await pS.locator('[data-testid^="video-"]').count() === 11, 'Suporte pelo Menu: lista com os 11 vídeos passo a passo');
+      // contato
+      const whats = await pS.getByTestId('suporteWhatsApp').getAttribute('href');
+      confere(whats.startsWith('https://wa.me/5563984484457?text='), 'WhatsApp do suporte: (63) 98448-4457');
+      confere(await pS.getByTestId('suporteLigar').getAttribute('href') === 'tel:+5563984484457' && (await pS.getByTestId('suporteLigar').innerText()).includes('(63) 98448-4457'), 'Ligar para o suporte');
+      confere((await pS.getByTestId('suporteEmail').getAttribute('href')).startsWith('mailto:boiforteapp@gmail.com?subject='), 'e-mail do suporte: boiforteapp@gmail.com');
+      // a dúvida (escrita ou falada) leva à resposta e ao ponto certo do vídeo
+      await pS.locator('input[name=duvidaSuporte]').fill('pesei o lote todo junto na balança');
+      await pS.getByTestId('respostasSuporte').waitFor();
+      confere(await pS.getByTestId('respostasSuporte').locator('details').first().getAttribute('data-testid') === 'duvida-loteTodo', 'dúvida "pesei o lote todo junto na balança" acha a resposta certa');
+      confere(decodeURIComponent(await pS.getByTestId('suporteWhatsApp').getAttribute('href')).includes('Minha dúvida: pesei o lote todo junto na balança'), 'a mensagem do WhatsApp já vai com a dúvida escrita');
+      await pS.screenshot({ path: path.join(FOTOS, '43-suporte-duvida.png'), fullPage: true });
+      const tempoPasso = await pS.getByTestId('verVideo-loteTodo').innerText();
+      await pS.getByTestId('verVideo-loteTodo').click();
+      await pS.getByTestId('videoAjuda').waitFor();
+      confere(await pS.getByTestId('videoAjuda').getAttribute('data-video') === 'pesar' && await pS.getByTestId('passo-todo').getAttribute('aria-current') === 'step', `"Ver no vídeo (${tempoPasso.replace(/^\D+/, '')}" abre o vídeo de pesagem no passo "Lote todo"`);
+      // com o vídeo: começa no segundo do passo; sem (navegador sem H.264 ou sem internet): aviso e o passo a passo escrito
+      const mp4 = await pS.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.4D401F"') !== '');
+      const [m, s] = tempoPasso.match(/(\d+):(\d\d)/).slice(1).map(Number);
+      if (mp4) {
+        let seg = 0;
+        for (let i = 0; i < 40 && seg < m * 60 + s; i++) { await pS.waitForTimeout(250); seg = await pS.locator('video').evaluate((v) => v.currentTime); }
+        confere(seg >= m * 60 + s, `vídeo começa no segundo do passo (${seg.toFixed(1)} s)`);
+      } else {
+        await pS.getByTestId('videoSemInternet').waitFor({ timeout: 10000 });
+        confere(await pS.getByTestId('passo-todo').getAttribute('aria-current') === 'step', 'sem o vídeo: aviso e o passo pedido continua marcado no passo a passo escrito');
+      }
+      await pS.screenshot({ path: path.join(FOTOS, '44-suporte-video.png'), fullPage: true });
+      // tocar em outro passo marca ele
+      await pS.getByTestId('passo-umaum').click();
+      confere(await pS.getByTestId('passo-umaum').getAttribute('aria-current') === 'step', 'tocar num passo marca ele (e o vídeo vai para lá)');
+      // sem resposta pronta: sugere outras palavras, a IA e o contato
+      await pS.locator('input[name=duvidaSuporte]').fill('xyzqwk');
+      await pS.getByTestId('suporteNadaAchado').waitFor();
+      confere(true, 'dúvida sem resposta pronta: sugere outras palavras, a IA ou falar com a gente');
+      // pergunta à IA: o Consultor abre com a dúvida já escrita
+      await pS.locator('input[name=duvidaSuporte]').fill('como mudo o gado de piquete');
+      await pS.getByTestId('suporteIA').click();
+      await pS.getByRole('heading', { name: 'BoiForteApp Consultor' }).waitFor();
+      confere(await pS.locator('textarea[name=perguntaConsultor]').inputValue() === 'como mudo o gado de piquete', '"Perguntar à IA" abre o Consultor com a dúvida já escrita');
+      await ctxS.close();
     }
 
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));

@@ -17,7 +17,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Vídeos de ajuda (Suporte): vão direto à internet. São grandes, não ficam guardados,
+  // e o navegador pede em pedaços (Range), que o cache não sabe guardar.
+  if (req.destination === 'video' || req.headers.has('range') || url.pathname.endsWith('.mp4')) return;
   if (req.mode === 'navigate') {
     // Página: tenta a rede (para pegar versão nova), senão usa a guardada.
     event.respondWith(
