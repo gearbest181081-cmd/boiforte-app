@@ -129,6 +129,12 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'nuvem equipe internet sincronizar convite codigo acesso funcionario vaqueiro gerente consultor conta entrar' },
   { id: 'conta', icone: '👤', titulo: 'Minha conta', descricao: 'Trocar a senha ou sair da conta', para: '/nuvem', acao: 'perfil', secao: 'dados',
     palavras: 'conta senha trocar sair email perfil' },
+  { id: 'assinatura', icone: '⭐', titulo: 'Minha assinatura', descricao: 'Teste grátis, plano, próxima cobrança e cancelar sem multa', para: '/assinatura', secao: 'dados',
+    palavras: 'assinatura assinar plano pro basico preco pagar pagamento cobranca renovacao renovar cancelar reembolso desistir teste gratis gratuito' },
+  { id: 'privacidade', icone: '🔒', titulo: 'Meus dados e privacidade', descricao: 'Ver o que guardamos, pedir cópia, correção ou exclusão (LGPD)', para: '/privacidade', secao: 'dados',
+    palavras: 'privacidade dados pessoais lgpd meus dados apagar excluir conta corrigir copia titular consentimento encarregado' },
+  { id: 'legal', icone: '📜', titulo: 'Termos e políticas', descricao: 'Termos de uso e de serviço, privacidade, cookies e reembolso', para: '/legal', secao: 'dados',
+    palavras: 'termos uso servico contrato politica privacidade cookies reembolso cancelamento lei regras' },
   { id: 'copia', icone: '💾', titulo: 'Cópia de segurança', descricao: 'Guardar tudo num arquivo ou trazer de volta', para: '/mais?ver=copia', secao: 'dados',
     palavras: 'copia backup seguranca salvar arquivo restaurar recuperar trocar celular guardar' },
   { id: 'lixeira', icone: '🗑️', titulo: 'Lixeira', descricao: 'Trazer de volta o que foi apagado sem querer', para: '/lixeira', secao: 'dados',
@@ -137,6 +143,8 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'instalar tela inicial icone atalho baixar app aplicativo iphone ipad safari compartilhar android' },
   { id: 'exemplo', icone: '🧪', titulo: 'Ver um exemplo pronto', descricao: 'Fazenda de exemplo para conhecer o app', para: '/mais?ver=exemplo', secao: 'dados',
     palavras: 'exemplo conhecer testar demonstracao treinar aprender' },
+  { id: 'suporte', icone: '🛟', titulo: 'Suporte e ajuda', curto: 'Ajuda', descricao: 'Vídeos passo a passo, tire sua dúvida, pergunte à IA ou fale com a gente', para: '/suporte', secao: 'dados',
+    palavras: 'suporte ajuda duvida video videos tutorial aprender ensinar como usar passo a passo atendimento contato falar whatsapp telefone ligar email problema nao consigo nao sei socorro' },
   { id: 'voz', icone: '🎤', titulo: 'Como escrever falando', descricao: 'Toque no microfone verde de qualquer campo e fale', para: '/mais?ver=voz', secao: 'dados',
     palavras: 'falar voz microfone ditar escrever audio fala' },
 ];
@@ -188,21 +196,21 @@ const SEM_SENTIDO = new Set(('a o as os um uma uns umas de da do das dos e em no
 const palavrasDe = (t: string) => normalizar(t).split(' ').filter(Boolean).map(raiz);
 
 /**
- * Procura no menu pelo que a pessoa falou ou escreveu ("quero lançar uma vacina", "salário", "vend").
- * Vale mais a palavra no título; depois nas palavras de busca; depois na explicação. Começo de palavra também conta.
+ * Procura numa lista pelo que a pessoa falou ou escreveu. `campos` dá, para cada item, os textos em ordem de peso
+ * (o primeiro vale mais). Ganha quem acha mais palavras; depois, quem soma mais pontos; empate fica na ordem da lista.
+ * Começo de palavra também conta ("vend" acha "venda").
  */
-export function procurarNoMenu(texto: string, itens = ITENS_MENU): ItemMenu[] {
+export function procurarPorPalavras<T>(texto: string, itens: T[], campos: (item: T) => string[], pesos = [6, 4, 2]): T[] {
   const pedidas = [...new Set(palavrasDe(texto).filter((p) => !SEM_SENTIDO.has(p) && p.length >= 2))];
   if (!pedidas.length) return [];
   const notas = itens.map((item, ordem) => {
-    const campos = [palavrasDe(item.titulo + ' ' + (item.curto ?? '')), palavrasDe(item.palavras), palavrasDe(item.descricao)];
-    const pesos = [6, 4, 2];
+    const ps = campos(item).map(palavrasDe);
     let pontos = 0, achadas = 0;
     for (const p of pedidas) {
       let melhor = 0;
-      campos.forEach((ps, c) => {
-        if (ps.includes(p)) melhor = Math.max(melhor, pesos[c]);
-        else if (p.length >= 3 && ps.some((x) => x.startsWith(p))) melhor = Math.max(melhor, pesos[c] - 1);
+      ps.forEach((lista, c) => {
+        if (lista.includes(p)) melhor = Math.max(melhor, pesos[c]);
+        else if (p.length >= 3 && lista.some((x) => x.startsWith(p))) melhor = Math.max(melhor, pesos[c] - 1);
       });
       if (melhor) { pontos += melhor; achadas++; }
     }
@@ -211,6 +219,14 @@ export function procurarNoMenu(texto: string, itens = ITENS_MENU): ItemMenu[] {
   return notas.filter((n) => n.pontos > 0)
     .sort((a, b) => b.achadas - a.achadas || b.pontos - a.pontos || a.ordem - b.ordem)
     .map((n) => n.item);
+}
+
+/**
+ * Procura no menu pelo que a pessoa falou ou escreveu ("quero lançar uma vacina", "salário", "vend").
+ * Vale mais a palavra no título; depois nas palavras de busca; depois na explicação. Começo de palavra também conta.
+ */
+export function procurarNoMenu(texto: string, itens = ITENS_MENU): ItemMenu[] {
+  return procurarPorPalavras(texto, itens, (item) => [item.titulo + ' ' + (item.curto ?? ''), item.palavras, item.descricao]);
 }
 
 // ---------- Escolher o lote antes da ação ----------

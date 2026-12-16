@@ -42,7 +42,7 @@ export default tseslint.config(
   { files: ['site/sw.js'], languageOptions: { globals: { ...globals.serviceworker } } },
   // Testes, teste no celular simulado e scripts de apoio: o console é a saída deles.
   {
-    files: ['e2e/**/*.cjs', 'scripts/**/*.{cjs,mjs}', 'src/**/*.test.ts'],
+    files: ['e2e/**/*.cjs', 'scripts/**/*.{cjs,mjs,ts}', 'src/**/*.test.ts'],
     rules: {
       'no-console': 'off',
       '@typescript-eslint/no-require-imports': 'off',

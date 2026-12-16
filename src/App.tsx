@@ -33,13 +33,19 @@ import { SincAutomatica } from './nuvem/useNuvem';
 import { RoloNoTopo } from './navegacao';
 import { SessaoProvider } from './nuvem/sessao';
 import { Porta } from './pages/Login';
+import { OferecerFazenda } from './components/OferecerFazenda';
 import { FazendaDocs } from './pages/FazendaDocs';
 import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
 import { TrazerDados } from './pages/TrazerDados';
 import { Consultor } from './pages/Consultor';
 import { WhatsApp } from './pages/WhatsApp';
+import { Suporte } from './pages/Suporte';
 import { PassaporteAnimal, Passaportes } from './pages/Passaporte';
 import { ErroNaTela } from './components/ErroNaTela';
+import { Legal, LegalDoc } from './pages/Legal';
+import { MeusDados } from './pages/MeusDados';
+import { Assinatura } from './pages/Assinatura';
+import { AvisoCookies } from './components/AvisoCookies';
 
 export function App() {
   return (
@@ -49,6 +55,7 @@ export function App() {
         <SessaoProvider>
           <Porta>
             <SincAutomatica />
+            <OferecerFazenda />
             <RoloNoTopo />
             <ErroNaTela>
             <Routes>
@@ -103,6 +110,11 @@ export function App() {
               <Route path="/pasto/mover" element={<MoverGado />} />
               <Route path="/pasto/mapa" element={<PastoMapa />} />
               <Route path="/whatsapp" element={<WhatsApp />} />
+              <Route path="/legal" element={<Legal />} />
+              <Route path="/legal/:id" element={<LegalDoc />} />
+              <Route path="/privacidade" element={<MeusDados />} />
+              <Route path="/assinatura" element={<Assinatura />} />
+              <Route path="/suporte" element={<Suporte />} />
               <Route path="*" element={<Inicio />} />
             </Routes>
             </ErroNaTela>
@@ -114,6 +126,7 @@ export function App() {
               <NavLink to="/mais"><Icone nome="menu" />Menu</NavLink>
             </nav>
           </Porta>
+          <AvisoCookies />
         </SessaoProvider>
         </VozProvider>
       </AvisoProvider>

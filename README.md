@@ -129,7 +129,22 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
 - Continuam apagando de verdade só **Apagar minha conta** e **apagar a fazenda da nuvem** (LGPD, confirmados por escrito) e trocar
   de conta no mesmo celular (os dados da outra pessoa saem do aparelho).
 
-Para ligar a nuvem, siga [CONFIGURAR.md](CONFIGURAR.md). Segurança em [SEGURANCA.md](SEGURANCA.md) e privacidade em [PRIVACIDADE.md](PRIVACIDADE.md).
+## Suporte e ajuda
+
+- *Menu › Suporte e ajuda* (cartão no topo do Menu) e o botão **?** no topo de toda tela, que abre o vídeo já no passo
+  daquela tela. Na tela de entrada, **Precisa de ajuda para entrar?** mostra o contato.
+- **11 vídeos passo a passo** (`public/suporte/<id>.mp4`): começar, lote, pesagem, trato, ração, vacina, venda, pasto, dinheiro,
+  Cria e Lixeira. Ao lado do vídeo, a lista de passos com o minuto de cada um: tocar num passo leva àquele ponto.
+  A narração é a voz do próprio celular (de graça, sem internet), lendo cada passo enquanto o vídeo mostra.
+- **Qual é a sua dúvida?** Escrevendo ou falando ("pesei o lote todo junto na balança"), o app mostra a resposta e o botão
+  **Ver no vídeo**, que abre no segundo certo. Sem internet o vídeo não abre, mas o passo a passo escrito continua.
+- **Fale com a gente:** WhatsApp, ligar e e-mail (`CONTATO_SUPORTE` em `src/suporte.ts`), já com a dúvida e a tela na mensagem.
+  **Perguntar à IA** abre o Consultor com a dúvida escrita; a IA recebe o manual do app e pode indicar o passo do vídeo
+  (linha `VIDEO: pesar.umaum`, conferida no servidor e no app), que vira o botão "Ver no vídeo" na resposta.
+- Textos dos vídeos e das dúvidas: `supabase/functions/_shared/ajuda.ts` (o app e a IA usam os mesmos).
+  **Mudou uma tela que aparece num vídeo? Grave esse vídeo de novo:** veja [scripts/videos-suporte/LEIAME.md](scripts/videos-suporte/LEIAME.md).
+
+Para ligar a nuvem, siga [CONFIGURAR.md](CONFIGURAR.md). Segurança em [SEGURANCA.md](SEGURANCA.md). Termos, privacidade, aceite e assinatura em [PRIVACIDADE.md](PRIVACIDADE.md) (textos em `src/legal/`, páginas públicas em `public/`).
 
 ## Para desenvolver
 
@@ -169,6 +184,7 @@ A cada envio para `main`, o GitHub Actions roda os testes e publica no GitHub Pa
 - `src/pasto.ts` e `src/pastoGeo.ts`: contas do pasto, ocupação dos piquetes, leitura do NDVI e contorno do piquete; `supabase/functions/ndvi`: busca do satélite.
 - `supabase/`: banco (migrações com todas as regras) e funções do servidor (leitura por foto).
 - `src/pages/`: telas.
+- `src/suporte.ts`: Suporte e ajuda (dúvidas, ponto do vídeo de cada tela, contato); `scripts/videos-suporte`: gravador dos vídeos.
 - `src/menu.ts`: todas as funções do Menu (título, ícone, palavras da busca e quem pode ver) e os atalhos do Início; `src/navegacao.ts`: para onde o Voltar e cada aviso levam, aba no endereço e tela nova abrindo do alto.
 
 ### Regras para telas novas

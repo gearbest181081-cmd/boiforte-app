@@ -7,6 +7,7 @@ import type { Papel } from './esquema';
 import type { LinhaRemota, OpEnvio, Resultado, Transporte } from './sinc';
 import { ErroFoto, MIME_EXT, type ArmazemFotos, type TipoErroFoto } from '../anotacoes';
 import type { TipoFoto } from '../../supabase/functions/_shared/foto';
+import { separarVideoDaResposta } from '../../supabase/functions/_shared/ajuda';
 
 const URL_NUVEM = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const CHAVE_PUBLICA = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
@@ -276,10 +277,14 @@ export async function lerFoto<T>(fazenda: string, tipo: TipoFoto, imagemBase64: 
  * Manda a pergunta (já em texto) para o Consultor. O servidor confere o plano Pro e os limites.
  * `dados`: resumo da fazenda montado no celular (src/consultor.ts); `conversa`: últimas trocas, para entender "e o outro lote?".
  */
-export async function perguntarConsultor(fazenda: string, pergunta: string, dados: string, conversa: { pergunta: string; resposta: string }[]): Promise<{ resposta: string; restam: number | null }> {
+export async function perguntarConsultor(fazenda: string, pergunta: string, dados: string, conversa: { pergunta: string; resposta: string }[]): Promise<{ resposta: string; restam: number | null; video: string | null }> {
   const { data, error } = await (await sb()).functions.invoke('consultor', { body: { fazenda, pergunta, dados, conversa } });
   if (error) throw await erroDaFuncao(error, 'O Consultor não respondeu agora. Tente de novo.');
-  return data as { resposta: string; restam: number | null };
+  const r = data as { resposta: string; restam: number | null; video?: unknown };
+  // "VIDEO: pesar.umaum" no fim da resposta vira o botão do vídeo; o código só vale se existir neste app.
+  const sep = separarVideoDaResposta(String(r.resposta ?? ''));
+  const pedido = typeof r.video === 'string' ? separarVideoDaResposta(`VIDEO: ${r.video}`).video : null;
+  return { resposta: sep.texto, restam: r.restam ?? null, video: pedido ?? sep.video };
 }
 
 // ---------- NDVI do satélite ----------
@@ -413,3 +418,54 @@ export async function whatsAppLigado(): Promise<boolean> {
 }
 export const mandarCodigoWhatsApp = (fazenda: string) => funcaoWhatsApp<{ ok: boolean }>({ acao: 'codigo', fazenda }, 'Não deu para mandar o código agora.');
 export const testarWhatsApp = (fazenda: string) => funcaoWhatsApp<{ ok: boolean }>({ acao: 'teste', fazenda }, 'Não deu para mandar o resumo agora.');
+
+// ---------- termos, LGPD e assinatura ----------
+// Quem registra o aceite (com IP e aparelho), conta o teste grátis, numera os pedidos e decide a assinatura é o
+// servidor (20261214120000_lgpd_termos_assinatura.sql). O app só mostra e pede.
+
+/** A função ainda não existe no servidor (migração não rodada): o app guarda e tenta depois. */
+export const faltaNoServidor = (e: unknown) => /Could not find the function|schema cache|PGRST202|does not exist/i.test((e as Error)?.message ?? '');
+
+export interface MeuAceite { vigente: string | null; versao: string | null; aceito_em: string | null }
+export const meuAceite = () => rpc<MeuAceite>('meu_aceite', {});
+export const aceitarTermosNoServidor = (versao: string, noCelularEm: string) =>
+  rpc<{ versao: string; aceito_em: string }>('aceitar_termos', { p_versao: versao, p_no_celular_em: noCelularEm });
+/** Registro de acesso que o Marco Civil manda guardar (IP, data e hora; o servidor pega o IP). */
+export const registrarAcesso = () => rpc<void>('registrar_acesso', {});
+
+export interface AssinaturaServidor {
+  situacao?: 'teste' | 'ativa' | 'cortesia' | 'encerrada';
+  plano?: 'basico' | 'pro' | null;
+  pessoas_extras?: number;
+  valor_mensal?: number | null;
+  teste_inicio?: string;
+  teste_ate?: string;
+  primeira_cobranca_em?: string | null;
+  pago_ate?: string | null;
+  renovacao_automatica?: boolean;
+  vale?: boolean;
+  coberta_por?: string | null;
+  meses_contrato?: 0 | 12 | 24;
+  contrato_inicio?: string | null;
+  contrato_ate?: string | null;
+  valor_sem_contrato?: number | null;
+  /** Quanto custa sair do contrato agora (conta do servidor). */
+  custo_saida?: number;
+  /** Vai haver cobrança no fim do período pago (renovação ligada ou contrato que continua)? */
+  vai_cobrar?: boolean;
+  agora: string;
+}
+export const minhaAssinatura = () => rpc<AssinaturaServidor>('minha_assinatura', {});
+export const mudarRenovacao = (ligar: boolean) => rpc<AssinaturaServidor>('mudar_renovacao', { p_ligar: ligar });
+export const registrarAvisoAssinatura = (tipo: string, referencia: string) => rpc<void>('registrar_aviso_assinatura', { p_tipo: tipo, p_referencia: referencia });
+
+export interface Solicitacao {
+  protocolo: string; assunto: 'lgpd' | 'assinatura'; tipo: string; descricao: string; criado_em: string; prazo: string;
+  situacao: 'aberta' | 'em_andamento' | 'respondida' | 'recusada'; resposta: string | null; respondido_em: string | null; dentro_do_prazo: boolean | null;
+  valor?: number | null;
+}
+export const fazerSolicitacao = (tipo: string, descricao: string) =>
+  rpc<{ protocolo: string; prazo: string; dentro_do_prazo: boolean | null; valor: number | null }>('fazer_solicitacao', { p_tipo: tipo, p_descricao: descricao });
+export const minhasSolicitacoes = () => rpc<Solicitacao[]>('minhas_solicitacoes', {});
+/** Tudo o que o servidor guarda sobre quem está logado (LGPD art. 19). */
+export const meusDados = () => rpc<Record<string, unknown>>('meus_dados', {});

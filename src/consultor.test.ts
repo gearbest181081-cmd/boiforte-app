@@ -2,6 +2,8 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { transform } from 'esbuild';
+// @ts-expect-error script em JS puro
+import { arquivoUnico } from '../scripts/funcaoUnica.mjs';
 import { BoiForteDB, usarBanco } from './db';
 import { carregarExemplo } from './exemplo';
 import { carregarTudo } from './hooks';
@@ -52,10 +54,14 @@ describe('Consultor: regras do servidor', () => {
   });
 
   it('a função junta num arquivo só e compila (para colar no editor do painel)', async () => {
-    const shared = readFileSync('supabase/functions/_shared/consultor.ts', 'utf8');
-    const index = readFileSync('supabase/functions/consultor/index.ts', 'utf8').split('\n').filter((l) => !l.includes('_shared/consultor.ts')).join('\n');
-    await expect(transform(shared + '\n' + index, { loader: 'ts', format: 'esm' })).resolves.toBeTruthy();
+    const index = readFileSync('supabase/functions/consultor/index.ts', 'utf8');
     expect(index).toContain("model: 'claude-haiku-5-5'");
+    const txt = arquivoUnico('consultor');
+    expect(txt).not.toMatch(/from '\.\.\/_shared/);
+    await expect(transform(txt, { loader: 'ts', format: 'esm' })).resolves.toBeTruthy();
+    // o manual do app (Suporte e ajuda) vem antes de ser usado no texto da IA
+    expect(txt.indexOf('function manualParaIA')).toBeGreaterThan(-1);
+    expect(txt.indexOf('function manualParaIA')).toBeLessThan(txt.indexOf('manualParaIA()}'));
   });
 });
 

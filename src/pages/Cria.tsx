@@ -41,7 +41,7 @@ export function Cria() {
       <Topo titulo="Cria" />
       <main>
         <p className="mudo">Vacas, touros e bezerros até a desmama. Aqui se trabalha com <b>grupo de manejo</b>; os lotes ficam para RIP, TIP e Confinamento.</p>
-        <div className="grade" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+        <div className="grade quatro">
           <Indicador rotulo="Matrizes" valor={conta('matriz')} />
           <Indicador rotulo="Novilhas" valor={conta('novilha')} />
           <Indicador rotulo="Touros" valor={conta('touro')} />

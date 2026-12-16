@@ -23,6 +23,26 @@ function confere(cond, msg) {
     srv.on('exit', (c) => falha(new Error('servidor de teste não abriu (porta ocupada?) código ' + c)));
   }).catch((e) => { console.log('ERRO: ' + e.message); process.exit(1); });
   const browser = await chromium.launch();
+  // Termos: quem entra precisa aceitar a versão atual e o aviso de cookies aparece na primeira vez.
+  // As outras partes do teste não são sobre isso: cada celular de teste já vem com o aceite da conta que entrar
+  // e o aviso visto. A parte 31 usa um celular sem isso (novoCelularSemTermos) para testar a tela de aceite.
+  const VERSAO_LEGAL = /VERSAO_LEGAL = '([^']+)'/.exec(require('node:fs').readFileSync(path.join(__dirname, '..', 'src', 'legal', 'documentos.ts'), 'utf8'))[1];
+  const novoCelularSemTermos = browser.newContext.bind(browser);
+  browser.newContext = async (opcoes) => {
+    const c = await novoCelularSemTermos(opcoes);
+    await c.addInitScript((versao) => {
+      try {
+        localStorage.setItem('boiforte-aviso-cookies', versao);
+        const id = JSON.parse(localStorage.getItem('boiforte-sessao') ?? 'null')?.user?.id;
+        if (!id) return;
+        const l = JSON.parse(localStorage.getItem('boiforte-termos-aceitos') ?? '[]');
+        if (!l.some((x) => x.usuario === id && x.versao === versao)) {
+          localStorage.setItem('boiforte-termos-aceitos', JSON.stringify([...l, { usuario: id, versao, em: new Date().toISOString(), enviado: true }]));
+        }
+      } catch { /* página sem armazenamento */ }
+    }, VERSAO_LEGAL);
+    return c;
+  };
   const ctx = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
   const page = await ctx.newPage();
   const erros = [];
@@ -1076,7 +1096,7 @@ function confere(cond, msg) {
         `/nutricao/formula/${formulaId}`, '/nutricao/formula/nova', '/nutricao/ingrediente/novo', '/estoque', '/trato', '/financeiro', '/sanidade', '/simular', '/relatorios', '/nuvem', '/funcionarios', '/funcionarios/novo', '/anotacoes', '/anotacoes/nova', '/pasto', '/pasto/mover', '/pasto/mapa',
         '/cria', '/cria/grupo/novo', '/cria/animal/novo', '/cria/evento/cobertura', '/cria/evento/diagnostico', '/cria/evento/parto', '/cria/pesar', '/cria/desmama', '/cria/simular',
         `/fazenda/${propId}/documentos`, '/rastreabilidade', '/rastreabilidade/gta/nova', '/lixeira', '/trazer', '/consultor', '/whatsapp', '/passaporte', `/passaporte/${animalId}`,
-        `/lotes/${loteId}/entrada`];
+        `/lotes/${loteId}/entrada`, '/suporte', '/suporte?de=%2Fpesar', '/suporte?video=pesar&passo=todo'];
       const semVoltar = [], semMic = [];
       // telas abertas pelo Menu já na parte certa (escolher o lote, formulário aberto, aba no endereço)
       telas.push('/lotes?escolher=saude', '/lotes?escolher=entrada', '/lotes?escolher=venda', `/lotes/${loteId}?aba=dinheiro&acao=venda`, `/lotes/${loteId}?aba=saude`, '/financeiro?aba=lancamentos&acao=novo', '/simular?aba=comparar');
@@ -1545,6 +1565,14 @@ function confere(cond, msg) {
       await p4.getByTestId('perguntar').click();
       await p4.getByTestId('respostaConsultor').nth(1).waitFor();
       confere(pedidos[1]?.dados === '' && pedidos[1]?.conversa?.length === 1, 'sem os dados da fazenda e com a conversa anterior');
+      // a IA indica o ponto do vídeo que ensina (Suporte e ajuda); código inventado pela IA não vira botão nem aparece
+      respostaFalsa = { status: 200, corpo: { resposta: 'Toque em Pesar, escolha o lote e depois Lote todo.\nVIDEO: pesar.voar', video: 'pesar.todo', restam: 18 } };
+      await p4.locator('textarea[name=perguntaConsultor]').fill('Como lanço a pesagem do lote todo?');
+      await p4.getByTestId('perguntar').click();
+      await p4.getByTestId('respostaConsultor').nth(2).waitFor();
+      const r3 = p4.getByTestId('respostaConsultor').first(); // a mais nova fica em cima
+      confere(!(await r3.innerText()).includes('VIDEO'), 'a linha "VIDEO:" da IA não aparece para a pessoa');
+      confere((await r3.getByTestId('videoDaResposta').getAttribute('href') || '').includes('video=pesar&passo=todo'), 'resposta da IA com o botão "Ver no vídeo" no passo certo');
       respostaFalsa = { status: 429, corpo: { erro: 'Você já fez as 20 perguntas de hoje. Amanhã pode perguntar de novo.' } };
       await p4.locator('textarea[name=perguntaConsultor]').fill('Mais uma pergunta');
       await p4.getByTestId('perguntar').click();
@@ -1553,6 +1581,9 @@ function confere(cond, msg) {
       await p4.reload();
       await p4.getByTestId('respostaConsultor').nth(1).waitFor();
       confere(true, 'a conversa continua lá depois de fechar e abrir');
+      await p4.getByTestId('videoDaResposta').click();
+      await p4.getByTestId('videoAjuda').waitFor();
+      confere(await p4.getByTestId('passo-todo').getAttribute('aria-current') === 'step', '"Ver no vídeo" abre o Suporte no passo que a IA indicou');
       await ctx4.close();
     }
 
@@ -2043,6 +2074,272 @@ function confere(cond, msg) {
       await p9.getByTestId('entradasDoLote').waitFor({ state: 'detached', timeout: 10000 });
       confere(await p9.getByText(/· 30 cab ·/).count() > 0, 'desfazer a entrada volta o lote para 30 cabeças');
       await ctx9.close();
+    }
+
+    // 31. LGPD e termos (pedido do Luiz, 14/12/2026): aviso de cookies, aceite guardado no servidor, textos, meus dados e assinatura
+    if (nuvemNoBuild) {
+      console.log('31. Termos, privacidade e assinatura: aviso de cookies, aceite obrigatório, meus dados e teste grátis');
+      const PASTA_LGPD = '/mnt/project-files/lgpd-termos';
+      const fsx = require('node:fs');
+      const guardarPrint = fsx.existsSync('/mnt/project-files') ? (n) => { mkdirSync(PASTA_LGPD, { recursive: true }); return path.join(PASTA_LGPD, n); } : (n) => path.join(FOTOS, n);
+      const cx = await novoCelularSemTermos({ ...devices['Pixel 7'], locale: 'pt-BR', acceptDownloads: true });
+      await cx.route(/supabase\.co/, (r) => r.abort());
+      const pl = await cx.newPage();
+      pl.on('pageerror', (e) => erros.push(e.message));
+      const json = (body) => (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+
+      // Tela de entrada: aviso de cookies e os termos à vista antes de entrar
+      await pl.goto(URL);
+      await pl.getByTestId('avisoCookies').waitFor();
+      confere(await pl.getByTestId('legalEntrada').getByRole('link', { name: /Política de Privacidade/ }).count() === 1, 'a tela de entrada mostra os termos e a política de privacidade');
+      await pl.screenshot({ path: guardarPrint('01-entrada-aviso-cookies.png') });
+      await pl.getByTestId('avisoCookies').getByRole('button', { name: 'Saiba mais' }).click();
+      await pl.getByTestId('doc-cookies').waitFor();
+      confere(await pl.getByTestId('doc-cookies').getByText(/não usamos cookies de propaganda/i).count() > 0, 'Saiba mais abre o Aviso de Cookies');
+      await pl.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+      await pl.getByTestId('avisoCookies').getByRole('button', { name: 'Entendi' }).click();
+      await pl.reload();
+      await pl.getByTestId('legalEntrada').waitFor();
+      confere(!(await pl.getByTestId('avisoCookies').count()), 'depois do Entendi, o aviso de cookies não volta');
+      await pl.getByTestId('legalEntrada').getByRole('link', { name: /Política de Privacidade/ }).click();
+      await pl.getByTestId('doc-privacidade').waitFor();
+      const priv = await pl.getByTestId('doc-privacidade').innerText();
+      confere(priv.includes('Dhyan Carlos Antônio da Silva') && priv.includes('Gurupi') && priv.includes('boiforteapp@gmail.com'), 'a política diz quem cuida dos dados, o endereço e o e-mail');
+      confere(!priv.includes('{{') && !priv.includes('a preencher: razão'), 'nenhum campo da política ficou sem preencher');
+      await pl.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+
+      // Entrou: antes de abrir o app, aceita os termos. O aceite vai para o servidor (versão e hora do celular).
+      let aceiteEnviado = null;
+      await pl.route(/\/rest\/v1\/rpc\/meu_aceite/, json({ vigente: VERSAO_LEGAL, versao: null, aceito_em: null }));
+      await pl.route(/\/rest\/v1\/rpc\/aceitar_termos/, (r) => { aceiteEnviado = r.request().postDataJSON(); return json({ versao: VERSAO_LEGAL, teste_ate: new Date(Date.now() + 30 * 86400000).toISOString() })(r); });
+      await pl.route(/\/rest\/v1\/rpc\/registrar_acesso/, json(null));
+      await pl.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('abababab-abab-4bab-8bab-abababababab', 'novo@exemplo.com'));
+      await pl.reload();
+      await pl.getByTestId('aceitarTermos').waitFor();
+      confere(!(await pl.locator('nav.baixo').count()), 'sem aceitar, o app não abre');
+      const botaoAceitar = pl.getByRole('button', { name: 'Aceitar e continuar' });
+      confere(await botaoAceitar.isDisabled(), 'Aceitar só libera depois de marcar a caixa (nada vem marcado)');
+      await pl.screenshot({ path: guardarPrint('02-aceitar-termos.png'), fullPage: true });
+      await pl.getByTestId('aceitarTermos').getByRole('link', { name: /Termos de Serviço/ }).click();
+      await pl.getByTestId('doc-termos-de-servico').waitFor();
+      const ts = await pl.getByTestId('doc-termos-de-servico').innerText();
+      confere(/R\$\s39,90/.test(ts) && /R\$\s89,90/.test(ts) && /R\$\s14,90/.test(ts), 'Termos de Serviço com os preços do Básico, do Pro e da pessoa a mais');
+      confere(ts.includes('30 dias') && /7 dias/.test(ts), 'Termos de Serviço com os 30 dias grátis e o aviso de 7 dias antes da renovação');
+      await pl.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+      await pl.getByTestId('caixaAceite').locator('input').check();
+      await botaoAceitar.click();
+      await pl.getByText('Bem-vindo ao BoiForteApp').waitFor();
+      confere(aceiteEnviado?.p_versao === VERSAO_LEGAL && !!aceiteEnviado?.p_no_celular_em, `o aceite foi para o servidor com a versão ${VERSAO_LEGAL}`);
+      const guardado = await pl.evaluate(() => JSON.parse(localStorage.getItem('boiforte-termos-aceitos') ?? '[]'));
+      confere(guardado.some((x) => x.usuario === 'abababab-abab-4bab-8bab-abababababab' && x.enviado), 'o celular lembra o aceite (abre sem internet)');
+      await pl.reload();
+      await pl.getByText('Bem-vindo ao BoiForteApp').waitFor();
+      confere(!(await pl.getByTestId('aceitarTermos').count()), 'quem já aceitou não precisa aceitar de novo');
+
+      // Teste grátis: aviso no Início 7 dias antes do fim, e a tela Minha assinatura
+      const fimTeste = new Date(Date.now() + 5 * 86400000).toISOString();
+      let avisoRegistrado = null;
+      await pl.route(/\/rest\/v1\/rpc\/minha_assinatura/, json({ situacao: 'teste', plano: null, teste_inicio: new Date().toISOString(), teste_ate: fimTeste, renovacao_automatica: false, vale: true, coberta_por: null, agora: new Date().toISOString() }));
+      await pl.route(/\/rest\/v1\/rpc\/registrar_aviso_assinatura/, (r) => { avisoRegistrado = r.request().postDataJSON(); return json(null)(r); });
+      await pl.reload();
+      await pl.getByTestId('avisoAssinatura').waitFor();
+      confere(/Seu teste grátis termina em 5 dias/.test(await pl.getByTestId('avisoAssinatura').innerText()), 'o Início avisa 5 dias antes do fim do teste');
+      await pl.waitForTimeout(500);
+      confere(avisoRegistrado?.p_tipo === 'fim_teste', 'o aviso mostrado fica registrado no servidor (prova de que avisamos)');
+      await pl.screenshot({ path: guardarPrint('03-aviso-fim-do-teste.png') });
+      await pl.getByTestId('avisoAssinatura').click();
+      await pl.getByTestId('situacaoAssinatura').waitFor();
+      confere(/faltam 5 dias/.test(await pl.getByTestId('situacaoAssinatura').innerText()), 'Minha assinatura mostra os dias que faltam do teste');
+      confere(await pl.getByText('R$ 39,90', { exact: false }).count() > 0 && await pl.getByText('R$ 89,90', { exact: false }).count() > 0, 'Minha assinatura mostra os planos com os preços');
+      await pl.screenshot({ path: guardarPrint('04-minha-assinatura.png'), fullPage: true });
+      // Contrato de 24 meses no meio: a tela mostra até quando vai e quanto custa sair (conta do servidor)
+      await pl.unroute(/\/rest\/v1\/rpc\/minha_assinatura/);
+      const ini = new Date(Date.now() - 170 * 86400000);
+      await pl.route(/\/rest\/v1\/rpc\/minha_assinatura/, json({ situacao: 'ativa', plano: 'basico', valor_mensal: 39.9, valor_sem_contrato: 59.9, meses_contrato: 24,
+        contrato_inicio: ini.toISOString(), contrato_ate: new Date(ini.getTime() + 730 * 86400000).toISOString(), pago_ate: new Date(Date.now() + 15 * 86400000).toISOString(),
+        primeira_cobranca_em: ini.toISOString(), renovacao_automatica: true, custo_saida: 90, vai_cobrar: true, vale: true, coberta_por: null, agora: new Date().toISOString() }));
+      await pl.reload();
+      await pl.getByTestId('cartaoContrato').waitFor();
+      confere(/contrato de 24 meses/.test(await pl.getByTestId('situacaoAssinatura').innerText()), 'Minha assinatura mostra o contrato de 24 meses');
+      confere(/R\$\s90,00/.test(await pl.getByTestId('custoSaida').innerText()), 'mostra quanto custa sair do contrato hoje');
+      confere(await pl.getByTestId('plano-basico').getByText('Contrato de 12 meses').count() === 1, 'cada plano mostra mês a mês, 12 e 24 meses');
+      await pl.screenshot({ path: guardarPrint('04b-contrato-24-meses.png'), fullPage: true });
+
+      // Menu › Termos e políticas
+      await pl.getByRole('link', { name: 'Menu', exact: true }).click();
+      await pl.getByTestId('menu-legal').click();
+      await pl.getByTestId('abrir-reembolso').waitFor();
+      confere(await pl.getByTestId('meuAceite').count() === 1, 'a lista dos termos mostra quando a conta aceitou');
+      await pl.screenshot({ path: guardarPrint('05-termos-e-politicas.png'), fullPage: true });
+      await pl.getByTestId('abrir-reembolso').click();
+      await pl.getByTestId('doc-reembolso').waitFor();
+      confere(/7 dias/.test(await pl.getByTestId('doc-reembolso').innerText()), 'Política de Reembolso com o direito de desistir em 7 dias');
+      await pl.screenshot({ path: guardarPrint('06-politica-de-reembolso.png') });
+
+      // Menu › Meus dados: ver o que o servidor guarda e fazer um pedido com protocolo
+      await pl.route(/\/rest\/v1\/rpc\/minhas_solicitacoes/, json([]));
+      await pl.route(/\/rest\/v1\/rpc\/meus_dados/, json({ conta: { email: 'novo@exemplo.com', criada_em: new Date().toISOString() }, fazendas: [], assinatura: { situacao: 'teste' }, aceites: [{ versao: VERSAO_LEGAL, aceito_em: new Date().toISOString(), ip: '177.10.20.30' }], acessos_ultimos_6_meses: 3 }));
+      let pedido = null;
+      await pl.route(/\/rest\/v1\/rpc\/fazer_solicitacao/, (r) => { pedido = r.request().postDataJSON(); return json({ protocolo: 'BF-261214-AB12C', prazo: new Date(Date.now() + 15 * 86400000).toISOString(), dentro_do_prazo: null })(r); });
+      await pl.getByRole('link', { name: 'Menu', exact: true }).click();
+      await pl.getByTestId('menu-privacidade').click();
+      await pl.getByTestId('cartaoMeusDados').getByRole('button', { name: 'Ver agora' }).click();
+      const noServidor = await pl.getByText('IP 177.10.20.30', { exact: false }).waitFor({ timeout: 10000 }).then(() => true, () => false);
+      confere(noServidor, 'Meus dados mostra o aceite guardado no servidor, com o IP');
+      await pl.locator('select[name=tipoPedido]').selectOption('correcao');
+      await pl.locator('textarea[name=descricaoPedido]').fill('Meu nome está escrito errado.');
+      await pl.getByRole('button', { name: 'Enviar pedido' }).click();
+      await pl.getByTestId('protocolo').waitFor();
+      confere(pedido?.p_tipo === 'correcao' && pedido?.p_descricao === 'Meu nome está escrito errado.', 'o pedido de correção vai para o servidor');
+      confere((await pl.getByTestId('protocolo').innerText()).includes('BF-261214-AB12C'), 'a pessoa recebe o número de protocolo');
+      confere(/Supabase/.test(await pl.getByTestId('fornecedores').innerText()) && /Anthropic/.test(await pl.getByTestId('fornecedores').innerText()), 'Meus dados lista com quem compartilhamos (a política manda olhar aqui)');
+      await pl.screenshot({ path: guardarPrint('07-meus-dados.png'), fullPage: true });
+      await cx.close();
+
+      // Páginas públicas (para a loja do Google e da Apple e para quem não tem o app)
+      const cw = await novoCelularSemTermos({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      const pw = await cw.newPage();
+      for (const [pag, txt] of [['privacidade.html', 'Política de Privacidade'], ['termos.html', 'Termos de Uso'], ['termos-de-servico.html', 'Termos de Serviço'], ['reembolso.html', 'Reembolso'], ['cookies.html', 'Cookies'], ['excluir-conta.html', 'conta']]) {
+        const resp = await pw.goto(URL + pag);
+        confere(resp?.ok() && (await pw.locator('h1').first().innerText()).includes(txt), `página pública ${pag}`);
+      }
+      await pw.goto(URL + 'privacidade.html');
+      await pw.screenshot({ path: guardarPrint('08-pagina-publica-privacidade.png') });
+      await cw.close();
+    }
+
+    if (nuvemNoBuild) {
+      console.log('32. Depois de entrar num celular vazio: o app oferece baixar a fazenda que já está na nuvem');
+      const PASTA_OF = '/mnt/project-files/baixar-fazenda-ao-entrar';
+      const fso = require('node:fs');
+      const printOf = fso.existsSync('/mnt/project-files') ? (n) => { mkdirSync(PASTA_OF, { recursive: true }); return path.join(PASTA_OF, n); } : (n) => path.join(FOTOS, n);
+      const jsonOf = (body) => (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      const novoCelular = async () => {
+        const c = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+        await c.route(/supabase\.co/, (r) => (r.request().method() === 'OPTIONS'
+          ? r.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS' } })
+          : r.abort()));
+        await c.route(/\/rest\/v1\/rpc\/tenho_senha/, jsonOf(true));
+        await c.route(/\/rest\/v1\/rpc\/minhas_fazendas/, jsonOf([{ fazenda_id: 'f0000000-0000-4000-8000-000000000001', nome: 'Chácara Teste', papel: 'dono' }]));
+        await c.route(/\/rest\/v1\/rpc\/baixar_alteracoes/, jsonOf([]));
+        await c.route(/\/rest\/v1\/rpc\/enviar_alteracoes/, jsonOf([]));
+        // a sessão entra antes do aceite pré-marcado (o newContext de teste só marca o aceite de quem já está na sessão)
+        await c.addInitScript(([v, versao]) => {
+          if (localStorage.getItem('boiforte-sessao')) return;
+          localStorage.setItem('boiforte-sessao', v);
+          localStorage.setItem('boiforte-termos-aceitos', JSON.stringify([{ usuario: '44444444-4444-4444-8444-444444444444', versao, em: new Date().toISOString(), enviado: true }]));
+        }, [sessaoFalsa('44444444-4444-4444-8444-444444444444', 'dono@exemplo.com'), VERSAO_LEGAL]);
+        const p = await c.newPage();
+        p.on('pageerror', (e) => erros.push(e.message));
+        p.on('dialog', (d) => d.accept());
+        return [c, p];
+      };
+      // 1) celular vazio: pergunta; "Agora não" não pergunta de novo
+      let [co, po] = await novoCelular();
+      await po.goto(URL);
+      await po.getByTestId('oferecerFazenda').waitFor({ timeout: 10000 });
+      confere((await po.getByTestId('oferecerFazenda').innerText()).includes('Chácara Teste'), 'celular vazio: o app mostra a fazenda que a conta já tem na nuvem');
+      await po.screenshot({ path: printOf('1-pergunta-baixar-fazenda.png') });
+      await po.getByRole('button', { name: 'Agora não' }).click();
+      await po.reload();
+      await po.locator('header.topo h1').waitFor();
+      await po.waitForTimeout(1500);
+      confere(!(await po.getByTestId('oferecerFazenda').count()), '"Agora não": não pergunta de novo neste celular');
+      // celular com dados: não pergunta (nada daqui é trocado)
+      await po.evaluate(() => localStorage.removeItem('boiforte-oferta-fazenda'));
+      await po.getByRole('link', { name: 'Menu', exact: true }).click();
+      await po.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await po.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
+      await po.reload();
+      await po.locator('header.topo h1').waitFor();
+      await po.waitForTimeout(1500);
+      confere(!(await po.getByTestId('oferecerFazenda').count()), 'celular com dados: não pergunta (os dados daqui não são trocados)');
+      await co.close();
+      // 2) baixar: liga o celular à fazenda
+      [co, po] = await novoCelular();
+      await po.goto(URL);
+      await po.getByTestId('oferecerFazenda').getByRole('button', { name: 'Baixar minha fazenda' }).click();
+      await po.getByText('Pronto: dados da fazenda Chácara Teste baixados.').waitFor({ timeout: 10000 });
+      confere(!(await po.getByTestId('oferecerFazenda').count()), 'Baixar minha fazenda: baixa e fecha a pergunta');
+      await po.screenshot({ path: printOf('2-fazenda-baixada.png') });
+      await po.goto(URL + '#/nuvem');
+      await po.getByText('Chácara Teste').first().waitFor();
+      confere(true, 'o celular fica ligado à fazenda da nuvem');
+      await co.close();
+    }
+
+    // 33. Suporte e ajuda (pedido do Luiz, 14/12/2026): a dúvida leva ao ponto certo do vídeo, "?" em toda tela, contato
+    {
+      console.log('33. Suporte e ajuda: dúvida → ponto certo do vídeo, ajuda de cada tela e contato');
+      const ctxS = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctxS.route(/supabase\.co/, (r) => r.abort());
+      const pS = await ctxS.newPage();
+      pS.on('pageerror', (e) => erros.push(e.message));
+      pS.on('dialog', (d) => d.accept());
+      await pS.goto(URL);
+      if (nuvemNoBuild) {
+        // na tela de entrada: ajuda para quem não consegue entrar (sem IA, que precisa estar dentro)
+        await pS.getByTestId('ajudaEntrar').click();
+        confere((await pS.getByTestId('ajudaEntrar').getByTestId('suporteWhatsApp').getAttribute('href') || '').startsWith('https://wa.me/5563984484457?text='), 'entrada: "Precisa de ajuda para entrar?" com WhatsApp do suporte');
+        confere(await pS.getByTestId('ajudaEntrar').getByTestId('suporteIA').count() === 0, 'entrada: sem o botão da IA (precisa estar dentro do app)');
+        await pS.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('31313131-3131-4131-8131-313131313131', 'dono@exemplo.com'));
+        await pS.reload();
+      }
+      // "?" do Início abre a ajuda desta tela, no passo que explica o Início
+      await pS.getByTestId('ajudaTela').click();
+      await pS.getByRole('heading', { name: 'Ajuda desta tela' }).waitFor();
+      confere(await pS.getByTestId('videoAjuda').getAttribute('data-video') === 'comecar' && await pS.getByTestId('passo-inicio').getAttribute('aria-current') === 'step', '"?" do Início abre o vídeo Começar no passo do Início');
+      // "?" da tela Pesar
+      await pS.goto(URL + '#/pesar');
+      await pS.getByTestId('ajudaTela').click();
+      await pS.getByRole('heading', { name: 'Ajuda desta tela' }).waitFor();
+      confere(await pS.getByTestId('videoAjuda').getAttribute('data-video') === 'pesar' && await pS.getByTestId('passo-lote').getAttribute('aria-current') === 'step', '"?" da tela Pesar abre o vídeo de pesagem no passo certo');
+      confere(await pS.getByTestId('ajudaTela').count() === 0, 'na própria tela de Suporte o "?" não aparece');
+      // pelo Menu: cartão no topo
+      await pS.getByRole('link', { name: 'Menu', exact: true }).click();
+      await pS.getByTestId('cartaoSuporte').click();
+      await pS.getByRole('heading', { name: 'Suporte e ajuda' }).waitFor();
+      confere(await pS.getByTestId('videoAjuda').count() === 0 && await pS.locator('[data-testid^="video-"]').count() === 11, 'Suporte pelo Menu: lista com os 11 vídeos passo a passo');
+      // contato
+      const whats = await pS.getByTestId('suporteWhatsApp').getAttribute('href');
+      confere(whats.startsWith('https://wa.me/5563984484457?text='), 'WhatsApp do suporte: (63) 98448-4457');
+      confere(await pS.getByTestId('suporteLigar').getAttribute('href') === 'tel:+5563984484457' && (await pS.getByTestId('suporteLigar').innerText()).includes('(63) 98448-4457'), 'Ligar para o suporte');
+      confere((await pS.getByTestId('suporteEmail').getAttribute('href')).startsWith('mailto:boiforteapp@gmail.com?subject='), 'e-mail do suporte: boiforteapp@gmail.com');
+      // a dúvida (escrita ou falada) leva à resposta e ao ponto certo do vídeo
+      await pS.locator('input[name=duvidaSuporte]').fill('pesei o lote todo junto na balança');
+      await pS.getByTestId('respostasSuporte').waitFor();
+      confere(await pS.getByTestId('respostasSuporte').locator('details').first().getAttribute('data-testid') === 'duvida-loteTodo', 'dúvida "pesei o lote todo junto na balança" acha a resposta certa');
+      confere(decodeURIComponent(await pS.getByTestId('suporteWhatsApp').getAttribute('href')).includes('Minha dúvida: pesei o lote todo junto na balança'), 'a mensagem do WhatsApp já vai com a dúvida escrita');
+      await pS.screenshot({ path: path.join(FOTOS, '43-suporte-duvida.png'), fullPage: true });
+      const tempoPasso = await pS.getByTestId('verVideo-loteTodo').innerText();
+      await pS.getByTestId('verVideo-loteTodo').click();
+      await pS.getByTestId('videoAjuda').waitFor();
+      confere(await pS.getByTestId('videoAjuda').getAttribute('data-video') === 'pesar' && await pS.getByTestId('passo-todo').getAttribute('aria-current') === 'step', `"Ver no vídeo (${tempoPasso.replace(/^\D+/, '')}" abre o vídeo de pesagem no passo "Lote todo"`);
+      // com o vídeo: começa no segundo do passo; sem (navegador sem H.264 ou sem internet): aviso e o passo a passo escrito
+      const mp4 = await pS.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.4D401F"') !== '');
+      const [m, s] = tempoPasso.match(/(\d+):(\d\d)/).slice(1).map(Number);
+      if (mp4) {
+        let seg = 0;
+        for (let i = 0; i < 40 && seg < m * 60 + s; i++) { await pS.waitForTimeout(250); seg = await pS.locator('video').evaluate((v) => v.currentTime); }
+        confere(seg >= m * 60 + s, `vídeo começa no segundo do passo (${seg.toFixed(1)} s)`);
+      } else {
+        await pS.getByTestId('videoSemInternet').waitFor({ timeout: 10000 });
+        confere(await pS.getByTestId('passo-todo').getAttribute('aria-current') === 'step', 'sem o vídeo: aviso e o passo pedido continua marcado no passo a passo escrito');
+      }
+      await pS.screenshot({ path: path.join(FOTOS, '44-suporte-video.png'), fullPage: true });
+      // tocar em outro passo marca ele
+      await pS.getByTestId('passo-umaum').click();
+      confere(await pS.getByTestId('passo-umaum').getAttribute('aria-current') === 'step', 'tocar num passo marca ele (e o vídeo vai para lá)');
+      // sem resposta pronta: sugere outras palavras, a IA e o contato
+      await pS.locator('input[name=duvidaSuporte]').fill('xyzqwk');
+      await pS.getByTestId('suporteNadaAchado').waitFor();
+      confere(true, 'dúvida sem resposta pronta: sugere outras palavras, a IA ou falar com a gente');
+      // pergunta à IA: o Consultor abre com a dúvida já escrita
+      await pS.locator('input[name=duvidaSuporte]').fill('como mudo o gado de piquete');
+      await pS.getByTestId('suporteIA').click();
+      await pS.getByRole('heading', { name: 'BoiForteApp Consultor' }).waitFor();
+      confere(await pS.locator('textarea[name=perguntaConsultor]').inputValue() === 'como mudo o gado de piquete', '"Perguntar à IA" abre o Consultor com a dúvida já escrita');
+      await ctxS.close();
     }
 
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));
