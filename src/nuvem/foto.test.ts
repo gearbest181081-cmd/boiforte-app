@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assinaturaDaImagem, limparLeitura, validarPedido, segredoConfere } from '../../supabase/functions/_shared/foto';
+import { ESQUEMA, assinaturaDaImagem, limparLeitura, validarPedido, segredoConfere } from '../../supabase/functions/_shared/foto';
 
 /** base64 sem "=" no fim (completa com zeros), para dar para emendar mais letras depois. */
 const b64 = (s: string) => Buffer.from(s.padEnd(Math.ceil(s.length / 3) * 3, '\x00'), 'latin1').toString('base64');
@@ -110,5 +110,22 @@ describe('leitura da nota fiscal pela IA (regras do servidor)', () => {
     expect(r).toMatchObject({ legivel: true, fornecedor: 'Fazenda scriptX/script', frete: null, valorNota: null, uf: 'MS', pesoLiquido: 14820 });
     expect(limparLeitura('nota', { legivel: true, itens: 'x' })).toMatchObject({ legivel: false, itens: [] });
     expect(validarPedido({ tipo: 'nota', imagem: img, mime: 'image/jpeg', fazenda: '10000000-0000-4000-8000-000000000001' }).tipo).toBe('nota');
+  });
+});
+
+describe('esquema enviado à IA', () => {
+  // A API aceita no máximo 16 campos com tipo em lista (ex.: ['string', 'null']) por pedido; passou disso, recusa tudo.
+  it('não tem tipo em lista nem null (rótulo e nota eram recusados)', () => {
+    for (const [tipo, e] of Object.entries(ESQUEMA)) {
+      const json = JSON.stringify(e);
+      expect(json, tipo).not.toMatch(/"type":\[/);
+      expect(json, tipo).not.toMatch(/null/);
+    }
+  });
+  it('número -1, texto "" e categoria "outro" viram vazio', () => {
+    const r = limparLeitura('rotulo', { legivel: true, categoria: 'outro', nome: '', pb: 28, ndt: 56, ca: -1, umidade: -1, consumo_texto: '', consumo_pct_pv: -1, monensina: 100 }) as Record<string, unknown>;
+    expect(r).toMatchObject({ categoria: null, nome: null, pb: 28, ca: null, ms: null, consumo: null, consumoPctPV: null, monensina: 100 });
+    const n = limparLeitura('nota', { legivel: true, itens: [{ descricao: 'Boi', unidade: '', quantidade: 10, valor_unitario: -1, valor_total: 5000 }], frete: -1 }) as Record<string, unknown>;
+    expect(n).toMatchObject({ frete: null, itens: [{ descricao: 'Boi', unidade: null, valorUnit: null, valorTotal: 5000 }] });
   });
 });

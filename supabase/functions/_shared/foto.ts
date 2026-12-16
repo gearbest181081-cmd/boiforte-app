@@ -56,7 +56,7 @@ export function validarPedido(corpo: unknown): PedidoFoto {
 
 const num = { type: ['number', 'null'] } as const;
 
-export const ESQUEMA: Record<TipoFoto, Record<string, unknown>> = {
+const ESQUEMA_COM_NULL: Record<TipoFoto, Record<string, unknown>> = {
   rotulo: {
     type: 'object', additionalProperties: false,
     required: ['legivel', 'categoria', 'nome', 'umidade', 'pb', 'ndt', 'ca', 'p', 'fb', 'cobre', 'manganes', 'sodio', 'monensina', 'nnp_pb', 'consumo_texto', 'consumo_pct_pv', 'observacao'],
@@ -108,6 +108,27 @@ export const ESQUEMA: Record<TipoFoto, Record<string, unknown>> = {
     },
   },
 };
+
+/**
+ * A IA da Anthropic aceita no máximo 16 campos "pode ser vazio" (tipo ['string', 'null']) por pedido; a nota passava disso
+ * e o rótulo ficava no limite, e o pedido inteiro era recusado. Por isso o esquema enviado não tem null:
+ * número ausente = -1 (faixa() já descarta) e texto ausente = "" (texto() já descarta); categoria ausente = "outro".
+ */
+export const VAZIO_NUMERO = -1;
+function semNull(e: unknown): unknown {
+  if (Array.isArray(e)) return e.map(semNull);
+  if (!e || typeof e !== 'object') return e;
+  const o: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(e as Record<string, unknown>)) {
+    if (k === 'type' && Array.isArray(v)) o[k] = v.filter((t) => t !== 'null')[0];
+    else if (k === 'enum' && Array.isArray(v)) o[k] = v.map((x) => (x === null ? 'outro' : x));
+    else o[k] = semNull(v);
+  }
+  return o;
+}
+export const ESQUEMA = Object.fromEntries(Object.entries(ESQUEMA_COM_NULL).map(([t, e]) => [t, semNull(e)])) as Record<TipoFoto, Record<string, unknown>>;
+/** Vai no fim de todo pedido: as instruções falam em null, mas o esquema não tem null. */
+export const REGRA_VAZIO = 'Onde as instruções dizem null (valor que não está na foto): para número use -1, para texto use "" e, na categoria, "outro".';
 
 /** A ficha escrita à mão precisa de mais texto na resposta e de uma leitura mais cuidadosa. */
 export const MAX_TOKENS: Record<TipoFoto, number> = { rotulo: 8000, balanca: 4000, balanca_lote: 4000, brinco: 4000, ficha: 16000, nota: 12000 };
