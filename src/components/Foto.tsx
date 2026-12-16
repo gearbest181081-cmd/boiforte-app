@@ -10,13 +10,35 @@ import type { TipoFoto } from '../../supabase/functions/_shared/foto';
 
 /** Diminui a foto para no máximo 1600 px e devolve JPEG em base64 (sem o prefixo data:). */
 export async function prepararFoto(arquivo: File, lado = 1600): Promise<string> {
-  const bmp = await createImageBitmap(arquivo);
-  const f = Math.min(1, lado / Math.max(bmp.width, bmp.height));
+  const img = await abrirImagem(arquivo);
+  const f = Math.min(1, lado / Math.max(img.largura, img.altura));
   const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close?.();
+  c.width = Math.round(img.largura * f); c.height = Math.round(img.altura * f);
+  c.getContext('2d')!.drawImage(img.fonte, 0, 0, c.width, c.height);
+  img.fechar();
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+
+/**
+ * Abre a foto escolhida. Algumas fotos da galeria (HEIC do iPhone, por exemplo) o createImageBitmap não abre,
+ * mas o navegador mostra num <img>: então tenta o segundo jeito antes de desistir.
+ */
+async function abrirImagem(arquivo: File): Promise<{ fonte: CanvasImageSource; largura: number; altura: number; fechar: () => void }> {
+  try {
+    const bmp = await createImageBitmap(arquivo);
+    return { fonte: bmp, largura: bmp.width, altura: bmp.height, fechar: () => bmp.close?.() };
+  } catch {
+    const url = URL.createObjectURL(arquivo);
+    try {
+      const el = new Image();
+      el.src = url;
+      await el.decode();
+      return { fonte: el, largura: el.naturalWidth, altura: el.naturalHeight, fechar: () => URL.revokeObjectURL(url) };
+    } catch {
+      URL.revokeObjectURL(url);
+      throw new Error('Não consegui abrir esta foto. Tire uma foto nova pela câmera ou escolha outra.');
+    }
+  }
 }
 
 // Licença do produtor para abrir as fotos do celular: pedida uma vez, na primeira vez que ele toca em "galeria".
