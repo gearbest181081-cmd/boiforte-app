@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { assinaturaGuardada, avisoDaAssinatura, avisoJaRegistrado, guardarAssinatura, marcarAvisoRegistrado } from '../assinatura';
+import { emAppDeLoja, semConviteParaAssinar } from '../loja';
 import { minhaAssinatura, nuvemConfigurada, registrarAvisoAssinatura, type AssinaturaServidor } from '../nuvem/cliente';
 import { useSessao } from '../nuvem/sessao';
 
@@ -38,7 +39,7 @@ export function AvisoAssinatura() {
   return (
     <Link to="/assinatura" className={`alerta ${aviso.nivel}`} style={{ textDecoration: 'none' }} data-testid="avisoAssinatura">
       <span className="ic">{aviso.tipo === 'renovacao' ? '🔁' : '⏳'}</span>
-      <div><b>{aviso.titulo}</b>{aviso.texto}</div>
+      <div><b>{aviso.titulo}</b>{emAppDeLoja() ? semConviteParaAssinar(aviso.texto) : aviso.texto}</div>
       <span className="alerta-seta" aria-hidden="true">›</span>
     </Link>
   );

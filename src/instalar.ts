@@ -3,6 +3,7 @@
 // iPhone/iPad: a Apple não deixa nenhum site instalar sozinho; só a pessoa, pelo botão Compartilhar
 // do navegador, em "Adicionar à Tela de Início". Por isso no iPhone o app mostra o passo a passo.
 import { useEffect, useState } from 'react';
+import { emAppDeLoja } from './loja';
 
 export type Plataforma = 'iphone' | 'android' | 'outro';
 
@@ -60,7 +61,7 @@ export function useInstalar() {
   const plataforma = plataformaDe(ua, navigator.maxTouchPoints || 0);
   return {
     plataforma,
-    instalado: abertoPeloIcone(),
+    instalado: abertoPeloIcone() || emAppDeLoja(),
     foraDoSafari: plataforma === 'iphone' && iphoneForaDoSafari(ua),
     podeInstalarNaHora: !!pedido,
     fechado: avisoInstalarFechado(ler()),

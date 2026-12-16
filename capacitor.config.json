@@ -1,0 +1,10 @@
+{
+  "appId": "br.com.boiforte.app",
+  "appName": "BoiForteApp",
+  "webDir": "dist/app",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f6f3ea",
+    "scheme": "BoiForteApp"
+  }
+}

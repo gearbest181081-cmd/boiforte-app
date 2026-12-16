@@ -1,3 +1,4 @@
+import { entradaSocialPermitida } from '../loja';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Entrar } from '../components/Entrar';
 import { FaleComAGente } from '../components/FaleComAGente';
@@ -64,7 +65,8 @@ function TelaEntrada() {
     try { await entrarCom(p); } // a página vai para o Google/Apple; se voltar aqui, deu erro
     catch (e) { aviso((e as Error).message, true); setIndo(null); }
   };
-  const temSocial = provedores.length > 0;
+  // No app do iPhone (App Store) a entrada pelo Google/Apple abriria outra página e não voltaria: fica só e-mail e senha.
+  const temSocial = provedores.length > 0 && entradaSocialPermitida();
   return (
     <div className="entrada-fundo" style={{ backgroundImage: `url(${fundoEntrada})` }}>
       <div className="entrada-marca">

@@ -3,6 +3,8 @@
   "target": {
     "namespace": "android_app",
     "package_name": "br.com.boiforte.app",
-    "sha256_cert_fingerprints": ["COLE-AQUI-A-DIGITAL-SHA256-DA-CHAVE-DE-ASSINATURA-DO-PLAY"]
+    "sha256_cert_fingerprints": [
+      "55:D0:13:CD:FC:D6:49:F1:F0:70:28:FD:CD:C6:6F:42:F9:7E:BE:64:7A:05:C2:47:7F:AD:8F:D4:9B:D9:7B:02"
+    ]
   }
 }]
