@@ -8,6 +8,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { ESFORCO, ESQUEMA, MAX_TOKENS, PROMPT, limparLeitura, validarPedido } from '../_shared/foto.ts';
 
 // APP_ORIGIN aceita um ou vários endereços separados por vírgula (ex.: domínio próprio e github.io).
+// Modelo da leitura por foto. Padrão: Claude Haiku 5.5 (o mais barato). Para voltar ao Opus sem publicar de novo,
+// crie o segredo LER_FOTO_MODELO = claude-opus-5-5 no painel do Supabase (Edge Functions › Secrets).
+const MODELO_FOTO = (Deno.env.get('LER_FOTO_MODELO') ?? '').trim() || 'claude-haiku-5-5';
 const ORIGEM = (Deno.env.get('APP_ORIGIN') ?? '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
 // Só manda Access-Control-Allow-Origin para o endereço do app (nunca o valor "null", que casaria com iframes isolados).
 const cors = (origem: string | null): Record<string, string> => ({
@@ -44,10 +47,10 @@ Deno.serve(async (req) => {
 
   try {
     const r = await ia.beta.messages.create({
-      model: 'claude-opus-5-5',
+      model: MODELO_FOTO,
       max_tokens: MAX_TOKENS[pedido.tipo],
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      // Recusa por segurança: no Opus o próprio servidor tenta outro modelo; o Haiku não tem esse recurso.
+      ...(MODELO_FOTO.startsWith('claude-haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
       output_config: { effort: ESFORCO[pedido.tipo], format: { type: 'json_schema', schema: ESQUEMA[pedido.tipo] } },
       messages: [{
         role: 'user',

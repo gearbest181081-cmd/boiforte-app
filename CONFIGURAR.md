@@ -342,6 +342,10 @@ A IA está pronta no app e no banco; falta só a chave e publicar as duas funç�
    - Novo Lote › Importar Nova Compra: nota fiscal escaneada ou em foto;
    - Menu › BoiForteApp Consultor.
 
+Modelo da leitura por foto: padrão **Claude Haiku 5.5** (o mais barato, ~40 vezes mais barato que o Opus). Se a leitura
+ficar ruim, crie o segredo `LER_FOTO_MODELO` = `claude-opus-5-5` (não precisa publicar de novo); para voltar ao Haiku, apague o segredo.
+O Consultor sempre usa o Haiku.
+
 Limites que protegem o custo (no banco): foto 30 por pessoa/dia, 150 por fazenda/mês, 300 por dia no sistema;
 Consultor 20 por pessoa/dia, 600 por fazenda/mês, 3.000 por dia no sistema.
 O plano da fazenda (`definir_plano`) e a assinatura do dono (`definir_assinatura`) são separados: ao ativar ou encerrar um Pro,
