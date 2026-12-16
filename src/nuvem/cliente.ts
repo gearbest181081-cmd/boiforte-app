@@ -264,10 +264,7 @@ export const transporteNuvem: Transporte = {
 /** Manda a foto para o servidor ler (rótulo do núcleo ou visor da balança). */
 export async function lerFoto<T>(fazenda: string, tipo: TipoFoto, imagemBase64: string, mime: string): Promise<T> {
   const { data, error } = await (await sb()).functions.invoke('ler-foto', { body: { fazenda, tipo, imagem: imagemBase64, mime } });
-  if (error) {
-    const corpo = await (error as { context?: Response }).context?.json?.().catch(() => null);
-    throw erro({ message: corpo?.erro ?? error.message });
-  }
+  if (error) throw await erroDaFuncao(error, 'A leitura da foto não funcionou agora. Tente de novo ou digite os valores.');
   return data as T;
 }
 

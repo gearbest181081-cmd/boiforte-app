@@ -8,10 +8,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { anel, CDSE_ESTATISTICA, CDSE_IMAGEM, CDSE_TOKEN, lerResposta, pedidoEstatistica, pedidoImagem, pixelsDoPoligono, RE_DATA, somaDias, type TipoFoto } from '../_shared/ndvi.ts';
 
-const ORIGEM = Deno.env.get('APP_ORIGIN') ?? '';
+// APP_ORIGIN aceita um ou vários endereços separados por vírgula (ex.: domínio próprio e github.io).
+const ORIGEM = (Deno.env.get('APP_ORIGIN') ?? '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
 const MAX = Math.min(Number(Deno.env.get('NDVI_MAX_PIQUETES') ?? 250) || 250, 2000);
 const cors = (origem: string | null): Record<string, string> => ({
-  ...(ORIGEM && origem === ORIGEM ? { 'Access-Control-Allow-Origin': origem } : {}),
+  ...(origem && ORIGEM.includes(origem) ? { 'Access-Control-Allow-Origin': origem } : {}),
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   Vary: 'Origin',
@@ -78,7 +79,7 @@ Deno.serve(async (req) => {
   if (igual(req.headers.get('x-cron-secret') ?? '', Deno.env.get('CRON_SECRET') ?? '')) {
     // agendado: todas as fazendas
   } else {
-    if (!ORIGEM || origem !== ORIGEM) return resposta({ erro: 'Origem não permitida.' }, 403, origem);
+    if (!origem || !ORIGEM.includes(origem)) return resposta({ erro: 'Origem não permitida.' }, 403, origem);
     const auth = req.headers.get('Authorization') ?? '';
     if (!auth.startsWith('Bearer ')) return resposta({ erro: 'Entre na sua conta primeiro.' }, 401, origem);
     const usuario = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });

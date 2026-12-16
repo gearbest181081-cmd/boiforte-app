@@ -12,7 +12,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import * as R from '../_shared/resumo.js';
 
-const ORIGEM_APP = Deno.env.get('APP_ORIGIN') ?? '';
+// APP_ORIGIN aceita um ou vários endereços separados por vírgula (ex.: domínio próprio e github.io).
+const ORIGEM_APP = (Deno.env.get('APP_ORIGIN') ?? '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
 const TOKEN_META = Deno.env.get('WHATSAPP_TOKEN') ?? '';
 const NUMERO_META = Deno.env.get('WHATSAPP_PHONE_ID') ?? '';
 const VERSAO_META = Deno.env.get('WHATSAPP_API') ?? 'v23.0';
@@ -25,7 +26,7 @@ const MODELO = {
 const ligadoMeta = () => !!(TOKEN_META && NUMERO_META);
 
 const cabecalhos = (origem: string | null): Record<string, string> => ({
-  ...(ORIGEM_APP && origem === ORIGEM_APP ? { 'Access-Control-Allow-Origin': origem } : {}),
+  ...(origem && ORIGEM_APP.includes(origem) ? { 'Access-Control-Allow-Origin': origem } : {}),
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   Vary: 'Origin',
@@ -171,7 +172,7 @@ Deno.serve(async (req) => {
   }
 
   // ---------- pelo app ----------
-  if (!ORIGEM_APP || origem !== ORIGEM_APP) return responder({ erro: 'Origem não permitida.' }, 403, origem);
+  if (!origem || !ORIGEM_APP.includes(origem)) return responder({ erro: 'Origem não permitida.' }, 403, origem);
   const auth = req.headers.get('Authorization') ?? '';
   if (!auth.startsWith('Bearer ')) return responder({ erro: 'Entre na sua conta primeiro.' }, 401, origem);
   const usuario = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });

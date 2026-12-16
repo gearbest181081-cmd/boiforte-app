@@ -8,10 +8,11 @@ import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { manualParaIA, separarVideoDaResposta } from '../_shared/ajuda.ts';
 import { SISTEMA_CONSULTOR, limparResposta, montarMensagem, validarPedidoConsultor } from '../_shared/consultor.ts';
 
-const ORIGEM_CONSULTOR = Deno.env.get('APP_ORIGIN') ?? '';
+// APP_ORIGIN aceita um ou vários endereços separados por vírgula (ex.: domínio próprio e github.io).
+const ORIGEM_CONSULTOR = (Deno.env.get('APP_ORIGIN') ?? '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
 // Só manda Access-Control-Allow-Origin para o endereço do app (nunca o valor "null", que casaria com iframes isolados).
 const corsConsultor = (origem: string | null): Record<string, string> => ({
-  ...(ORIGEM_CONSULTOR && origem === ORIGEM_CONSULTOR ? { 'Access-Control-Allow-Origin': origem } : {}),
+  ...(origem && ORIGEM_CONSULTOR.includes(origem) ? { 'Access-Control-Allow-Origin': origem } : {}),
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   Vary: 'Origin',
@@ -30,7 +31,7 @@ Deno.serve(async (req) => {
   const origem = req.headers.get('Origin');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsConsultor(origem) });
   if (req.method !== 'POST') return responder({ erro: 'Método não permitido.' }, 405, origem);
-  if (!ORIGEM_CONSULTOR || origem !== ORIGEM_CONSULTOR) return responder({ erro: 'Origem não permitida.' }, 403, origem);
+  if (!origem || !ORIGEM_CONSULTOR.includes(origem)) return responder({ erro: 'Origem não permitida.' }, 403, origem);
   if (Number(req.headers.get('Content-Length') ?? 0) > 40_000) return responder({ erro: 'Pergunta grande demais.' }, 413, origem);
 
   const auth = req.headers.get('Authorization') ?? '';

@@ -314,3 +314,41 @@ Ninguém pelo app escreve direto nessas tabelas: só pelas funções, que confer
 - **Limpeza** (uma vez por mês, no SQL Editor): `select apagar_registros_vencidos();` — apaga acessos com mais de 6 meses
   e aceites/pedidos de contas apagadas há mais de 5 anos.
 - **Mudou os termos?** Ver [PRIVACIDADE.md](PRIVACIDADE.md): versão nova = migração nova, e todos aceitam de novo.
+
+## 9. Ligar a Inteligência Artificial (passo final)
+
+A IA está pronta no app e no banco; falta só a chave e publicar as duas funções. Faça nesta ordem:
+
+1. **Chave da Anthropic** (https://console.anthropic.com): crie a chave em *API Keys* e, em *Limits*, ponha um teto de gasto
+   por mês (ex.: US$ 50) para nunca ter susto. Coloque crédito em *Billing*.
+2. **Segredos no Supabase** (*Edge Functions › Secrets*):
+   - `ANTHROPIC_API_KEY` = a chave do passo 1.
+   - `APP_ORIGIN` = os endereços de onde o app abre, sem barra no fim, separados por vírgula:
+     `https://boiforteapp.com.br,https://SEU-USUARIO.github.io`. Se estiver errado, o celular mostra "(sem conexão)" ao ler foto.
+     Vírgula só funciona com as funções publicadas depois de 2026-12-16 (as quatro: ler-foto, consultor, ndvi e whatsapp).
+3. **Conferir o banco** no *SQL Editor* (as duas linhas devem aparecer; se faltar `pode_usar_consultor`, rode `9-consultor.sql`):
+   `select proname from pg_proc where proname in ('pode_usar_foto', 'pode_usar_consultor');`
+4. **Publicar as funções** (*Edge Functions › Deploy a new function › Via Editor*, ou abra a que já existe e cole por cima),
+   colando o arquivo único gerado por `node scripts/funcaoUnica.mjs <nome>`:
+   - `ler-foto` (rótulo, balança, balança do lote, brinco, ficha escrita à mão, nota fiscal em imagem);
+   - `consultor` (pergunta por voz).
+5. **Plano Pro na fazenda de teste**: `select id, nome, plano from fazendas order by nome;` e, se precisar,
+   `select definir_plano('<id da fazenda>', 'pro');`. IA é só do Pro: Básico e teste grátis não usam (o banco recusa).
+6. **Testar cada tela com IA** (todas mostram "Resultado gerado por Inteligência Artificial!"; o teste `src/avisoIA.test.ts` confere):
+   - Nutrição › Novo ingrediente e Comparar produtos: foto da tabela nutricional;
+   - Pesagem (Um a um e Lote todo): foto da balança;
+   - Cria (animal, parto e bezerro): ler o brinco pela foto;
+   - Trazer dados: foto da ficha escrita à mão;
+   - Novo Lote › Importar Nova Compra: nota fiscal escaneada ou em foto;
+   - Menu › BoiForteApp Consultor.
+
+Modelo da leitura por foto: padrão **Claude Haiku 5.5** (o mais barato, ~40 vezes mais barato que o Opus). Se a leitura
+ficar ruim, crie o segredo `LER_FOTO_MODELO` = `claude-opus-5-5` (não precisa publicar de novo); para voltar ao Haiku, apague o segredo.
+Quando o primeiro modelo não consegue (erro, recusa, resposta cortada ou "não legível"), a função tenta uma vez o
+**Opus** (reserva); só essas fotos difíceis custam o preço do Opus. Segredo `LER_FOTO_RESERVA` troca a reserva (`nenhum` desliga).
+Nos *Logs* da função aparece qual modelo falhou e por quê. O Consultor sempre usa o Haiku.
+
+Limites que protegem o custo (no banco): foto 30 por pessoa/dia, 150 por fazenda/mês, 300 por dia no sistema;
+Consultor 20 por pessoa/dia, 600 por fazenda/mês, 3.000 por dia no sistema.
+O plano da fazenda (`definir_plano`) e a assinatura do dono (`definir_assinatura`) são separados: ao ativar ou encerrar um Pro,
+mude os dois.
