@@ -5,6 +5,7 @@
 import { db, naLixeira, novoGid, type Anotacao, type CategoriaAnotacao, type FotoLocal } from './db';
 import { ErroValidacao, MAX_FOTOS_ANOTACAO, RE_GID } from './validar';
 import { hojeISO } from './calc';
+import { ehMidiaDoApp } from './tipoArquivo';
 
 export { MAX_FOTOS_ANOTACAO };
 
@@ -175,6 +176,9 @@ export async function sincronizarFotos(a: ArmazemFotos, fazenda: string, podeEnv
 }
 
 async function guardarBaixada(id: string, dados: ArrayBuffer) {
+  // Só guarda o que é mesmo foto (JPEG) ou áudio do app: o balde da nuvem só aceita esses tipos, mas quem
+  // decide o tipo no envio é o aparelho, então o que vier diferente é descartado aqui.
+  if (!ehMidiaDoApp(dados)) throw new ErroFoto('outro', 'O arquivo baixado não é uma foto nem um áudio do app.');
   await db.transaction('rw', db.fotosAnotacao, async () => {
     const atual = await db.fotosAnotacao.get(id);
     if (!atual) await db.fotosAnotacao.put({ id, dados, estado: 'ok', em: Date.now() });

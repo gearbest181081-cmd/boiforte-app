@@ -25,11 +25,19 @@ function serviceWorker(): Plugin {
   };
 }
 
+/** Aviso de direitos autorais no topo de cada arquivo de código publicado (ver LICENSE). */
+const AVISO = '/*! BoiForteApp © 2026 - todos os direitos reservados. Proibido copiar, modificar ou reutilizar este código (Lei 9.609/1998). Ver LICENSE. */';
+
 export default defineConfig({
   base: './',
   // O app fica em /app/ e a página de vendas (pasta site/) na raiz: scripts/montarSite.mjs copia o site para dist/.
   // Tudo no app é relativo ('./'), então ele não muda nada por estar numa pasta.
-  build: { outDir: 'dist/app' },
   plugins: [react(), serviceWorker()],
+  build: {
+    outDir: 'dist/app',
+    // sem "source map": o site publica só o código final, sem o código original junto
+    sourcemap: false,
+    rollupOptions: { output: { banner: AVISO } },
+  },
   test: { environment: 'node' },
 } as any);

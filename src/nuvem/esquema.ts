@@ -111,7 +111,15 @@ export const PERMISSOES: Record<Papel, { pode: string[]; naoPode: string[] }> = 
 };
 
 /** Texto do convite mandado no WhatsApp, com o passo a passo para quem recebe. */
-export function mensagemConvite(papel: Papel, codigo: string, fazenda?: string): string {
+/** Texto com cara de link (site, e-mail, domínio): não vai na mensagem do convite, que só leva o código. */
+export const pareceLink = (t: string) => /https?:|www\.|:\/\/|@|\b[\w-]+\.(com|net|org|br|io|app|xyz|top|info|link|ly|me|site|online|click|shop)\b/i.test(t);
+
+/**
+ * Mensagem do convite (WhatsApp): só o código e o passo a passo, sem link e sem anexo. O nome da fazenda só
+ * entra se não parecer link, para ninguém transformar o convite num golpe ("clique em ...").
+ */
+export function mensagemConvite(papel: Papel, codigo: string, fazendaNome?: string): string {
+  const fazenda = fazendaNome && !pareceLink(fazendaNome) ? fazendaNome.replace(/\s+/g, ' ').slice(0, 80) : undefined;
   return `Você foi chamado para a equipe${fazenda ? (/^fazenda\b/i.test(fazenda.trim()) ? ` da ${fazenda.trim()}` : ` da fazenda ${fazenda.trim()}`) : ''} no BoiForteApp como ${PAPEIS[papel].nome.toLowerCase()}.\n\n`
     + `Seu código: ${codigo}\n\n`
     + `1. Abra o app BoiForteApp (ou instale)\n2. Entre com o seu e-mail\n3. Toque em Menu > Nuvem e equipe\n4. Digite o código e toque em "Entrar na equipe"\n\nO código vale 7 dias e só para você.`;

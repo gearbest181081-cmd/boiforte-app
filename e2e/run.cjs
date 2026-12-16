@@ -1508,6 +1508,16 @@ function confere(cond, msg) {
       await p4.getByTestId('arquivoNota').setInputFiles({ name: 'nota.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('/9j/4AAQSkZJRgABAQ', 'base64') });
       await p4.getByTestId('notaPrecisaIA').or(p4.getByTestId('erroNota')).first().waitFor();
       confere(true, 'foto da nota sem a nuvem: explica que a leitura usa a IA');
+      // segurança: PDF com programa (JavaScript) e programa com nome de .pdf são bloqueados antes de abrir
+      const pdfRuim = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>\nendobj\n'
+        + '2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n', 'latin1');
+      await p4.getByTestId('arquivoNota').setInputFiles({ name: 'nota.pdf', mimeType: 'application/pdf', buffer: pdfRuim });
+      await p4.getByTestId('notaBloqueada').filter({ hasText: 'JavaScript' }).waitFor();
+      confere(true, 'PDF com JavaScript: bloqueado por segurança, antes de abrir');
+      await p4.screenshot({ fullPage: true, path: path.join(FOTOS, '33-pdf-bloqueado.png') });
+      await p4.getByTestId('arquivoNota').setInputFiles({ name: 'nota.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ\x90\x00\x03\x00\x00\x00This program cannot be run in DOS mode', 'latin1') });
+      await p4.getByTestId('notaBloqueada').filter({ hasText: 'não é um PDF de verdade' }).waitFor();
+      confere(true, 'programa com nome de nota.pdf: bloqueado (tipo real conferido pelos bytes)');
     }
 
     console.log('24. BoiForteApp Consultor: pergunta falada, resposta na tela e limites');

@@ -11,7 +11,8 @@ import { restaurar } from './lixeira';
 import { ligarFazenda, sincronizar, type Transporte } from './nuvem/sinc';
 import { subirServidor, type Servidor } from './nuvem/servidorTeste';
 
-const bytes = (n: number) => new Uint8Array([n, n, n]).buffer;
+/** Uma "foto" mínima: começa como JPEG (FF D8 FF) e o último byte diz qual é. */
+const bytes = (n: number) => new Uint8Array([0xff, 0xd8, 0xff, n]).buffer;
 
 /** Storage de mentira: guarda num mapa, pode ficar "sem sinal" ou recusar. */
 function armazem() {
@@ -151,8 +152,17 @@ describe('anotações no celular', () => {
   it('lerFoto baixa na hora quando não tem no celular', async () => {
     const f = novaFotoId();
     expect(await lerFoto(f)).toBeNull();
-    expect(new Uint8Array((await lerFoto(f, async () => bytes(7)))!)[0]).toBe(7);
+    expect(new Uint8Array((await lerFoto(f, async () => bytes(7)))!)[3]).toBe(7);
     expect(await db.fotosAnotacao.get(f)).toMatchObject({ estado: 'ok' });
+  });
+
+  it('o que vier da nuvem e não for foto nem áudio do app é descartado', async () => {
+    const f = novaFotoId();
+    const pagina = new TextEncoder().encode('<html><script>alert(1)</script></html>').buffer;
+    await expect(lerFoto(f, async () => pagina)).rejects.toThrow('não é uma foto');
+    expect(await db.fotosAnotacao.get(f)).toBeUndefined();
+    const audio = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1]).buffer; // webm gravado pelo app
+    expect(await lerFoto(novaFotoId(), async () => audio)).not.toBeNull();
   });
 
   it('libera espaço: tira do celular as fotos (já na nuvem) de anotações feitas há mais de 30 dias', async () => {
@@ -222,7 +232,7 @@ describe('anotações entre dois celulares (servidor de verdade)', () => {
     expect(await db.modulos.get(a.moduloId!)).toMatchObject({ nome: 'Retiro de baixo' });
     expect(a).toMatchObject({ texto: 'Cocho quebrado', autor: 'Vito', urgente: true, feita: false });
     expect(await sincronizarFotos(nuvem, f, true)).toMatchObject({ baixadas: 1 });
-    expect(new Uint8Array((await lerFoto(foto))!)[0]).toBe(9);
+    expect(new Uint8Array((await lerFoto(foto))!)[3]).toBe(9);
 
     // o dono resolve; o vaqueiro vê quem resolveu
     await marcarFeita(a.id!, true, 'Ana');
