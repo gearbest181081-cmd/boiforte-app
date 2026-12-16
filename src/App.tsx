@@ -33,6 +33,7 @@ import { SincAutomatica } from './nuvem/useNuvem';
 import { RoloNoTopo } from './navegacao';
 import { SessaoProvider } from './nuvem/sessao';
 import { Porta } from './pages/Login';
+import { OferecerFazenda } from './components/OferecerFazenda';
 import { FazendaDocs } from './pages/FazendaDocs';
 import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
 import { TrazerDados } from './pages/TrazerDados';
@@ -54,6 +55,7 @@ export function App() {
         <SessaoProvider>
           <Porta>
             <SincAutomatica />
+            <OferecerFazenda />
             <RoloNoTopo />
             <ErroNaTela>
             <Routes>

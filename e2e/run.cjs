@@ -2198,9 +2198,69 @@ function confere(cond, msg) {
       await cw.close();
     }
 
-    // 32. Suporte e ajuda (pedido do Luiz, 14/12/2026): a dúvida leva ao ponto certo do vídeo, "?" em toda tela, contato
+    if (nuvemNoBuild) {
+      console.log('32. Depois de entrar num celular vazio: o app oferece baixar a fazenda que já está na nuvem');
+      const PASTA_OF = '/mnt/project-files/baixar-fazenda-ao-entrar';
+      const fso = require('node:fs');
+      const printOf = fso.existsSync('/mnt/project-files') ? (n) => { mkdirSync(PASTA_OF, { recursive: true }); return path.join(PASTA_OF, n); } : (n) => path.join(FOTOS, n);
+      const jsonOf = (body) => (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      const novoCelular = async () => {
+        const c = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+        await c.route(/supabase\.co/, (r) => (r.request().method() === 'OPTIONS'
+          ? r.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS' } })
+          : r.abort()));
+        await c.route(/\/rest\/v1\/rpc\/tenho_senha/, jsonOf(true));
+        await c.route(/\/rest\/v1\/rpc\/minhas_fazendas/, jsonOf([{ fazenda_id: 'f0000000-0000-4000-8000-000000000001', nome: 'Chácara Teste', papel: 'dono' }]));
+        await c.route(/\/rest\/v1\/rpc\/baixar_alteracoes/, jsonOf([]));
+        await c.route(/\/rest\/v1\/rpc\/enviar_alteracoes/, jsonOf([]));
+        // a sessão entra antes do aceite pré-marcado (o newContext de teste só marca o aceite de quem já está na sessão)
+        await c.addInitScript(([v, versao]) => {
+          if (localStorage.getItem('boiforte-sessao')) return;
+          localStorage.setItem('boiforte-sessao', v);
+          localStorage.setItem('boiforte-termos-aceitos', JSON.stringify([{ usuario: '44444444-4444-4444-8444-444444444444', versao, em: new Date().toISOString(), enviado: true }]));
+        }, [sessaoFalsa('44444444-4444-4444-8444-444444444444', 'dono@exemplo.com'), VERSAO_LEGAL]);
+        const p = await c.newPage();
+        p.on('pageerror', (e) => erros.push(e.message));
+        p.on('dialog', (d) => d.accept());
+        return [c, p];
+      };
+      // 1) celular vazio: pergunta; "Agora não" não pergunta de novo
+      let [co, po] = await novoCelular();
+      await po.goto(URL);
+      await po.getByTestId('oferecerFazenda').waitFor({ timeout: 10000 });
+      confere((await po.getByTestId('oferecerFazenda').innerText()).includes('Chácara Teste'), 'celular vazio: o app mostra a fazenda que a conta já tem na nuvem');
+      await po.screenshot({ path: printOf('1-pergunta-baixar-fazenda.png') });
+      await po.getByRole('button', { name: 'Agora não' }).click();
+      await po.reload();
+      await po.locator('header.topo h1').waitFor();
+      await po.waitForTimeout(1500);
+      confere(!(await po.getByTestId('oferecerFazenda').count()), '"Agora não": não pergunta de novo neste celular');
+      // celular com dados: não pergunta (nada daqui é trocado)
+      await po.evaluate(() => localStorage.removeItem('boiforte-oferta-fazenda'));
+      await po.getByRole('link', { name: 'Menu', exact: true }).click();
+      await po.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await po.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
+      await po.reload();
+      await po.locator('header.topo h1').waitFor();
+      await po.waitForTimeout(1500);
+      confere(!(await po.getByTestId('oferecerFazenda').count()), 'celular com dados: não pergunta (os dados daqui não são trocados)');
+      await co.close();
+      // 2) baixar: liga o celular à fazenda
+      [co, po] = await novoCelular();
+      await po.goto(URL);
+      await po.getByTestId('oferecerFazenda').getByRole('button', { name: 'Baixar minha fazenda' }).click();
+      await po.getByText('Pronto: dados da fazenda Chácara Teste baixados.').waitFor({ timeout: 10000 });
+      confere(!(await po.getByTestId('oferecerFazenda').count()), 'Baixar minha fazenda: baixa e fecha a pergunta');
+      await po.screenshot({ path: printOf('2-fazenda-baixada.png') });
+      await po.goto(URL + '#/nuvem');
+      await po.getByText('Chácara Teste').first().waitFor();
+      confere(true, 'o celular fica ligado à fazenda da nuvem');
+      await co.close();
+    }
+
+    // 33. Suporte e ajuda (pedido do Luiz, 14/12/2026): a dúvida leva ao ponto certo do vídeo, "?" em toda tela, contato
     {
-      console.log('32. Suporte e ajuda: dúvida → ponto certo do vídeo, ajuda de cada tela e contato');
+      console.log('33. Suporte e ajuda: dúvida → ponto certo do vídeo, ajuda de cada tela e contato');
       const ctxS = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
       await ctxS.route(/supabase\.co/, (r) => r.abort());
       const pS = await ctxS.newPage();
