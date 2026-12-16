@@ -293,6 +293,15 @@ function confere(cond, msg) {
     confere((await page.getByLabel('Peso 41', { exact: true }).count()) === 0, '+ Animal não passa das 40 cabeças do lote');
     confere((await page.locator('.toast').last().innerText()).includes('Este lote tem 40 cabeças'), 'avisa que o lote só tem 40 cabeças');
     await foto('04b-um-a-um-lote-completo');
+    // Relatório que a balança gera (arquivo): troca a lista pelos pesos do arquivo e usa a data dele.
+    await page.locator('input[type=date]').fill('2026-10-30');
+    await page.getByTestId('arquivoBalanca').setInputFiles({ name: 'BALANCA.CSV', mimeType: 'text/csv',
+      buffer: Buffer.from('Relatorio de pesagem\nData;VID;EID;Peso (kg)\n31/10/2026;1;982000000000001;350,0\n31/10/2026;2;982000000000002;340,0\n31/10/2026;3;982000000000003;352,0\nTotal;;;1042,0\n') });
+    await page.locator('.toast', { hasText: 'Relatório lido' }).waitFor({ timeout: 10000 });
+    confere((await page.locator('.toast').last().innerText()).includes('3 pesos, média 347,3 kg'), 'relatório da balança: 3 pesos, média 347,3 kg');
+    confere((await page.getByTestId('contaPesados').innerText()) === '3 de 40 pesados', 'relatório da balança vira a lista um a um (3 de 40)');
+    confere(await page.locator('input[type=date]').inputValue() === '2026-10-31', 'relatório da balança traz a data da pesagem (31/10/2026)');
+    await foto('04c-relatorio-da-balanca');
     await page.getByRole('button', { name: 'Salvar pesagem' }).click();
     await page.getByTestId('pesagemSalva').waitFor();
     {

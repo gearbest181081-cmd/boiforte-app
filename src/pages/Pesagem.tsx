@@ -7,6 +7,8 @@ import { AVISO_PESO_EM_KG, explicarArroba, lerPesagemFalada, melhorPeso, PESAGEM
 import { BotaoMic, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { BotaoBalanca } from '../components/Balanca';
 import { BotaoFoto } from '../components/Foto';
+import { BotaoRelatorioBalanca } from '../components/RelatorioBalanca';
+import type { RelatorioLido } from '../relatorioBalanca';
 import type { LeituraBalanca, LeituraBalancaLote } from '../../supabase/functions/_shared/foto';
 
 type Linha = { brinco: string; peso: string };
@@ -107,6 +109,41 @@ export function Pesagem() {
       aviso(`Peso médio lido: ${fmtKg(r.pesoMedio)}. Confira.`);
     }
   };
+  /**
+   * Arquivo de pesagem da balança: põe o peso de cada animal na lista ("Um a um", ou por brinco no lote
+   * por cabeça) e o app tira a média. Também usa a data da pesagem, quando o relatório traz.
+   */
+  const leuRelatorio = (r: RelatorioLido) => {
+    const fmtData = (d: string) => d.split('-').reverse().join('/');
+    let notaData = '';
+    if (r.data && r.data !== data && r.data <= hojeISO() && (!lote?.dataEntrada || r.data >= lote.dataEntrada)) {
+      setData(r.data);
+      notaData = ` Data da pesagem: ${fmtData(r.data)}.`;
+    }
+    const peso = (kg: number) => String(kg).replace('.', ',');
+    let novas: Linha[];
+    let semBrinco = 0;
+    if (individual) {
+      // Brincos já cadastrados ficam na ordem; o peso entra no brinco certo. Brinco novo vai para o fim.
+      novas = linhasRef.current.filter((l) => l.brinco.trim() || l.peso).map((l) => ({ ...l }));
+      for (const p of r.pesos) {
+        const i = p.brinco ? novas.findIndex((l) => l.brinco.trim().toUpperCase() === p.brinco!.toUpperCase()) : -1;
+        if (i >= 0) novas[i].peso = peso(p.peso);
+        else { if (!p.brinco) semBrinco++; novas.push({ brinco: p.brinco ?? '', peso: peso(p.peso) }); }
+      }
+    } else {
+      setModo('um_a_um');
+      novas = r.pesos.map((p, i) => ({ brinco: p.brinco ?? String(i + 1), peso: peso(p.peso) }));
+    }
+    if (!novas.length) novas = [{ brinco: '', peso: '' }];
+    linhasRef.current = novas;
+    setLinhas(novas);
+    const m = media(r.pesos.map((p) => p.peso))!;
+    const fora = r.ignoradas ? ` ${r.ignoradas} linha(s) com peso fora de ${fmtKg(20, 0)} a ${fmtKg(1500, 0)} ficaram de fora.` : '';
+    const sobra = limite != null && r.pesos.length > limite ? ` O lote tem ${limite} cabeças: apague os que sobram (×).` : '';
+    const falta = semBrinco ? ` ${semBrinco} peso(s) vieram sem brinco: preencha.` : '';
+    aviso(`Relatório lido: ${r.pesos.length} pesos, média ${fmtKg(m)}.${notaData}${fora}${sobra}${falta} Confira antes de salvar.`, !!(sobra || falta));
+  };
   const ouviuPesagem = (texto: string) => {
     let falouArroba = false;
     for (const t of texto.split('|')) {
@@ -205,6 +242,9 @@ export function Pesagem() {
                 <div style={{ marginBottom: 14 }}>
                   <BotaoFoto<LeituraBalancaLote> tipo="balanca_lote" sempre rotulo="📷 Ler o peso pela foto da balança" aoErro={(m) => aviso(m, true)} aoLer={leuLote} />
                 </div>
+                <div style={{ marginBottom: 14 }}>
+                  <BotaoRelatorioBalanca aoLer={leuRelatorio} aoErro={(m) => aviso(m, true)} />
+                </div>
               </>
             ) : (
               <div className="cartao">
@@ -238,6 +278,7 @@ export function Pesagem() {
                     aoLer={(r) => (!r.legivel || !r.peso ? aviso('Não deu para ler o peso. Chegue mais perto do visor e tente de novo.', true)
                       : r.peso > 1500 ? aviso(`A foto mostrou ${fmtKg(r.peso, 0)}: parece o peso de mais de um animal. Use "Lote todo" ou confira.`, true)
                       : colocarPeso(r.brinco, r.peso))} />
+                  <BotaoRelatorioBalanca aoLer={leuRelatorio} aoErro={(m) => aviso(m, true)} />
                 </div>
               </div>
             )}
