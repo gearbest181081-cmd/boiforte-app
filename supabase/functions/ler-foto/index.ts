@@ -5,7 +5,7 @@
 // A resposta da IA é limpa por limparLeitura antes de voltar; o app ainda mostra tudo para conferir.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.4.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
-import { ESFORCO, ESQUEMA, MAX_TOKENS, PROMPT, limparLeitura, validarPedido } from '../_shared/foto.ts';
+import { ESFORCO, ESQUEMA, MAX_TOKENS, PROMPT, REGRA_VAZIO, limparLeitura, validarPedido } from '../_shared/foto.ts';
 
 // APP_ORIGIN aceita um ou vários endereços separados por vírgula (ex.: domínio próprio e github.io).
 // Modelo da leitura por foto. Padrão: Claude Haiku 5.5 (o mais barato). Para voltar ao Opus sem publicar de novo,
@@ -79,7 +79,7 @@ async function lerCom(modelo: string, pedido: ReturnType<typeof validarPedido>):
         role: 'user',
         content: [
           { type: 'image', source: { type: 'base64', media_type: pedido.mime, data: pedido.imagem } },
-          { type: 'text', text: PROMPT[pedido.tipo] },
+          { type: 'text', text: `${PROMPT[pedido.tipo]}\n${REGRA_VAZIO}` },
         ],
       }],
     } as never) as unknown as { stop_reason: string; content: { type: string; text?: string }[] };
