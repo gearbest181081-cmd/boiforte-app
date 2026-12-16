@@ -7,10 +7,11 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.4.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { ESFORCO, ESQUEMA, MAX_TOKENS, PROMPT, limparLeitura, validarPedido } from '../_shared/foto.ts';
 
-const ORIGEM = Deno.env.get('APP_ORIGIN') ?? '';
+// APP_ORIGIN aceita um ou vários endereços separados por vírgula (ex.: domínio próprio e github.io).
+const ORIGEM = (Deno.env.get('APP_ORIGIN') ?? '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
 // Só manda Access-Control-Allow-Origin para o endereço do app (nunca o valor "null", que casaria com iframes isolados).
 const cors = (origem: string | null): Record<string, string> => ({
-  ...(ORIGEM && origem === ORIGEM ? { 'Access-Control-Allow-Origin': origem } : {}),
+  ...(origem && ORIGEM.includes(origem) ? { 'Access-Control-Allow-Origin': origem } : {}),
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   Vary: 'Origin',
@@ -24,7 +25,7 @@ Deno.serve(async (req) => {
   const origem = req.headers.get('Origin');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origem) });
   if (req.method !== 'POST') return resposta({ erro: 'Método não permitido.' }, 405, origem);
-  if (!ORIGEM || origem !== ORIGEM) return resposta({ erro: 'Origem não permitida.' }, 403, origem);
+  if (!origem || !ORIGEM.includes(origem)) return resposta({ erro: 'Origem não permitida.' }, 403, origem);
   if (Number(req.headers.get('Content-Length') ?? 0) > 6_500_000) return resposta({ erro: 'Foto grande demais.' }, 413, origem);
 
   const auth = req.headers.get('Authorization') ?? '';

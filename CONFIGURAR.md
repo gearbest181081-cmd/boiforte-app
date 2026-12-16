@@ -323,8 +323,9 @@ A IA está pronta no app e no banco; falta só a chave e publicar as duas funç�
    por mês (ex.: US$ 50) para nunca ter susto. Coloque crédito em *Billing*.
 2. **Segredos no Supabase** (*Edge Functions › Secrets*):
    - `ANTHROPIC_API_KEY` = a chave do passo 1.
-   - `APP_ORIGIN` = o endereço de onde o app abre, sem barra no fim: `https://boiforteapp.com.br` (com o domínio ligado)
-     ou `https://SEU-USUARIO.github.io` (antes). Se estiver errado, o celular mostra "(sem conexão)" ao ler foto.
+   - `APP_ORIGIN` = os endereços de onde o app abre, sem barra no fim, separados por vírgula:
+     `https://boiforteapp.com.br,https://SEU-USUARIO.github.io`. Se estiver errado, o celular mostra "(sem conexão)" ao ler foto.
+     Vírgula só funciona com as funções publicadas depois de 2026-12-16 (as quatro: ler-foto, consultor, ndvi e whatsapp).
 3. **Conferir o banco** no *SQL Editor* (as duas linhas devem aparecer; se faltar `pode_usar_consultor`, rode `9-consultor.sql`):
    `select proname from pg_proc where proname in ('pode_usar_foto', 'pode_usar_consultor');`
 4. **Publicar as funções** (*Edge Functions › Deploy a new function › Via Editor*, ou abra a que já existe e cole por cima),
