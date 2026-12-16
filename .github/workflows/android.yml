@@ -55,6 +55,8 @@ jobs:
         working-directory: android
         run: |
           mkdir -p ~/.bubblewrap
+          # O Bubblewrap procura o sdkmanager em <sdk>/tools/bin; no GitHub ele fica em cmdline-tools/latest.
+          [ -e "$ANDROID_HOME/tools" ] || sudo ln -s "$ANDROID_HOME/cmdline-tools/latest" "$ANDROID_HOME/tools"
           echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           npx -y @bubblewrap/cli@1.28.1 update --skipVersionUpgrade
