@@ -145,6 +145,10 @@ p{margin:0 0 1em}
 .cel img{width:100%;aspect-ratio:600/1298;object-fit:cover;object-position:top;border-radius:32px;background:#f6f3ea}
 .cel.foto img{aspect-ratio:640/864}
 .hero .cel{transform:rotate(2deg)}
+.video-hero{margin:0}
+.hero .cel-video{transform:none;width:min(320px,80vw)}
+.cel video{display:block;width:100%;height:auto;aspect-ratio:720/1280;border-radius:32px;background:#0c1710;object-fit:cover}
+.video-hero figcaption{text-align:center;margin-top:14px;font-weight:700;color:var(--ouro-2)}
 
 /* faixa de vantagens */
 .faixa{background:#fff;border-bottom:1px solid var(--borda)}
@@ -280,7 +284,12 @@ footer .copia{border-top:1px solid rgba(255,255,255,.12);padding-top:18px;font-s
         <li>Controle por lote ou por cabeça, do pequeno ao grande produtor</li>
       </ul>
     </div>
-    <div class="cel"><img src="img/tela-inicio.webp" width="600" height="1298" alt="Tela inicial do BoiForteApp com cabeças, lotes ativos, peso médio e os botões Pesar gado, Vacina, Mudar de piquete e Trato de hoje" fetchpriority="high"></div>
+    <figure class="video-hero">
+      <div class="cel cel-video"><video controls playsinline preload="none" width="720" height="1280" poster="video/apresentacao-capa.webp" aria-label="Vídeo de apresentação do BoiForteApp: nota fiscal, pesagem pela balança, trato do dia, custo por cabeça, pasto no mapa e Consultor com IA">
+        <source src="video/apresentacao.mp4" type="video/mp4">
+      </video></div>
+      <figcaption>▶ Aperte o play e veja o app funcionando (1min26)</figcaption>
+    </figure>
   </div>
 </section>
 
