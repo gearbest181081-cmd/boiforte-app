@@ -10,6 +10,7 @@ import { useAssinatura } from '../components/AvisoAssinatura';
 import { LinksDocs } from '../components/Documento';
 import { Topo, useAviso, useOnline } from '../components/ui';
 import { EMPRESA } from '../legal/empresa';
+import { emAppDeLoja, semConviteParaAssinar } from '../loja';
 
 export function Assinatura() {
   const { conta } = useSessao();
@@ -24,6 +25,8 @@ export function Assinatura() {
   const contrato = emContrato(a, agora);
   const fimContrato = a?.contrato_ate ? new Date(a.contrato_ate).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
   const custo = Number(a?.custo_saida ?? 0);
+  // No app da Play Store / App Store não pode aparecer preço nem convite para assinar (regras das lojas).
+  const loja = emAppDeLoja();
   const quero = (plano: string, prazo: string) => `mailto:${EMPRESA.email}?subject=${encodeURIComponent(`Quero assinar o plano ${plano} (${prazo})`)}&body=${encodeURIComponent(`Conta: ${conta?.email ?? ''}\nPlano: ${plano}\nPrazo: ${prazo}\nPessoas a mais na equipe: 0`)}`;
 
   const renovacao = async (ligar: boolean) => {
@@ -63,7 +66,7 @@ export function Assinatura() {
       <main>
         <div className={`alerta ${sit.nivel}`} data-testid="situacaoAssinatura">
           <span className="ic">{sit.nivel === 'bom' ? '✅' : sit.nivel === 'atencao' ? '⏳' : '⚠️'}</span>
-          <div><b>{sit.titulo}</b>{sit.texto}</div>
+          <div><b>{sit.titulo}</b>{loja ? semConviteParaAssinar(sit.texto) : sit.texto}</div>
         </div>
         {!nuvemConfigurada() && <p className="mudo">Esta versão do app não está ligada a um servidor.</p>}
         {nuvemConfigurada() && !online && <p className="mudo">Sem internet: mostrando o que foi visto da última vez.</p>}
@@ -103,31 +106,37 @@ export function Assinatura() {
           </div>
         )}
 
-        <h2>Planos</h2>
-        {PLANOS.map((p) => (
-          <div key={p.id} className={`cartao plano${a?.situacao === 'ativa' && a.plano === p.id ? ' atual' : ''}`} data-testid={`plano-${p.id}`}>
-            <h3>{p.nome}</h3>
-            <p className="mudo">{p.inclui}</p>
-            <ul className="prazos">
-              {PRAZOS.map((z) => (
-                <li key={z.id}>
-                  <a href={quero(p.nome, z.nome)}>
-                    <span>{z.meses ? `Contrato de ${z.nome}` : 'Mês a mês, sem fidelidade'}</span>
-                    <b>{reais(p.precos[z.id])}<small>/mês</small></b>
-                  </a>
-                </li>
-              ))}
-            </ul>
+        {loja ? (
+          <p className="mudo" data-testid="assinaturaLoja">A assinatura é da sua conta BoiForteApp e vale em todos os aparelhos em que você entrar com ela.</p>
+        ) : (
+          <>
+          <h2>Planos</h2>
+          {PLANOS.map((p) => (
+            <div key={p.id} className={`cartao plano${a?.situacao === 'ativa' && a.plano === p.id ? ' atual' : ''}`} data-testid={`plano-${p.id}`}>
+              <h3>{p.nome}</h3>
+              <p className="mudo">{p.inclui}</p>
+              <ul className="prazos">
+                {PRAZOS.map((z) => (
+                  <li key={z.id}>
+                    <a href={quero(p.nome, z.nome)}>
+                      <span>{z.meses ? `Contrato de ${z.nome}` : 'Mês a mês, sem fidelidade'}</span>
+                      <b>{reais(p.precos[z.id])}<small>/mês</small></b>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <p className="mudo">Pessoa a mais na equipe: {reais(PRECO_PESSOA_A_MAIS)} por mês cada, nos dois planos e em qualquer prazo, até 50 pessoas.</p>
+          <div className="dica">
+            <b>30 dias grátis, sem cartão e sem cobrança automática.</b> Se assinar, desiste em até 7 dias depois da primeira cobrança e recebe tudo de volta.
+            No mês a mês, cancela quando quiser, sem multa. No contrato, o preço não muda até o fim, e sair antes custa no máximo {reais(custoSaidaMaximo(12))} (12 meses)
+            ou {reais(custoSaidaMaximo(24))} (24 meses). Avisamos 7 dias antes de cada cobrança.
           </div>
-        ))}
-        <p className="mudo">Pessoa a mais na equipe: {reais(PRECO_PESSOA_A_MAIS)} por mês cada, nos dois planos e em qualquer prazo, até 50 pessoas.</p>
-        <div className="dica">
-          <b>30 dias grátis, sem cartão e sem cobrança automática.</b> Se assinar, desiste em até 7 dias depois da primeira cobrança e recebe tudo de volta.
-          No mês a mês, cancela quando quiser, sem multa. No contrato, o preço não muda até o fim, e sair antes custa no máximo {reais(custoSaidaMaximo(12))} (12 meses)
-          ou {reais(custoSaidaMaximo(24))} (24 meses). Avisamos 7 dias antes de cada cobrança.
-        </div>
-        {a?.situacao === 'ativa' && <p className="mudo">Seu plano: {nomePlano(a.plano)}{contrato ? `, contrato de ${a.meses_contrato} meses` : ', mês a mês'}.</p>}
-        <p className="mudo">Para assinar ou mudar de plano, por enquanto fale com a gente por e-mail ({EMPRESA.email}).</p>
+          {a?.situacao === 'ativa' && <p className="mudo">Seu plano: {nomePlano(a.plano)}{contrato ? `, contrato de ${a.meses_contrato} meses` : ', mês a mês'}.</p>}
+          <p className="mudo">Para assinar ou mudar de plano, por enquanto fale com a gente por e-mail ({EMPRESA.email}).</p>
+          </>
+        )}
         <LinksDocs ids={['termos-de-servico', 'reembolso']} />
         <Link to="/privacidade" className="btn sec largo" style={{ marginTop: 8 }}>Meus dados e privacidade</Link>
       </main>

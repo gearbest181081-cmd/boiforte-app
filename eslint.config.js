@@ -7,7 +7,7 @@ import globals from 'globals';
 
 export default tseslint.config(
   // resumo.js é gerado (npm run gerar-funcoes) a partir de src/resumoDia.ts, que já é verificado.
-  { ignores: ['dist/**', 'node_modules/**', 'coverage/**', 'e2e/screens/**', 'supabase/functions/_shared/resumo.js'] },
+  { ignores: ['ios/**', 'android/**', 'dist/**', 'node_modules/**', 'coverage/**', 'e2e/screens/**', 'supabase/functions/_shared/resumo.js'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

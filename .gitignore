@@ -3,3 +3,12 @@ dist
 e2e/screens
 *.tsbuildinfo
 coverage
+
+# Android: chave e projeto gerado pelo Bubblewrap na nuvem
+android/*.keystore
+android/app/
+android/gradle*
+android/build.gradle
+android/settings.gradle
+android/*.aab
+android/*.apk
