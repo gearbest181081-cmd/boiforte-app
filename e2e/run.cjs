@@ -2405,7 +2405,9 @@ function confere(cond, msg) {
       await pa.goto(URL);
       await pa.getByRole('link', { name: 'Menu', exact: true }).click();
       await pa.getByTestId('cartaoAdmin').waitFor({ timeout: 10000 });
-      confere(await pa.getByTestId('menu-admin').count() === 1, 'administrador: Painel do administrador no Menu (cartão no alto e item em Conta, equipe e dados)');
+      // a lista do Menu só aparece depois de ler o papel da pessoa, que pode vir depois do cartão
+      const itemAdmin = await pa.getByTestId('menu-admin').waitFor({ timeout: 10000 }).then(() => true, () => false);
+      confere(itemAdmin && await pa.getByTestId('menu-admin').count() === 1, 'administrador: Painel do administrador no Menu (cartão no alto e item em Conta, equipe e dados)');
       await pa.getByTestId('cartaoAdmin').click();
       await pa.getByTestId('resumoAdmin').waitFor({ timeout: 10000 });
       const resumoTxt = await pa.getByTestId('resumoAdmin').innerText();
@@ -2455,6 +2457,7 @@ function confere(cond, msg) {
       await pn.goto(URL);
       await pn.getByRole('link', { name: 'Menu', exact: true }).click();
       await pn.getByTestId('cartaoSuporte').waitFor();
+      await pn.getByTestId('menu-privacidade').waitFor({ timeout: 10000 }); // a lista do Menu já apareceu (o admin viria logo antes)
       await pn.waitForTimeout(800);
       confere(await pn.getByTestId('cartaoAdmin').count() === 0 && await pn.getByTestId('menu-admin').count() === 0, 'quem não é administrador não vê o painel no Menu');
       await pn.goto(URL + '#/admin');
