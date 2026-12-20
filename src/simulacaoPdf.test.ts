@@ -3,7 +3,8 @@ import { seMudarGmd, seSegurar, simularCompra } from './simulacao';
 import { projetarRebanho, reterNovilhas, venderOuRecriar } from './cria';
 import { compararProdutos, produtoAvulso } from './comparar';
 import { avaliarNutrientes } from './faixas';
-import { batida, calcularFormula, INGREDIENTES_PADRAO, type IngredienteNut } from './nutricao';
+import { batida, calcularFormula, type IngredienteNut } from './nutricao';
+import { INGREDIENTES_PARA_TESTE } from './ingredientesExemplo';
 import { gerarPdf } from './exportar';
 import {
   conclusaoAgio, conclusaoCompra, conclusaoGmd, conclusaoNovilhas, conclusaoSegurar, conclusoesComparar,
@@ -107,8 +108,8 @@ describe('PDF das simulações', () => {
   });
 
   it('fórmula: ingredientes, faixas, batida; sem preço para quem não vê dinheiro', () => {
-    const ing = (id: number, nome: string): IngredienteNut => ({ id, ...INGREDIENTES_PADRAO.find((i) => i.nome.startsWith(nome))! });
-    const todos = [ing(1, 'Milho'), ing(2, 'Farelo de soja'), ing(3, 'Núcleo TIP')];
+    const ing = (id: number, nome: string): IngredienteNut => ({ id, ...INGREDIENTES_PARA_TESTE.find((i) => i.nome.startsWith(nome))! });
+    const todos = [ing(1, 'Milho'), ing(2, 'Farelo de soja'), ing(3, 'Núcleo RIP')];
     const itens = [{ ingredienteId: 1, qtd: 575 }, { ingredienteId: 2, qtd: 275 }, { ingredienteId: 3, qtd: 150 }];
     const r = calcularFormula(itens, todos);
     const nomeDe = (id: number) => todos.find((g) => g.id === id)!.nome;

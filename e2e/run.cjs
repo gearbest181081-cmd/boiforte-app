@@ -416,13 +416,33 @@ function confere(cond, msg) {
     confere(true, 'cópia restaurada depois de apagar tudo');
 
     console.log('10. Formulação (Etapa 2)');
+    // Núcleo e sal mineral não vêm prontos (pedido do Luiz, 20/12/2026: mudam de fabricante para fabricante): o app
+    // zerado diz onde cadastrar e o produtor cadastra o núcleo que usa (aqui, o da planilha: R$ 3,00/kg).
+    await page.goto(URL + '#/nutricao/formula/nova');
+    await page.getByTestId('dicaNucleoFormula').waitFor();
+    confere((await page.getByTestId('dicaNucleoFormula').innerText()).includes('não vêm prontos'), 'Nova fórmula diz onde cadastrar o núcleo, que não vem pronto');
+    await page.goto(URL + '#/nutricao');
+    await page.getByRole('radio', { name: /^Ingredientes/ }).click();
+    const listaIng = await page.locator('table.tab').innerText();
+    confere(listaIng.includes('Milho grão moído') && !/n[uú]cleo|sal mineral|preencha pelo/i.test(listaIng), 'app zerado não traz núcleo nem sal mineral pronto nos ingredientes');
+    confere((await page.getByTestId('dicaIngredientes').innerText()).includes('Núcleo e sal mineral não vêm prontos'), 'Ingredientes explica que núcleo e sal mineral não vêm prontos');
+    await page.getByRole('radio', { name: /^Fórmulas/ }).click();
+    await page.getByTestId('dicaCadastrarNucleo').getByRole('link', { name: '+ Cadastrar meu núcleo' }).click();
+    await page.locator('input[name=ingNome]').waitFor();
+    confere(await page.locator('select[name=ingCategoria]').inputValue() === 'nucleo', '"+ Cadastrar meu núcleo" abre o cadastro já no tipo Núcleo');
+    await page.locator('input[name=ingNome]').fill('Meu núcleo RIP');
+    for (const [k, v] of [['ms', '95'], ['pb', '30'], ['ndt', '20'], ['ca', '8'], ['p', '2,5'], ['preco', '3']]) await page.locator(`input[name=ing_${k}]`).fill(v);
+    await page.getByRole('button', { name: 'Salvar ingrediente' }).click();
+    await page.waitForURL((u) => !u.hash.includes('ingrediente'));
+    await page.getByTestId('dicaCadastrarNucleo').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+    confere(await page.getByTestId('dicaCadastrarNucleo').count() === 0, 'com o núcleo cadastrado, a Nutrição para de pedir o cadastro');
     await page.goto(URL + '#/nutricao/formula/nova');
     await page.locator('input[name=formulaNome]').fill('RIP teste');
     const fase = (n) => page.getByTestId('faseFormula').getByRole('radio', { name: new RegExp('^' + n) }).click();
     await fase('RIP');
     confere(await page.locator('select[name=tipo] option[value=creep]').count() === 0, 'fase RIP não oferece creep no tipo');
     await page.locator('select[name=tipo]').selectOption('rip');
-    const receita = [['Milho grão moído', '575'], ['Farelo de soja', '275'], ['Núcleo TIP (preencha pelo rótulo)', '150']];
+    const receita = [['Milho grão moído', '575'], ['Farelo de soja', '275'], ['Meu núcleo RIP', '150']];
     for (let i = 0; i < receita.length; i++) {
       if (i > 0) await page.getByRole('button', { name: '+ Ingrediente' }).click();
       await page.getByLabel(`Ingrediente ${i + 1}`, { exact: true }).selectOption({ label: receita[i][0] });
@@ -430,6 +450,7 @@ function confere(cond, msg) {
     }
     confere((await page.getByTestId('custoKg').innerText()).includes('1,874'), 'custo da RIP = R$ 1,874/kg (igual à planilha)');
     confere(await page.getByText('Fórmula dentro das faixas de referência.').isVisible(), 'RIP dentro das faixas');
+    confere(await page.getByTestId('dicaNucleoFormula').count() === 0, 'com o núcleo cadastrado, a Nova fórmula não mostra mais a dica');
     confere((await page.getByTestId('nut-pb').innerText()).includes('Faixa: 16 a 24%'), 'faixa adequada da PB para RIP embaixo do resultado');
     const cu = await page.getByTestId('nut-cobre').innerText();
     confere(cu.includes('Faixa:') && cu.includes('Incompleto'), 'cobre aparece com faixa e avisa que o núcleo não informou');
@@ -530,7 +551,7 @@ function confere(cond, msg) {
     await page.locator('input[name=entradaKg]').fill('1000');
     await page.getByLabel('Preço de Milho grão moído', { exact: true }).fill('1,30');
     await page.getByLabel('Preço de Farelo de soja', { exact: true }).fill('2,50');
-    await page.getByLabel('Preço de Núcleo TIP (preencha pelo rótulo)', { exact: true }).fill('4');
+    await page.getByLabel('Preço de Meu núcleo RIP', { exact: true }).fill('4');
     // 575 × 1,30 + 275 × 2,50 + 150 × 4 = 2.035,00 → R$ 2,035/kg
     confere((await page.getByTestId('formEntradaFormula').innerText()).includes('2,035'), 'entrada pela fórmula mostra o custo da ração (R$ 2,035/kg)');
     await page.locator('input[name=maoDeObra]').fill('100');
