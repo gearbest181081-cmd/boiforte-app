@@ -2351,6 +2351,119 @@ function confere(cond, msg) {
       await ctxS.close();
     }
 
+    // 34. Painel do administrador (pedido do Luiz, 20/12/2026): todas as contas e os planos, só para o administrador
+    if (nuvemNoBuild) {
+      console.log('34. Painel do administrador: contas e planos, filtro, busca, mudar plano; quem não é administrador não vê');
+      const PASTA_ADM = '/mnt/project-files/painel-admin';
+      const fsa = require('node:fs');
+      const printAdm = fsa.existsSync('/mnt/project-files') ? (n) => { mkdirSync(PASTA_ADM, { recursive: true }); return path.join(PASTA_ADM, n); } : (n) => path.join(FOTOS, n);
+      const cors = { 'Access-Control-Allow-Origin': '*' };
+      const jsonA = (body, status = 200) => (r) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+      const dia = (n) => new Date(Date.now() + n * 86400000).toISOString();
+      const faz = (p) => ({ id: 'f1', nome: 'Fazenda', papel: 'dono', pausado: false, plano: 'basico', usuarios_extras: 0, limite: 2, pessoas: 1, dono: null, fotos_mes: 0, cota_foto: 0, registros: 120, ...p });
+      const contaA = (p) => ({ nome: null, criada_em: dia(-40), ultima_entrada: dia(-1), email_confirmado: true, entrada_por: ['email'], admin: false, termos: VERSAO_LEGAL, termos_em: dia(-40), assinatura: null, coberta_por: null, fazendas: [], pedidos_abertos: 0, ...p });
+      const CONTAS = [
+        contaA({ id: 'c1', email: 'novo.cliente@exemplo.com', criada_em: dia(-1), termos: null, email_confirmado: false }),
+        contaA({ id: 'c2', email: 'maria.teste@exemplo.com', nome: 'Maria Aparecida', criada_em: dia(-24), assinatura: { situacao: 'teste', teste_ate: dia(6), teste_inicio: dia(-24), renovacao_automatica: false, pessoas_extras: 0, meses_contrato: 0, vale: true },
+          fazendas: [faz({ id: 'f-moria', nome: 'Chácara Moriá', plano: 'basico', pessoas: 2, dono: 'maria.teste@exemplo.com' })] }),
+        contaA({ id: 'c3', email: 'jose.pro@exemplo.com', nome: 'José Antônio', assinatura: { situacao: 'ativa', plano: 'pro', pessoas_extras: 1, valor_mensal: 114.8, pago_ate: dia(18), renovacao_automatica: true, meses_contrato: 12, contrato_inicio: dia(-12), contrato_ate: dia(353), primeira_cobranca_em: dia(-12), vale: true },
+          fazendas: [faz({ id: 'f-bv', nome: 'Fazenda Boa Vista', plano: 'pro', usuarios_extras: 1, limite: 3, pessoas: 3, dono: 'jose.pro@exemplo.com', fotos_mes: 37, cota_foto: 150, registros: 2480 })] }),
+        contaA({ id: 'c4', email: 'tiao.vaqueiro@exemplo.com', nome: 'Tião', assinatura: { situacao: 'teste', teste_ate: dia(9), vale: true }, coberta_por: 'Fazenda Boa Vista',
+          fazendas: [faz({ id: 'f-bv', nome: 'Fazenda Boa Vista', papel: 'vaqueiro', plano: 'pro', usuarios_extras: 1, limite: 3, pessoas: 3, dono: 'jose.pro@exemplo.com', cota_foto: 150 })] }),
+        contaA({ id: 'c5', email: 'carlos.basico@exemplo.com', nome: 'Carlos Henrique', criada_em: dia(-90), assinatura: { situacao: 'ativa', plano: 'basico', pessoas_extras: 0, valor_mensal: 59.9, pago_ate: dia(-4), renovacao_automatica: true, meses_contrato: 0, vale: false },
+          fazendas: [faz({ id: 'f-sj', nome: 'Sítio São João', dono: 'carlos.basico@exemplo.com' })], pedidos_abertos: 1 }),
+        contaA({ id: 'c6', email: 'antigo@exemplo.com', nome: 'Pedro Luiz', criada_em: dia(-120), assinatura: { situacao: 'cortesia', pessoas_extras: 0, vale: true },
+          fazendas: [faz({ id: 'f-ip', nome: 'Fazenda Ipê', plano: 'pro', usuarios_extras: 2, limite: 4, pessoas: 4, dono: 'antigo@exemplo.com', fotos_mes: 5, cota_foto: 150 })] }),
+        contaA({ id: 'c7', email: 'chefe@exemplo.com', nome: 'Administrador', admin: true, criada_em: dia(-200), assinatura: { situacao: 'cortesia', plano: 'pro', pessoas_extras: 0, vale: true } }),
+      ];
+      const ID_ADM = '77777777-7777-4777-8777-777777777777';
+      const celularAdm = async (admin) => {
+        const c = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR', acceptDownloads: true });
+        await c.route(/supabase\.co/, (r) => (r.request().method() === 'OPTIONS'
+          ? r.fulfill({ status: 204, headers: { ...cors, 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS' } })
+          : r.abort()));
+        await c.route(/\/rest\/v1\/rpc\/tenho_senha/, jsonA(true));
+        await c.route(/\/rest\/v1\/rpc\/sou_administrador/, jsonA(admin));
+        await c.route(/\/rest\/v1\/rpc\/admin_contas/, admin ? jsonA({ agora: new Date().toISOString(), contas: CONTAS })
+          : jsonA({ code: 'P0001', message: 'Este painel é só do administrador do BoiForteApp.', details: null, hint: null }, 400));
+        await c.addInitScript(([v, versao, id]) => {
+          if (localStorage.getItem('boiforte-sessao')) return;
+          localStorage.setItem('boiforte-sessao', v);
+          localStorage.setItem('boiforte-termos-aceitos', JSON.stringify([{ usuario: id, versao, em: new Date().toISOString(), enviado: true }]));
+          localStorage.setItem('boiforte-oferta-fazenda', JSON.stringify([id]));
+        }, [sessaoFalsa(ID_ADM, admin ? 'chefe@exemplo.com' : 'curioso@exemplo.com'), VERSAO_LEGAL, ID_ADM]);
+        const p = await c.newPage();
+        p.on('pageerror', (e) => erros.push(e.message));
+        p.on('dialog', (d) => d.accept());
+        return [c, p];
+      };
+
+      // administrador: cartão no Menu e item na lista "Conta, equipe e dados"
+      const [ca, pa] = await celularAdm(true);
+      let mudanca = null;
+      await ca.route(/\/rest\/v1\/rpc\/admin_mudar_assinatura/, (r) => { mudanca = r.request().postDataJSON(); return jsonA({ assinatura: { situacao: 'ativa' }, fazendas_mudadas: 1 })(r); });
+      await pa.goto(URL);
+      await pa.getByRole('link', { name: 'Menu', exact: true }).click();
+      await pa.getByTestId('cartaoAdmin').waitFor({ timeout: 10000 });
+      confere(await pa.getByTestId('menu-admin').count() === 1, 'administrador: Painel do administrador no Menu (cartão no alto e item em Conta, equipe e dados)');
+      await pa.getByTestId('cartaoAdmin').click();
+      await pa.getByTestId('resumoAdmin').waitFor({ timeout: 10000 });
+      const resumoTxt = await pa.getByTestId('resumoAdmin').innerText();
+      confere(/Contas\s*7/.test(resumoTxt) && /Pagando\s*1/.test(resumoTxt) && /R\$\s114,80/.test(resumoTxt), 'resumo: 7 contas, 1 pagando em dia e a receita do mês (a atrasada não entra)');
+      confere((await pa.getByTestId('quantasContas').innerText()).startsWith('7 contas'), 'lista com todas as contas');
+      const cartaoJose = pa.getByTestId('conta-jose.pro@exemplo.com');
+      confere(/Pro \+ 1 pessoa · R\$\s114,80\/mês/.test(await cartaoJose.innerText()) && /contrato de 12 meses/.test(await cartaoJose.innerText()), 'cada conta mostra o plano, o valor e o contrato');
+      confere(/Fazenda Boa Vista · dono · plano Pro · 3 de 3 pessoas · 37 de 150 fotos no mês/.test(await cartaoJose.innerText()), 'e as fazendas com plano, equipe e fotos do mês');
+      confere(/A fazenda Fazenda Ipê está no Pro \(com IA\) sem assinatura paga|está no Pro/.test(await pa.getByTestId('conta-antigo@exemplo.com').innerText()) === false, 'cortesia antiga sem plano não acusa diferença');
+      confere(/Pagamento atrasado|pagamento atrasado/.test(await pa.getByTestId('conta-carlos.basico@exemplo.com').innerText()), 'pagamento atrasado aparece');
+      await pa.screenshot({ path: printAdm('1-painel-do-administrador.png'), fullPage: true });
+
+      // filtro e busca
+      await pa.getByTestId('filtrosAdmin').getByRole('radio', { name: /^Em teste/ }).click();
+      confere((await pa.getByTestId('quantasContas').innerText()).startsWith('1 conta') && await pa.getByTestId('conta-maria.teste@exemplo.com').count() === 1, 'filtro "Em teste": só quem está no teste grátis');
+      await pa.getByTestId('filtrosAdmin').getByRole('radio', { name: /^Todas/ }).click();
+      await pa.locator('input[name=buscaAdmin]').fill('boa vista');
+      await pa.waitForTimeout(200);
+      confere((await pa.getByTestId('quantasContas').innerText()).startsWith('2 contas'), 'busca pela fazenda acha o dono e o vaqueiro');
+      await pa.locator('input[name=buscaAdmin]').fill('moria');
+      await pa.getByTestId('conta-maria.teste@exemplo.com').waitFor();
+      confere((await pa.getByTestId('quantasContas').innerText()).startsWith('1 conta'), 'busca sem acento ("moria" acha Chácara Moriá)');
+
+      // planilha
+      const [dl] = await Promise.all([pa.waitForEvent('download'), pa.getByRole('button', { name: /Baixar planilha/ }).click()]);
+      confere(/^contas-boiforteapp-\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename()), `Baixar planilha: ${dl.suggestedFilename()}`);
+
+      // mudar plano: a Maria pagou o Pro mês a mês
+      const cartaoMaria = pa.getByTestId('conta-maria.teste@exemplo.com');
+      await cartaoMaria.getByRole('button', { name: 'Mudar plano' }).click();
+      await cartaoMaria.getByTestId('formPlano').waitFor();
+      await cartaoMaria.getByRole('radio', { name: /^Pagando/ }).click();
+      await cartaoMaria.getByRole('radio', { name: /^Pro/ }).click();
+      await cartaoMaria.getByRole('radio', { name: /^Mês a mês/ }).click();
+      const resumoM = await cartaoMaria.getByTestId('resumoMudanca').innerText();
+      confere(/pagando o Pro, R\$\s109,90 por mês, mês a mês/.test(resumoM) && /A fazenda Chácara Moriá fica no Pro/.test(resumoM), 'antes de salvar, mostra o que vai mudar (valor da tabela e a fazenda junto)');
+      await cartaoMaria.screenshot({ path: printAdm('2-mudar-plano.png') });
+      await cartaoMaria.getByRole('button', { name: 'Salvar' }).click();
+      await pa.getByText('Pronto: assinatura de maria.teste@exemplo.com mudou').waitFor({ timeout: 10000 });
+      confere(mudanca?.p_usuario === 'c2' && mudanca?.p_situacao === 'ativa' && mudanca?.p_plano === 'pro' && mudanca?.p_valor === 109.9
+        && /T23:59:59-03:00$/.test(mudanca?.p_pago_ate ?? '') && mudanca?.p_meses_contrato === 0 && mudanca?.p_aplicar_fazendas === true, 'Salvar manda ao servidor: Pro, R$ 109,90, pago até o fim do dia, levar para a fazenda');
+      await ca.close();
+
+      // quem não é administrador: nada no Menu e, mesmo abrindo o endereço, o servidor recusa
+      const [cn, pn] = await celularAdm(false);
+      await pn.goto(URL);
+      await pn.getByRole('link', { name: 'Menu', exact: true }).click();
+      await pn.getByTestId('cartaoSuporte').waitFor();
+      await pn.waitForTimeout(800);
+      confere(await pn.getByTestId('cartaoAdmin').count() === 0 && await pn.getByTestId('menu-admin').count() === 0, 'quem não é administrador não vê o painel no Menu');
+      await pn.goto(URL + '#/admin');
+      await pn.getByTestId('erroAdmin').waitFor({ timeout: 10000 });
+      confere((await pn.getByTestId('erroAdmin').innerText()).includes('só do administrador'), 'abrindo o endereço direto, o servidor recusa e a tela explica');
+      confere(await pn.getByTestId('resumoAdmin').count() === 0, 'e nenhuma conta aparece');
+      await pn.screenshot({ path: printAdm('3-quem-nao-e-administrador.png') });
+      await cn.close();
+    }
+
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));
   } catch (e) {
     console.log('ERRO: ' + e.message);
