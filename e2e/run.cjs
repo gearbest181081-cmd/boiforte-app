@@ -2442,7 +2442,8 @@ function confere(cond, msg) {
       await cartaoMaria.getByRole('radio', { name: /^Mês a mês/ }).click();
       const resumoM = await cartaoMaria.getByTestId('resumoMudanca').innerText();
       confere(/pagando o Pro, R\$\s109,90 por mês, mês a mês/.test(resumoM) && /A fazenda Chácara Moriá fica no Pro/.test(resumoM), 'antes de salvar, mostra o que vai mudar (valor da tabela e a fazenda junto)');
-      await cartaoMaria.screenshot({ path: printAdm('2-mudar-plano.png') });
+      // o cartão é mais alto que a tela: sem isso a barra verde do topo sai no meio do print
+      await cartaoMaria.screenshot({ path: printAdm('2-mudar-plano.png'), style: '.topo { position: static !important; }' });
       await cartaoMaria.getByRole('button', { name: 'Salvar' }).click();
       await pa.getByText('Pronto: assinatura de maria.teste@exemplo.com mudou').waitFor({ timeout: 10000 });
       confere(mudanca?.p_usuario === 'c2' && mudanca?.p_situacao === 'ativa' && mudanca?.p_plano === 'pro' && mudanca?.p_valor === 109.9
