@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, exportarBackup, lerArquivoBackup, lerConfig, lerConfigFin } from '../db';
+import { db, exportarBackup, lerArquivoBackup, lerConfig, lerConfigFin, MODO_EXEMPLO } from '../db';
 import { ComoInstalar } from '../components/Instalar';
-import { BotaoExemplo, MenuFuncoes, useRolarAoAbrir } from '../components/MenuFuncoes';
+import { MenuFuncoes, useRolarAoAbrir } from '../components/MenuFuncoes';
+import { BotaoExemplo, BotaoSairDoExemplo } from '../components/Exemplo';
 import { apagarTodosOsDados, trocarPeloArquivo } from '../lixeira';
 import { desligarFazenda, fazendaLigada } from '../nuvem/sinc';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
@@ -87,20 +88,37 @@ export function Mais() {
 
         <div className="cartao" id="aj-copia">
           <h3>Cópia de segurança</h3>
-          <p className="mudo">{nuvem?.fazenda
-            ? 'Os dados também ficam guardados na nuvem. Se quiser, faça uma cópia em arquivo e guarde no seu WhatsApp ou e-mail.'
-            : 'Os dados ficam só neste celular. Faça uma cópia toda semana e mande para o seu WhatsApp ou e-mail.'} {espaco}</p>
-          <div className="botoes">
-            <button className="btn" onClick={baixar}>Fazer cópia</button>
-            <button className="btn sec" onClick={() => arquivo.current?.click()}>Restaurar cópia</button>
-          </div>
-          <input ref={arquivo} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) restaurar(f); e.target.value = ''; }} />
+          {MODO_EXEMPLO ? (
+            // a cópia é dos dados de verdade: no exemplo ela sairia com os dados do exemplo (e restaurar iria para dentro dele)
+            <p className="mudo" data-testid="copiaNoExemplo">Você está no exemplo. A cópia de segurança é dos seus dados de verdade: saia do exemplo para fazer ou restaurar a cópia.</p>
+          ) : (
+            <>
+              <p className="mudo">{nuvem?.fazenda
+                ? 'Os dados também ficam guardados na nuvem. Se quiser, faça uma cópia em arquivo e guarde no seu WhatsApp ou e-mail.'
+                : 'Os dados ficam só neste celular. Faça uma cópia toda semana e mande para o seu WhatsApp ou e-mail.'} {espaco}</p>
+              <div className="botoes">
+                <button className="btn" onClick={baixar}>Fazer cópia</button>
+                <button className="btn sec" onClick={() => arquivo.current?.click()}>Restaurar cópia</button>
+              </div>
+              <input ref={arquivo} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) restaurar(f); e.target.value = ''; }} />
+            </>
+          )}
         </div>
 
         <div className="cartao" id="aj-exemplo">
           <h3>Conhecer o app</h3>
-          <p className="mudo">Carrega uma fazenda de exemplo com dois lotes (um pelo peso médio e outro por brinco), para você ver os gráficos e avisos.</p>
-          <BotaoExemplo />
+          {MODO_EXEMPLO ? (
+            <>
+              <p className="mudo">Você está no exemplo. Quando quiser, saia: o exemplo é apagado e os seus dados voltam do jeito que estavam.</p>
+              <BotaoSairDoExemplo />
+            </>
+          ) : (
+            <>
+              {/* a 1ª frase aparece no vídeo de ajuda "lixeira": mudou, regrave o vídeo */}
+              <p className="mudo">Carrega uma fazenda de exemplo com dois lotes (um pelo peso médio e outro por brinco), para você ver os gráficos e avisos. Ela fica separada da sua: o que mexer lá não muda os seus dados nem vai para a nuvem.</p>
+              <BotaoExemplo />
+            </>
+          )}
         </div>
 
         <details className="cartao" id="aj-voz">
@@ -119,7 +137,8 @@ export function Mais() {
         <div className="cartao" id="aj-sobre">
           <h3>Sobre</h3>
           <p className="mudo">BoiForteApp versão 0.4. Rebanho e pesagens, nutrição e estoque, financeiro, sanidade, relatórios, simulações, nuvem com equipe, leitura por foto e balança Bluetooth.</p>
-          <button className="btn perigo pequeno" onClick={apagarTudo}>Apagar todos os dados</button>
+          {/* no exemplo, quem apaga é o "Sair do exemplo" (e os dados de verdade nem estão abertos) */}
+          {!MODO_EXEMPLO && <button className="btn perigo pequeno" onClick={apagarTudo}>Apagar todos os dados</button>}
         </div>
       </main>
     </>

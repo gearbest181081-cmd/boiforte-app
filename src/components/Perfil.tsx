@@ -5,6 +5,7 @@ import { PAPEIS } from '../nuvem/esquema';
 import { nomeParaMostrar, useSessao } from '../nuvem/sessao';
 import { useEstadoNuvem } from '../nuvem/useNuvem';
 import { useAviso } from './ui';
+import { MODO_EXEMPLO } from '../db';
 
 const ABRIR_PERFIL = 'boiforte-abrir-perfil';
 /** Abre o quadro da conta de qualquer lugar (ex.: "Minha conta" no Menu). */
@@ -62,7 +63,9 @@ export function Perfil() {
               {f ? (
                 <><span>🏡 <b>{f.nome}</b> · {PAPEIS[f.papel].nome}</span>
                   <span className="mudo">{est?.rodando ? 'Sincronizando…' : est?.pendentes ? `${est.pendentes} alteração(ões) esperando internet` : est?.erros.length ? 'Há registros recusados' : 'Tudo salvo na nuvem'}</span></>
-              ) : <span className="mudo">Os dados estão só neste celular. Ligue à nuvem para guardar fora dele e trabalhar com a equipe.</span>}
+              ) : MODO_EXEMPLO
+                ? <span className="mudo">🧪 Você está no exemplo: nada dele vai para a nuvem nem para a sua fazenda.</span>
+                : <span className="mudo">Os dados estão só neste celular. Ligue à nuvem para guardar fora dele e trabalhar com a equipe.</span>}
             </div>
             <Link to="/nuvem" className="btn largo" onClick={() => setAberto(false)}>{f ? 'Nuvem e equipe' : 'Ligar à nuvem'}</Link>
             <button className="btn sec largo" style={{ marginTop: 10 }} onClick={trocarSenha}>Trocar minha senha</button>

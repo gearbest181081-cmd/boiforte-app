@@ -1,7 +1,7 @@
 // Sincronização com a nuvem. O celular continua sendo o lugar onde se trabalha (funciona sem sinal);
 // quando tem internet, envia o que mudou e baixa o que outras pessoas da equipe lançaram.
 // Conflito: vale a última gravação que chegou ao servidor. O servidor confere e pode corrigir tudo.
-import { COPIA_INTEIRA, db, guardarCopiaInteira, semAnotar, SO_DO_SERVIDOR, TABELAS, type Pendente } from '../db';
+import { COPIA_INTEIRA, db, guardarCopiaInteira, MODO_EXEMPLO, semAnotar, SO_DO_SERVIDOR, TABELAS, type Pendente } from '../db';
 import { ORDEM_SINC, trocarReferencias, type Papel } from './esquema';
 
 /**
@@ -48,6 +48,8 @@ export async function lerEstado<T>(chave: string): Promise<T | undefined> {
 async function gravarEstado(chave: string, valor: unknown) { await db.sincEstado.put({ chave, valor }); }
 
 export const fazendaLigada = () => lerEstado<FazendaNuvem>('fazenda');
+/** Recusa de ligar a nuvem dentro do exemplo. */
+export const NA_NUVEM_NAO_NO_EXEMPLO = 'Você está no exemplo. Saia do exemplo antes de usar a nuvem.';
 
 /** Há dados no celular? (para não misturar fazendas sem querer). O que está na lixeira também conta. */
 export async function temDadosLocais(): Promise<boolean> {
@@ -61,6 +63,8 @@ export async function temDadosLocais(): Promise<boolean> {
  * "baixar": o celular é limpo e recebe os dados da fazenda (entrar numa equipe).
  */
 export async function ligarFazenda(f: FazendaNuvem, modo: 'enviar' | 'baixar') {
+  // No exemplo (banco separado, src/exemplo.ts) nada vai para a nuvem nem desce dela.
+  if (MODO_EXEMPLO) throw new Error(NA_NUVEM_NAO_NO_EXEMPLO);
   await semAnotar(TABS_SINC, async () => {
     // O que estava no celular fica numa cópia inteira na lixeira (volta só fora da nuvem, para não ir para a fazenda).
     if (modo === 'baixar') await guardarCopiaInteira('entrar_fazenda', f.nome);

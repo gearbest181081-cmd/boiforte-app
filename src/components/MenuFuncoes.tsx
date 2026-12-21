@@ -1,13 +1,11 @@
 // Menu com todas as funções (tela Menu) e os atalhos do Início. A lista fica em src/menu.ts.
 import { useEffect, useId, useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ajusteDoMenu, atalhosDoInicio, itensVisiveis, procurarNoMenu, SECOES, type ItemMenu } from '../menu';
 import { usePapel } from '../nuvem/useNuvem';
 import { useSessao } from '../nuvem/sessao';
-import { fazendaLigada } from '../nuvem/sinc';
-import { carregarExemplo } from '../exemplo';
 import { abrirPerfil } from './Perfil';
-import { Entrada, useAviso } from './ui';
+import { Entrada } from './ui';
 
 /** Lista de todas as funções, por assunto, com a busca no alto (escrevendo ou falando). */
 export function MenuFuncoes() {
@@ -113,15 +111,3 @@ export function Atalhos() {
   );
 }
 
-/** Carrega a fazenda de exemplo (só fora da nuvem, para não misturar com a fazenda de verdade). */
-export function BotaoExemplo({ className = 'btn sec largo', children = 'Carregar exemplo' }: { className?: string; children?: string }) {
-  const aviso = useAviso();
-  const nav = useNavigate();
-  const carregar = async () => {
-    if (await fazendaLigada()) return aviso('O exemplo é só para conhecer o app. Desligue da nuvem antes, para ele não ir para a fazenda.', true);
-    await carregarExemplo();
-    aviso('Exemplo carregado.');
-    nav('/');
-  };
-  return <button type="button" className={className} onClick={carregar}>{children}</button>;
-}
