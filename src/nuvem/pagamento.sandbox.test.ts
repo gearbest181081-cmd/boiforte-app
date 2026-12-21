@@ -271,8 +271,11 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
   it('sair do contrato de 12 meses no cartão: para a renovação e cobra o custo de saída', async () => {
     const u = await assinanteNoCartao('saida', 'm12');
     const sub = (await contratacao(u))!;
+    // Nos 7 primeiros dias a saída não custa nada (desistência): finge que o contrato começou há 40 dias (2ª parcela).
+    await q(`update public.assinaturas set contrato_inicio = now() - interval '40 days' where usuario_id = $1`, [u]);
     const r = await acaoDoApp(d, u, { acao: 'cancelar' });
     relato.push(['Sair do contrato', r.mensagem]);
+    expect(r.mensagem).toMatch(/Custo de saída do contrato: R\$ 16,67/); // (59,90 − 49,90) × 2 × 10 ÷ 12
     expect(r.protocolo).toMatch(/^BF-/);
     const [saida] = await q<{ id: string; valor: string }>(`select b.id, b.valor from public.cobrancas b join public.contratacoes c on c.id = b.contratacao
       where b.usuario_id = $1 and c.tipo = 'saida'`, [u]);
