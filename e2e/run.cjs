@@ -2505,6 +2505,12 @@ function confere(cond, msg) {
       // a lista do Menu só aparece depois de ler o papel da pessoa, que pode vir depois do cartão
       const itemAdmin = await pa.getByTestId('menu-admin').waitFor({ timeout: 10000 }).then(() => true, () => false);
       confere(itemAdmin && await pa.getByTestId('menu-admin').count() === 1, 'administrador: Painel do administrador no Menu (cartão no alto e item em Conta, equipe e dados)');
+      // e no quadro da conta (botão redondo do topo), junto de Assinatura e Meus dados (pedido do Luiz, 21/12/2026)
+      await pa.getByRole('button', { name: /^Perfil de/ }).click();
+      const noPerfil = await pa.getByTestId('perfilAdmin').waitFor({ timeout: 10000 }).then(() => true, () => false);
+      confere(noPerfil && await pa.getByTestId('perfilAdmin').getAttribute('href') === '#/admin', 'administrador: botão Painel do administrador no quadro da conta, junto de Assinatura e Meus dados');
+      await pa.locator('.perfil').screenshot({ path: printAdm('4-botao-no-quadro-da-conta.png') });
+      await pa.locator('.perfil').getByRole('button', { name: 'Fechar' }).click();
       await pa.getByTestId('cartaoAdmin').click();
       await pa.getByTestId('resumoAdmin').waitFor({ timeout: 10000 });
       const resumoTxt = await pa.getByTestId('resumoAdmin').innerText();
@@ -2557,6 +2563,11 @@ function confere(cond, msg) {
       await pn.getByTestId('menu-privacidade').waitFor({ timeout: 10000 }); // a lista do Menu já apareceu (o admin viria logo antes)
       await pn.waitForTimeout(800);
       confere(await pn.getByTestId('cartaoAdmin').count() === 0 && await pn.getByTestId('menu-admin').count() === 0, 'quem não é administrador não vê o painel no Menu');
+      await pn.getByRole('button', { name: /^Perfil de/ }).click();
+      await pn.locator('.perfil').getByText('Meus dados').waitFor();
+      await pn.waitForTimeout(800);
+      confere(await pn.getByTestId('perfilAdmin').count() === 0, 'nem no quadro da conta');
+      await pn.locator('.perfil').getByRole('button', { name: 'Fechar' }).click();
       await pn.goto(URL + '#/admin');
       await pn.getByTestId('erroAdmin').waitFor({ timeout: 10000 });
       confere((await pn.getByTestId('erroAdmin').innerText()).includes('só do administrador'), 'abrindo o endereço direto, o servidor recusa e a tela explica');
