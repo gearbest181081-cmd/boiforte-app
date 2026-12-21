@@ -46,6 +46,7 @@ import { Legal, LegalDoc } from './pages/Legal';
 import { MeusDados } from './pages/MeusDados';
 import { Assinatura } from './pages/Assinatura';
 import { AvisoCookies } from './components/AvisoCookies';
+import { ControleAssinatura } from './components/AvisoAssinatura';
 
 export function App() {
   return (
@@ -55,6 +56,7 @@ export function App() {
         <SessaoProvider>
           <Porta>
             <SincAutomatica />
+            <ControleAssinatura />
             <OferecerFazenda />
             <RoloNoTopo />
             <ErroNaTela>

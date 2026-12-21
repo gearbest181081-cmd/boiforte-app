@@ -5,9 +5,9 @@
 // a cada 10 minutos e depois de cada pagamento.
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
-import { assinaturaGuardada, avisoDaAssinatura, avisoJaRegistrado, guardarAssinatura, marcarAvisoRegistrado } from '../assinatura';
+import { assinaturaGuardada, avisoDaAssinatura, avisoJaRegistrado, avisoParaLoja, guardarAssinatura, marcarAvisoRegistrado } from '../assinatura';
 import { definirParada, estaParada, ouvirParada, assinaturaParada } from '../bloqueio';
-import { emAppDeLoja, semConviteParaAssinar } from '../loja';
+import { emAppDeLoja } from '../loja';
 import { minhaAssinatura, nuvemConfigurada, registrarAvisoAssinatura, type AssinaturaServidor } from '../nuvem/cliente';
 import { useSessao } from '../nuvem/sessao';
 import { useEstadoNuvem } from '../nuvem/useNuvem';
@@ -128,7 +128,7 @@ export function AvisoAssinatura() {
   return (
     <Link to="/assinatura" className={`alerta ${aviso.nivel}`} style={{ textDecoration: 'none' }} data-testid="avisoAssinatura">
       <span className="ic">{aviso.tipo === 'renovacao' ? '🔁' : '⏳'}</span>
-      <div><b>{aviso.titulo}</b>{emAppDeLoja() ? semConviteParaAssinar(aviso.texto) : aviso.texto}</div>
+      <div><b>{aviso.titulo}</b>{emAppDeLoja() ? avisoParaLoja(aviso).texto : aviso.texto}</div>
       <span className="alerta-seta" aria-hidden="true">›</span>
     </Link>
   );

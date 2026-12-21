@@ -378,17 +378,24 @@ begin
   perform bf_privado.mudar_assinatura(u, 'cliente', motivo, a);
 end $$;
 
--- Liga ou desliga a renovação automática (só de assinatura ativa e ainda paga). Assinatura paga pela Asaas muda pela
--- função de pagamento (tela Minha assinatura), que cancela na Asaas na hora.
+-- Liga ou desliga a renovação automática (só de assinatura ativa e ainda paga). Pela Asaas:
+--   * no contrato de 12/24 meses, desligar = parar no fim do contrato: as parcelas que faltam continuam e, depois da
+--     última paga, a tarefa diária cancela na Asaas (sem custo de saída). Ligar de novo vale enquanto não cancelou.
+--   * mês a mês: cancelar passa pela função de pagamento (tela Minha assinatura), que cancela na Asaas na hora.
 create or replace function public.mudar_renovacao(p_ligar boolean) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare u uuid := public.bf_exigir_login(); a public.assinaturas;
+declare u uuid := public.bf_exigir_login(); a public.assinaturas; c public.contratacoes;
 begin
   perform public.bf_limite('renovacao', 10, 3600);
   select * into a from public.assinaturas where usuario_id = u for update;
   if a.usuario_id is null or a.situacao <> 'ativa' then perform public.bf_erro('Você não tem assinatura ativa.'); end if;
-  if a.asaas_contratacao is not null or (p_ligar and a.forma_pagamento is not null) then
-    perform public.bf_erro('Atualize o app: a renovação desta assinatura muda em Minha assinatura.');
+  if a.asaas_contratacao is not null then
+    select * into c from public.contratacoes where id = a.asaas_contratacao;
+    if not (coalesce(a.meses_contrato, 0) > 0 and a.contrato_ate > now() and c.tipo in ('assinatura', 'avista') and c.prazo <> 'mensal') then
+      perform public.bf_erro('Atualize o app: a renovação desta assinatura muda em Minha assinatura.');
+    end if;
+  elsif p_ligar and a.forma_pagamento is not null then
+    perform public.bf_erro('A cobrança automática já foi cancelada. Para continuar, escolha o plano de novo em Minha assinatura.');
   end if;
   if p_ligar and (a.pago_ate is not null and a.pago_ate <= now()) then
     perform public.bf_erro('O período pago já acabou. Assine de novo em Minha assinatura.');
@@ -959,6 +966,10 @@ language sql stable security definer set search_path = public, pg_temp as $$
   from public.avisos_para_enviar('email') v
   join public.assinaturas a on a.usuario_id = v.usuario_id
   left join public.contratacoes c on c.id = a.asaas_contratacao
+  -- Quem é da equipe de uma fazenda liberada e não cadastrou pagamento não paga nada: não recebe o aviso do fim do teste.
+  where not (v.tipo = 'fim_teste' and a.asaas_contratacao is null
+             and exists (select 1 from public.membros m where m.usuario_id = v.usuario_id and m.papel <> 'dono' and not m.bloqueado
+                           and bf_privado.fazenda_liberada(m.fazenda_id)))
 $$;
 
 -- Fim do contrato: a função já mudou o valor na Asaas para o mês a mês.
@@ -966,6 +977,17 @@ create or replace function public.pagamento_fim_contrato(p_id text, p_valor nume
 language sql security definer set search_path = public, pg_temp as $$
   update public.contratacoes set prazo = 'mensal', valor = p_valor, valor_mes = p_valor, valor_asaas_pendente = null where id = p_id and tipo = 'assinatura'
 $$;
+
+-- Contrato que termina sem renovar (a pessoa desligou a renovação): encerra aqui; a função cancela na Asaas em seguida
+-- (se falhar, a lista 'cancelar' da tarefa diária tenta de novo).
+create or replace function public.pagamento_parar_no_fim(p_id text) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare u uuid;
+begin
+  select a.usuario_id into u from public.assinaturas a where a.asaas_contratacao = p_id and not a.renovacao_automatica;
+  if u is null then return; end if;
+  perform bf_privado.parar_na_asaas(u, 'fim_do_contrato_sem_renovar');
+end $$;
 
 -- O que a tarefa diária da função precisa fazer.
 create or replace function public.pagamento_tarefas() returns jsonb
@@ -975,7 +997,12 @@ language sql stable security definer set search_path = public, pg_temp as $$
     'fim_contrato', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'usuario', c.usuario_id, 'valor', c.valor_sem_contrato)), '[]'::jsonb)
        from public.contratacoes c join public.assinaturas a on a.asaas_contratacao = c.id
        where c.tipo = 'assinatura' and c.prazo <> 'mensal' and c.contrato_ate is not null and c.valor_sem_contrato is not null
-         and c.contrato_ate <= now() + interval '35 days' and a.pago_ate >= c.contrato_ate - interval '1 day'),
+         and c.contrato_ate <= now() + interval '35 days' and a.pago_ate >= c.contrato_ate - interval '1 day' and a.renovacao_automatica),
+    -- contrato com a renovação desligada: depois da última parcela paga (ou do fim do contrato à vista), para na Asaas
+    'parar_fim', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'tipo', c.tipo)), '[]'::jsonb)
+       from public.contratacoes c join public.assinaturas a on a.asaas_contratacao = c.id
+       where not a.renovacao_automatica and c.contrato_ate is not null and c.prazo <> 'mensal'
+         and ((c.tipo = 'assinatura' and a.pago_ate >= c.contrato_ate - interval '1 day') or (c.tipo = 'avista' and c.contrato_ate <= now()))),
     -- boleto à vista no fim: continua mês a mês no boleto (a pessoa pode escolher outra coisa antes)
     'renovar_avista', (select coalesce(jsonb_agg(jsonb_build_object('usuario', c.usuario_id, 'plano', c.plano, 'extras', c.extras,
          'vencimento', (c.contrato_ate at time zone 'America/Sao_Paulo')::date)), '[]'::jsonb)
@@ -1060,7 +1087,7 @@ revoke execute on function public.pode_usar_foto(uuid), public.pode_usar_consult
   public.pagamento_diferenca(uuid, jsonb), public.pagamento_valor_enviado(text, numeric), public.pagamento_cobranca(jsonb),
   public.pagamento_assinatura_asaas(text, text, boolean), public.pagamento_pix(text, text), public.pagamento_cancelado(uuid, jsonb),
   public.pagamento_desistencia(uuid, jsonb), public.pagamento_tentativa_cartao(text), public.pagamento_evento_novo(text, text, text, text),
-  public.pagamento_evento_feito(text, text), public.pagamento_avisos(), public.pagamento_fim_contrato(text, numeric), public.pagamento_tarefas(),
+  public.pagamento_evento_feito(text, text), public.pagamento_avisos(), public.pagamento_fim_contrato(text, numeric), public.pagamento_parar_no_fim(text), public.pagamento_tarefas(),
   public.pagamento_limite(uuid, text, integer, integer), public.bf_conta_apagada(), public.apagar_registros_vencidos()
   from public, anon, authenticated;
 grant execute on function public.pode_usar_foto(uuid), public.pode_usar_consultor(uuid), public.plano_da_fazenda(uuid),
@@ -1071,6 +1098,6 @@ grant execute on function public.pagamento_conta(uuid), public.pagamento_cliente
   public.pagamento_diferenca(uuid, jsonb), public.pagamento_valor_enviado(text, numeric), public.pagamento_cobranca(jsonb),
   public.pagamento_assinatura_asaas(text, text, boolean), public.pagamento_pix(text, text), public.pagamento_cancelado(uuid, jsonb),
   public.pagamento_desistencia(uuid, jsonb), public.pagamento_tentativa_cartao(text), public.pagamento_evento_novo(text, text, text, text),
-  public.pagamento_evento_feito(text, text), public.pagamento_avisos(), public.pagamento_fim_contrato(text, numeric), public.pagamento_tarefas(),
+  public.pagamento_evento_feito(text, text), public.pagamento_avisos(), public.pagamento_fim_contrato(text, numeric), public.pagamento_parar_no_fim(text), public.pagamento_tarefas(),
   public.pagamento_limite(uuid, text, integer, integer), public.apagar_registros_vencidos()
   to service_role;

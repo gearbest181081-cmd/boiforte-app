@@ -11,6 +11,7 @@ import { lerFoto, nuvemConfigurada } from '../nuvem/cliente';
 import { useEstadoNuvem } from '../nuvem/useNuvem';
 import { prepararFoto } from './Foto';
 import { AvisoIA, useOnline } from './ui';
+import { esquecerPlanoDasFazendas, faltaPro, OfertaPro, usePlanoDaFazenda } from './OfertaPro';
 import { ArquivoBloqueado, BYTES_ASSINATURA, conferirXmlNota, EH_IMAGEM, tipoReal } from '../tipoArquivo';
 import { MAX_PDF } from '../pdfSeguro';
 import type { LeituraNota } from '../../supabase/functions/_shared/foto';
@@ -29,16 +30,24 @@ export function ImportarNota({ aoLer }: { aoLer: (d: DadosNota, via: ViaNota) =>
   // imagem guardada para mandar à IA quando o celular não conseguiu ler sozinho
   const [paraIA, setParaIA] = useState<{ imagem: string; motivo: string } | null>(null);
   const [usouIA, setUsouIA] = useState(false);
+  const [oferta, setOferta] = useState(false);
   const ligada = nuvemConfigurada() && !!est?.fazenda;
+  const plano = usePlanoDaFazenda(est?.fazenda?.id);
 
-  const lerComIA = async (imagem: string) => {
+  const lerComIA = async (imagem: string, motivo = 'Esta nota precisa da leitura pela IA.') => {
+    // No teste grátis e no Básico: oferece o Pro em vez de mandar para a IA (quem confere é o servidor).
+    if (plano && plano !== 'pro') { setParaIA({ imagem, motivo }); setOferta(true); return; }
     setLendo('Lendo a nota com a IA…'); setErro(null);
     try {
       const r = await lerFoto<LeituraNota>(est!.fazenda!.id, 'nota', imagem, 'image/jpeg');
       if (!r.legivel) throw new Error('Não consegui ler esta nota. Tente uma foto mais nítida, de frente e com boa luz.');
-      setParaIA(null); setUsouIA(true);
+      setParaIA(null); setUsouIA(true); setOferta(false);
       aoLer(interpretarNota(notaDaIA(r)), 'ia');
-    } catch (e) { setErro({ msg: (e as Error).message, bloqueado: false }); }
+    } catch (e) {
+      const m = (e as Error).message;
+      if (faltaPro(m)) { esquecerPlanoDasFazendas(); setParaIA({ imagem, motivo }); setOferta(true); }
+      else setErro({ msg: m, bloqueado: false });
+    }
     finally { setLendo(null); }
   };
 
@@ -61,7 +70,7 @@ export function ImportarNota({ aoLer }: { aoLer: (d: DadosNota, via: ViaNota) =>
         if (pdfSemTexto(pdf.trechos)) {
           const imagem = await pdf.imagemPagina1();
           setLendo(null);
-          if (ligada && online) return void (await lerComIA(imagem));
+          if (ligada && online) return void (await lerComIA(imagem, 'Este PDF é uma nota escaneada (é uma imagem, sem texto).'));
           setParaIA({ imagem, motivo: 'Este PDF é uma nota escaneada (é uma imagem, sem texto).' });
           return;
         }
@@ -71,7 +80,7 @@ export function ImportarNota({ aoLer }: { aoLer: (d: DadosNota, via: ViaNota) =>
         if (!d.cabecas || !d.precoCab) setParaIA({ imagem: await pdf.imagemPagina1(), motivo: `Não achei na nota: ${d.faltando.join(', ')}.` });
       } else if (EH_IMAGEM.has(tipo)) {
         const imagem = await prepararFoto(a, 2000); // redesenhada no celular: vai só a imagem
-        if (ligada && online) return void (await lerComIA(imagem));
+        if (ligada && online) return void (await lerComIA(imagem, 'Foto da nota precisa da leitura pela IA.'));
         setParaIA({ imagem, motivo: 'Foto da nota precisa da leitura pela IA.' });
       } else if (parecePdf) {
         throw new ArquivoBloqueado('Este arquivo não é um PDF de verdade: só o nome diz que é. Por segurança, o app não abriu.', 'nao_e_pdf');
@@ -102,13 +111,14 @@ export function ImportarNota({ aoLer }: { aoLer: (d: DadosNota, via: ViaNota) =>
           <b>{paraIA.motivo}</b>
           {ligada
             ? <>A Inteligência Artificial do plano Pro pode ler a nota (precisa de internet).
-              <button className="btn sec pequeno" style={{ marginTop: 8 }} disabled={!online || !!lendo} onClick={() => lerComIA(paraIA.imagem)}>
+              <button className="btn sec pequeno" style={{ marginTop: 8 }} disabled={!online || !!lendo} onClick={() => lerComIA(paraIA.imagem, paraIA.motivo)}>
                 {online ? 'Ler a nota com a IA' : 'Ler com a IA (precisa de internet)'}
               </button></>
             : <>Para ler nota em imagem, o app usa a Inteligência Artificial do plano Pro, com a nuvem ligada. Enquanto isso, digite os dados abaixo.
               {nuvemConfigurada() && <button className="btn sec pequeno" style={{ marginTop: 8 }} onClick={() => nav('/nuvem')}>Ligar a nuvem</button>}</>}
         </div></div>
       )}
+      {oferta && <OfertaPro oQue="nota" aoFechar={() => setOferta(false)} />}
       {usouIA && <AvisoIA />}
     </div>
   );

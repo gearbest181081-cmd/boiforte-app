@@ -243,6 +243,68 @@ describe('cancelar e desistir', () => {
   });
 });
 
+describe('parar no fim do contrato e trava por fazenda', () => {
+  it('contrato pela Asaas: desligar a renovação mantém as parcelas e, depois da última paga, para sem custo', async () => {
+    const u = await contaEmTeste('fimcontrato@e');
+    await configurar(u, 'sub_fim1', { prazo: 'm12', valor: 49.9, valor_mes: 49.9 });
+    await cobranca(u, 'pay_fim1', 'sub_fim1', 'CONFIRMED', { valor: 49.9 });
+    // mês a mês pela Asaas não muda por aqui (vai pela função), mas o contrato pode parar no fim
+    const a = await s.rpc<Assinatura>(u, 'mudar_renovacao', { p_ligar: false });
+    expect(a).toMatchObject({ renovacao_automatica: false, vai_cobrar: true, pela_asaas: true });
+    let t = await servico<{ parar_fim: unknown[]; fim_contrato: unknown[] }>('pagamento_tarefas');
+    expect(t.parar_fim).not.toContainEqual(expect.objectContaining({ id: 'sub_fim1' }));
+    // ligar de novo enquanto o contrato anda
+    expect((await s.rpc<Assinatura>(u, 'mudar_renovacao', { p_ligar: true })).renovacao_automatica).toBe(true);
+    await s.rpc(u, 'mudar_renovacao', { p_ligar: false });
+    // última parcela paga: o período vai até o fim do contrato
+    await q(`update public.assinaturas set pago_ate = contrato_ate where usuario_id = $1`, [u]);
+    t = await servico('pagamento_tarefas');
+    expect(t.parar_fim).toContainEqual({ id: 'sub_fim1', tipo: 'assinatura' });
+    expect(t.fim_contrato).not.toContainEqual(expect.objectContaining({ id: 'sub_fim1' }));
+    await servico('pagamento_parar_no_fim', 'sub_fim1');
+    expect(await minha(u)).toMatchObject({ situacao: 'ativa', pela_asaas: false, vale: true, vai_cobrar: false });
+    t = await servico('pagamento_tarefas');
+    expect(t.parar_fim).not.toContainEqual(expect.objectContaining({ id: 'sub_fim1' }));
+    expect((t as unknown as { cancelar: { id: string }[] }).cancelar).toContainEqual(expect.objectContaining({ id: 'sub_fim1' }));
+    // depois de cancelado, ligar de novo pede para escolher o plano
+    await expect(s.rpc(u, 'mudar_renovacao', { p_ligar: true })).rejects.toThrow(/escolha o plano de novo/);
+  });
+
+  it('mês a mês pela Asaas: mudar_renovacao manda usar a tela (que cancela na Asaas)', async () => {
+    const u = await contaEmTeste('mesames@e');
+    await configurar(u, 'sub_mes1', { prazo: 'mensal', valor: 59.9, valor_mes: 59.9, valor_sem_contrato: null, contrato: 'nenhum' });
+    await cobranca(u, 'pay_mes1', 'sub_mes1', 'CONFIRMED', { valor: 59.9 });
+    await expect(s.rpc(u, 'mudar_renovacao', { p_ligar: false })).rejects.toThrow(/Atualize o app/);
+  });
+
+  it('o app recebe a lista das fazendas paradas e se já tem cadastro de quem paga', async () => {
+    const dono = await contaEmTeste('donoparado@e');
+    const f = await s.rpc<string>(dono, 'criar_fazenda', { p_nome: 'Parada' });
+    const vaq = await s.novoUsuario('vaqparado@e');
+    const cod = await s.rpc<string>(dono, 'criar_convite', { f, p_papel: 'vaqueiro' });
+    await s.rpc(vaq, 'aceitar_convite', { p_codigo: cod, meu_nome: 'Zé' });
+    expect(await minha(dono)).toMatchObject({ fazendas_paradas: [], tem_cadastro: true });
+    expect((await minha(vaq)).fazendas_paradas).toEqual([]);
+    await q(`update public.assinaturas set teste_ate = now() - interval '1 day' where usuario_id = $1`, [dono]);
+    expect((await minha(dono)).fazendas_paradas).toEqual([f]);
+    expect((await minha(vaq)).fazendas_paradas).toEqual([f]);
+  });
+
+  it('o aviso do fim do teste por e-mail não vai para quem é da equipe de uma fazenda liberada', async () => {
+    const dono = await contaEmTeste('donoaviso@e');
+    const f = await s.rpc<string>(dono, 'criar_fazenda', { p_nome: 'Aviso' });
+    await configurar(dono, 'sub_aviso1');
+    const vaq = await s.novoUsuario('vaqaviso@e', { semAceite: true });
+    await s.rpc(vaq, 'aceitar_termos', { p_versao: VERSAO_LEGAL });
+    const cod = await s.rpc<string>(dono, 'criar_convite', { f, p_papel: 'vaqueiro' });
+    await s.rpc(vaq, 'aceitar_convite', { p_codigo: cod, meu_nome: 'Zé' });
+    await q(`update public.assinaturas set teste_ate = now() + interval '5 days' where usuario_id in ($1, $2)`, [dono, vaq]);
+    const avisos = await servico<{ usuario: string; tipo: string }[]>('pagamento_avisos');
+    expect(avisos).toContainEqual(expect.objectContaining({ usuario: dono, tipo: 'fim_teste' }));
+    expect(avisos).not.toContainEqual(expect.objectContaining({ usuario: vaq }));
+  });
+});
+
 describe('avisos da Asaas e permissões', () => {
   it('cada aviso é tratado uma vez só', async () => {
     expect(await servico<boolean>('pagamento_evento_novo', 'evt_1', 'PAYMENT_CONFIRMED', 'payment', 'pay_x')).toBe(true);

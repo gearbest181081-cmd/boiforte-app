@@ -530,7 +530,7 @@ async function tratarObjeto(d: Dependencias, tipo: string, objeto: string | null
 export async function tarefaDiaria(d: Dependencias, agora: () => number, prazoMs = 110_000) {
   const inicio = agora();
   const tempo = () => agora() - inicio < prazoMs;
-  const rel = { eventos: 0, conferidas: 0, valores: 0, fim_contrato: 0, renovadas: 0, cartao: 0, canceladas: 0, emails: 0, erros: [] as string[] };
+  const rel = { eventos: 0, conferidas: 0, valores: 0, fim_contrato: 0, paradas: 0, renovadas: 0, cartao: 0, canceladas: 0, emails: 0, erros: [] as string[] };
   const erro = (onde: string, e: unknown) => { rel.erros.push(`${onde}: ${(e as Error).message}`.slice(0, 200)); };
   const t = await d.rpc('pagamento_tarefas', {});
   for (const e of t.eventos ?? []) {
@@ -553,6 +553,15 @@ export async function tarefaDiaria(d: Dependencias, agora: () => number, prazoMs
       await d.rpc('pagamento_fim_contrato', { p_id: c.id, p_valor: Number(c.valor) });
       rel.fim_contrato++;
     } catch (x) { erro('fim do contrato ' + c.id, x); }
+  }
+  for (const c of t.parar_fim ?? []) {
+    if (!tempo()) break;
+    try {
+      // Renovação desligada: o contrato termina e nada mais é cobrado (sem custo de saída).
+      await d.rpc('pagamento_parar_no_fim', { p_id: c.id });
+      await cancelarNaAsaas(d, { id: c.id, tipo: c.tipo, paga: c.tipo === 'avista' });
+      rel.paradas++;
+    } catch (x) { erro('parar no fim ' + c.id, x); }
   }
   for (const r of t.renovar_avista ?? []) {
     if (!tempo()) break;

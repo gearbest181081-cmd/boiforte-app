@@ -441,3 +441,28 @@ table.tab.custo-fases td.n { white-space: nowrap; }
 .prazos a { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid var(--verde); border-radius: 12px; text-decoration: none; color: inherit; min-height: 52px; }
 .prazos a b { color: var(--verde); font-size: 19px; white-space: nowrap; }
 .prazos a b small { font-size: 13px; font-weight: 600; }
+
+/* Cobrança (escolher plano, pagar com Pix/boleto) */
+.escolher-plano h3 { margin: 18px 0 8px; font-size: 18px; }
+.escolher-plano h3:first-child { margin-top: 0; }
+.pequeno-texto { font-size: 14px; margin: 6px 0 0; }
+.btn-link { background: none; border: 0; padding: 0; color: var(--verde); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; min-height: 0; }
+.contador { display: flex; align-items: center; gap: 14px; }
+.contador b { font-size: 22px; min-width: 32px; text-align: center; }
+.contador .btn { width: 56px; font-size: 22px; padding: 0; }
+.resumo-pagamento { background: var(--verde-claro); border-radius: 12px; padding: 12px 14px; margin: 16px 0 12px; }
+.resumo-pagamento b { display: block; font-size: 17px; }
+.resumo-pagamento ul { margin: 6px 0 0; padding-left: 20px; }
+.resumo-pagamento li { margin-bottom: 6px; }
+.resumo-pagamento .motivo { color: var(--alerta); font-weight: 600; margin: 6px 0 0; }
+.pagar-agora textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 14px; word-break: break-all; }
+.qr-pix { display: block; margin: 8px auto 12px; width: 220px; height: 220px; image-rendering: pixelated; background: #fff; border-radius: 8px; }
+.lista-cobrancas { list-style: none; margin: 0; padding: 0; }
+.lista-cobrancas li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--borda); }
+.lista-cobrancas li:last-child { border-bottom: 0; }
+.lista-cobrancas .sit { font-weight: 700; white-space: nowrap; }
+.lista-cobrancas .sit.bom { color: var(--ok); }
+.lista-cobrancas .sit.ruim { color: var(--alerta); }
+.lista-cobrancas .sit.atencao { color: var(--aviso); }
+.lista-cobrancas .sit.mudo { color: var(--texto-2); }
+.oferta-pro { border: 2px solid var(--ouro); }

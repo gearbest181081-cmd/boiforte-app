@@ -399,3 +399,38 @@ export function mascaraCep(v: string): string {
   return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
 }
 export { NOME_FORMA };
+
+/**
+ * Tela do começo do teste grátis: a conta (dona, não da equipe de outra fazenda) está no teste e ainda não cadastrou
+ * a forma de pagamento (pedido do Luiz: o cartão fica cadastrado logo no começo; nada é cobrado nos 30 dias).
+ * Quem decide se pode usar é o servidor; isto só decide se a TELA aparece. Nunca no app de loja (quem chama confere).
+ */
+export function precisaCadastrarPagamento(a: AssinaturaServidor | null | undefined, agora: number): boolean {
+  return !!a && a.situacao === 'teste' && !a.pagamento_configurado_em && !a.coberta_por && !!a.teste_ate && Date.parse(a.teste_ate) > agora;
+}
+
+// ---------- dentro do app da Play Store / App Store ----------
+// Regra das lojas (e do Luiz): no app da loja não aparece preço, forma de pagamento nem convite para pagar fora.
+// Fica só a situação e as datas.
+
+/** O aviso do Início sem preço nem pedido de pagamento. */
+export function avisoParaLoja(v: AvisoAssinatura): AvisoAssinatura {
+  const texto = v.tipo === 'teste_acabou' || v.tipo === 'fim_assinatura' ? 'Seus dados continuam guardados.' : 'Toque para ver.';
+  return { ...v, texto };
+}
+
+/** A situação da tela Minha assinatura sem preço nem pedido de pagamento. */
+export function situacaoParaLoja(a: AssinaturaServidor | null | undefined, agora: number): { titulo: string; texto: string; nivel: 'bom' | 'atencao' | 'ruim' } {
+  const s = situacaoEmPalavras(a, agora);
+  if (!a?.situacao || a.coberta_por || a.situacao === 'cortesia') return s;
+  if (a.situacao === 'encerrada') return { ...s, texto: 'Seus dados continuam guardados.' };
+  if (a.situacao === 'teste') {
+    const vale = !!a.teste_ate && Date.parse(a.teste_ate) > agora;
+    return { ...s, texto: vale ? `Vai até ${diaMes(a.teste_ate!)}.` : 'Seus dados continuam guardados.' };
+  }
+  const titulo = `Plano ${nomePlano(a.plano)}`;
+  if (a.pago_ate && Date.parse(a.pago_ate) <= agora) return { titulo, texto: 'Seus dados continuam guardados.', nivel: s.nivel };
+  if (emContrato(a, agora)) return { titulo, texto: `Contrato até ${new Date(a.contrato_ate!).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`, nivel: s.nivel };
+  if (!a.pago_ate) return { titulo, texto: 'Assinatura ativa.', nivel: s.nivel };
+  return { titulo, texto: a.renovacao_automatica ? `Renova em ${diaMes(a.pago_ate)}.` : `Vale até ${diaMes(a.pago_ate)}.`, nivel: s.nivel };
+}

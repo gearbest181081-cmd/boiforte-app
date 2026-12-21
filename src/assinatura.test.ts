@@ -85,8 +85,16 @@ describe('situação em palavras', () => {
   it('teste mostra os dias que faltam e que não há cobrança', () => {
     const s = situacaoEmPalavras({ ...base, situacao: 'teste', teste_ate: daqui(20) }, AGORA);
     expect(s.titulo).toBe('Teste grátis: faltam 20 dias');
-    expect(s.texto).toContain('Sem cartão e sem cobrança automática');
+    expect(s.texto).toContain('Nada é cobrado sozinho');
     expect(s.nivel).toBe('bom');
+  });
+  it('teste com a forma de pagamento cadastrada diz o plano que começa depois e que nada é cobrado antes', () => {
+    const s = situacaoEmPalavras({ ...base, situacao: 'teste', teste_ate: daqui(20), pagamento_configurado_em: daqui(-10), pela_asaas: true,
+      cartao_final: '1111', cartao_bandeira: 'Visa',
+      contratacao: { tipo: 'assinatura', plano: 'basico', prazo: 'm24', extras: 0, forma: 'cartao', valor: 39.9, valor_mes: 39.9, valor_sem_contrato: 59.9,
+        primeiro_vencimento: dataBrasil(daqui(20)), contrato_inicio: null, contrato_ate: null } }, AGORA);
+    expect(s.texto).toContain('Básico de 24 meses: R$ 39,90 por mês, no cartão Visa final 1111');
+    expect(s.texto).toContain('Nada é cobrado antes');
   });
   it('equipe vê que quem paga é o dono', () => {
     expect(situacaoEmPalavras({ ...base, coberta_por: 'Fazenda X' }, AGORA).titulo).toContain('Fazenda X');

@@ -317,6 +317,24 @@ describe('tarefa diária', () => {
   });
 });
 
+describe('contrato que para no fim', () => {
+  it('renovação desligada no contrato: as parcelas seguem e, paga a última, a tarefa diária cancela na Asaas sem custo', async () => {
+    const u = await contaEmTeste('parafim@e');
+    await acaoDoApp(d, u, { acao: 'assinar', usarJa: true, escolha: { plano: 'basico', prazo: 'm12', extras: 0, forma: 'cartao' }, dados: DADOS, cartao: CARTAO });
+    expect((await minha(u)).situacao).toBe('ativa');
+    await s.rpc(u, 'mudar_renovacao', { p_ligar: false });
+    const [sub] = fake.assinaturas.values();
+    await tarefaDiaria(d, Date.now);
+    expect(sub.deleted).toBe(false); // ainda faltam parcelas
+    await q(`update public.assinaturas set pago_ate = contrato_ate where usuario_id = $1`, [u]);
+    const rel = await tarefaDiaria(d, Date.now);
+    expect(rel).toMatchObject({ paradas: 1, erros: [] });
+    expect(sub.deleted).toBe(true);
+    expect(fake.chamadas.filter((c) => c.metodo === 'POST' && c.caminho === '/payments')).toEqual([]); // nenhuma cobrança de saída
+    expect(await minha(u)).toMatchObject({ situacao: 'ativa', vale: true, pela_asaas: false, renovacao_automatica: false });
+  });
+});
+
 describe('função "pagamento" em um arquivo só (para colar no painel do Supabase)', () => {
   it('junta cobranca.ts + pagamento.ts + index.ts e compila sem nome repetido', async () => {
     const codigo: string = arquivoUnico('pagamento');

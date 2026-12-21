@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BotaoMic, CampoTexto, Topo, useOnline } from '../components/ui';
 import { carregarTudo } from '../hooks';
-import { nuvemConfigurada, perguntarConsultor, planoDaFazenda } from '../nuvem/cliente';
+import { nuvemConfigurada, perguntarConsultor } from '../nuvem/cliente';
+import { esquecerPlanoDasFazendas, faltaPro, OfertaPro, usePlanoDaFazenda } from '../components/OfertaPro';
 import { useEstadoNuvem, useVeDinheiro } from '../nuvem/useNuvem';
 import {
   conversaParaEnviar, leituraDisponivel, lerEmVozAlta, MAX_PERGUNTA, montarDadosFazenda, pararLeitura, perguntaFalada, PERGUNTAS_EXEMPLO,
@@ -47,13 +48,9 @@ export function Consultor() {
   const [semPro, setSemPro] = useState(false);
   const resposta = useRef<HTMLDivElement>(null);
 
-  // Mostra logo se a fazenda não é Pro (quem barra de verdade é o servidor).
-  useEffect(() => {
-    if (!ligada || !online) return;
-    let vivo = true;
-    planoDaFazenda(fazenda!).then((p) => { if (vivo && p) setSemPro(p.plano !== 'pro'); }).catch(() => {});
-    return () => { vivo = false; };
-  }, [ligada, online, fazenda]);
+  // Mostra logo se a fazenda não tem o Pro pago, com a oferta de mudar (quem barra de verdade é o servidor).
+  const plano = usePlanoDaFazenda(ligada ? fazenda : null);
+  useEffect(() => { if (plano) setSemPro(plano !== 'pro'); }, [plano]);
   useEffect(() => () => pararLeitura(), []);
 
   const ouvirResposta = (i: number, texto: string) => {
@@ -79,7 +76,8 @@ export function Consultor() {
       if (!lerEmVozAlta(r.resposta, () => setLendo((x) => (x === i ? null : x)))) setLendo(null);
       setTimeout(() => resposta.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
     } catch (e) {
-      setErro((e as Error).message);
+      const m = (e as Error).message;
+      if (faltaPro(m)) { esquecerPlanoDasFazendas(); setSemPro(true); } else setErro(m);
     } finally {
       setPensando(false);
     }
@@ -120,11 +118,7 @@ export function Consultor() {
             <b>Sem internet agora</b>O Consultor precisa de internet para responder. O resto do app continua funcionando.
           </div></div>
         )}
-        {ligada && semPro && (
-          <div className="alerta atencao" data-testid="consultorSemPro"><span className="ic" aria-hidden="true">⭐</span><div>
-            <b>O Consultor é do plano Pro</b>Peça ao dono da fazenda para mudar de plano em Nuvem e equipe.
-          </div></div>
-        )}
+        {ligada && semPro && <div data-testid="consultorSemPro"><OfertaPro oQue="consultor" /></div>}
 
         <div className="cartao consultor-pergunta">
           {pode && <BotaoMic tipo="texto" rotulo="Falar a pergunta" grande={pensando ? 'Pensando na resposta…' : 'Toque e faça sua pergunta'} aoOuvir={ouviu} />}
