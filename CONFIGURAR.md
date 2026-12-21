@@ -351,4 +351,19 @@ Nos *Logs* da função aparece qual modelo falhou e por quê. O Consultor sempre
 Limites que protegem o custo (no banco): foto 30 por pessoa/dia, 150 por fazenda/mês, 300 por dia no sistema;
 Consultor 20 por pessoa/dia, 600 por fazenda/mês, 3.000 por dia no sistema.
 O plano da fazenda (`definir_plano`) e a assinatura do dono (`definir_assinatura`) são separados: ao ativar ou encerrar um Pro,
-mude os dois.
+mude os dois (o Painel do administrador, seção 10, muda os dois de uma vez).
+
+## 10. Painel do administrador (ver todas as contas e mudar o plano pelo app)
+
+1. No *SQL Editor*, rode a migração `20261220120000_painel_administrador.sql` (cópia em `migracoes/17-painel-administrador.sql`),
+   depois da `16-lgpd-termos-assinatura.sql`.
+2. Marque a sua conta como administradora (o e-mail com que você entra no app; a conta precisa ter entrado uma vez):
+   `select public.definir_administrador('seu-email@exemplo.com');`
+   Para tirar: `select public.definir_administrador('seu-email@exemplo.com', false);`
+   Ver quem é: `select u.email, a.desde from administradores a join auth.users u on u.id = a.usuario_id;`
+3. Feche e abra o app: aparece **Painel do administrador** no alto do Menu.
+
+No painel: todas as contas com o plano, filtros, busca, planilha e o botão **Mudar plano**, que faz o mesmo que
+`definir_assinatura` (pagando, teste, cortesia ou encerrada) e, marcado, leva o plano e as vagas para as fazendas em que a conta
+é dona (`definir_plano`). Teste e encerrada deixam as fazendas no Básico sem pessoas a mais. Quem passa do limite fica pausado.
+Cada abertura e cada mudança ficam registradas: `select * from registro_admin order by em desc limit 50;`

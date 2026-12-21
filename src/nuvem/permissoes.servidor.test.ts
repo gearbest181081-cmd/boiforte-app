@@ -38,9 +38,10 @@ describe('permissões do banco (como no Supabase de verdade)', () => {
     expect(sem.map((f) => f.proname)).toEqual([]);
   });
 
-  it('as funções só do servidor (gravar NDVI, cotações, planos, WhatsApp, assinatura, pedidos LGPD) não abrem para quem entrou', async () => {
+  it('as funções só do servidor (gravar NDVI, cotações, planos, WhatsApp, assinatura, pedidos LGPD, administrador) não abrem para quem entrou', async () => {
     const soServidor = ['definir_cota_foto', 'definir_plano', 'gravar_cotacoes', 'gravar_ndvi', 'piquetes_para_ndvi', 'whatsapp_da_vez', 'whatsapp_guardar_codigo', 'whatsapp_marcar', 'whatsapp_registros',
-      'definir_assinatura', 'responder_solicitacao', 'avisos_para_enviar', 'marcar_aviso_enviado', 'apagar_registros_vencidos', 'bf_conta_apagada'];
+      'definir_assinatura', 'responder_solicitacao', 'avisos_para_enviar', 'marcar_aviso_enviado', 'apagar_registros_vencidos', 'bf_conta_apagada',
+      'definir_administrador'];
     const abertas = await q<{ proname: string }>(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.proname = any (array['${soServidor.join("','")}']) and has_function_privilege('authenticated', p.oid, 'execute')`);
     expect(abertas).toEqual([]);
