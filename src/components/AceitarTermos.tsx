@@ -4,13 +4,18 @@ import { useState } from 'react';
 import { aceitarAgora, aceiteLocal } from '../legal/aceite';
 import { ACEITOS, VERSAO_LEGAL, acharDoc, type IdDoc } from '../legal/documentos';
 import { sair, type Conta } from '../nuvem/cliente';
+import { emAppDeLoja } from '../loja';
 import { BotaoOuvir, DocSobreposto } from './Documento';
 import { useAviso } from './ui';
+
+const TESTE_GRATIS = '30 dias grátis: nada é cobrado no teste. No começo você já deixa escolhidos o plano e a forma de pagamento; avisamos 7 dias antes do fim e, até lá, dá para mudar ou cancelar sem custo.';
+/** No app da Play Store / App Store, o resumo não fala de forma de pagamento (regra das lojas). */
+const TESTE_GRATIS_LOJA = '30 dias grátis: nada é cobrado no teste.';
 
 const RESUMO = [
   'Os dados da sua fazenda são seus: você baixa ou apaga quando quiser.',
   'Não vendemos seus dados, não mostramos propaganda e não usamos rastreadores.',
-  '30 dias grátis, sem cartão e sem cobrança automática no fim.',
+  TESTE_GRATIS,
   'Se assinar: desiste em até 7 dias depois da primeira cobrança e recebe tudo de volta.',
   'Mês a mês: cancela quando quiser, sem multa. Contrato de 12 ou 24 meses: preço menor e, se sair antes do fim, paga só uma parte do desconto (no máximo R$ 30 ou R$ 120).',
   'Avisamos 7 dias antes de cada cobrança e 30 dias antes do fim do contrato.',
@@ -23,6 +28,7 @@ export function AceitarTermos({ conta, aoAceitar }: { conta: Conta; aoAceitar: (
   const [lendo, setLendo] = useState<IdDoc | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const antes = aceiteLocal(conta.id);
+  const resumo = emAppDeLoja() ? RESUMO.map((r) => (r === TESTE_GRATIS ? TESTE_GRATIS_LOJA : r)) : RESUMO;
   const mudou = !!antes && antes.versao !== VERSAO_LEGAL;
   const aceitar = async () => {
     if (!marcado) { aviso('Marque a caixa “Li e aceito” para continuar.', true); return; }
@@ -50,8 +56,8 @@ export function AceitarTermos({ conta, aoAceitar }: { conta: Conta; aoAceitar: (
         </div>
         <div className="cartao">
           <h3>Em poucas palavras</h3>
-          <ul className="resumo-termos">{RESUMO.map((r) => <li key={r}>{r}</li>)}</ul>
-          <BotaoOuvir texto={RESUMO.join(' ')} rotulo="Ouvir o resumo" />
+          <ul className="resumo-termos">{resumo.map((r) => <li key={r}>{r}</li>)}</ul>
+          <BotaoOuvir texto={resumo.join(' ')} rotulo="Ouvir o resumo" />
         </div>
         <div className="cartao">
           <h3>Leia os textos completos</h3>

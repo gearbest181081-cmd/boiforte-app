@@ -5,7 +5,8 @@
 //   * pelo Cron do Supabase, uma vez por dia, com o cabeçalho x-cron-secret (tarefa diária: confere cobranças,
 //     tenta o cartão recusado, fim de contrato, cancelamentos pendentes e e-mails de aviso).
 // Segredos (só no servidor): ASAAS_API_KEY, ASAAS_WEBHOOK_TOKEN, CRON_SECRET e APP_ORIGIN.
-// Opcionais: ASAAS_AMBIENTE=sandbox (testes), RESEND_API_KEY + AVISO_REMETENTE (e-mail dos avisos), APP_ENDERECO.
+// Opcionais: ASAAS_AMBIENTE=sandbox (testes), RESEND_API_KEY + AVISO_REMETENTE (e-mail dos avisos), APP_ENDERECO,
+// ASAAS_AVISOS=sim|nao (a Asaas também manda e-mail e SMS das cobranças; sem esse segredo, só quando não há e-mail próprio).
 // A regra de tudo está em _shared/pagamento.ts e _shared/cobranca.ts; aqui só se liga o Deno, o banco e a Asaas.
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import { ESCOLHA_PADRAO } from '../_shared/cobranca.ts';
@@ -20,7 +21,11 @@ const SANDBOX = (Deno.env.get('ASAAS_AMBIENTE') ?? '').trim().toLowerCase() === 
 const RESEND = Deno.env.get('RESEND_API_KEY') ?? '';
 const REMETENTE = Deno.env.get('AVISO_REMETENTE') ?? '';
 const ENDERECO_APP = Deno.env.get('APP_ENDERECO') ?? 'https://boiforteapp.com.br/app/';
-console.log('pagamento: Asaas', SANDBOX ? 'sandbox (testes)' : 'produção', '- plano que vem marcado:', ESCOLHA_PADRAO.plano, ESCOLHA_PADRAO.prazo);
+// Avisos da própria Asaas (e-mail e SMS com o boleto ou o Pix; a Asaas cobra um valor por cobrança paga).
+// Sem o segredo: ligados só enquanto o BoiForteApp não manda os próprios e-mails (Resend).
+const AVISOS_ASAAS = (Deno.env.get('ASAAS_AVISOS') ?? (RESEND && REMETENTE ? 'nao' : 'sim')).trim().toLowerCase() === 'sim';
+console.log('pagamento: Asaas', SANDBOX ? 'sandbox (testes)' : 'produção', '- plano que vem marcado:', ESCOLHA_PADRAO.plano, ESCOLHA_PADRAO.prazo,
+  '- avisos da Asaas:', AVISOS_ASAAS ? 'ligados' : 'desligados', '- e-mail próprio:', RESEND && REMETENTE ? 'sim' : 'não');
 
 const cabecalhos = (origem: string | null): Record<string, string> => ({
   ...(origem && ORIGEM_APP.includes(origem) ? { 'Access-Control-Allow-Origin': origem } : {}),
@@ -71,6 +76,7 @@ Deno.serve(async (req) => {
       return data;
     },
     log: (...x) => console.warn(...x),
+    avisosDaAsaas: AVISOS_ASAAS,
   };
 
   // ---------- aviso da Asaas (webhook) ----------

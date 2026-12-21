@@ -962,7 +962,12 @@ language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object('usuario', v.usuario_id, 'email', v.email, 'tipo', v.tipo, 'referencia', v.referencia,
            'plano', coalesce(c.plano, a.plano_escolhido), 'prazo', coalesce(c.prazo, a.prazo_escolhido), 'forma', coalesce(c.forma, a.forma_pagamento),
            'valor', coalesce(c.valor, a.valor_mensal), 'tipo_contratacao', c.tipo, 'pela_asaas', a.asaas_contratacao is not null,
-           'valor_depois', c.valor_sem_contrato, 'renovacao', a.renovacao_automatica)), '[]'::jsonb)
+           'valor_depois', c.valor_sem_contrato, 'renovacao', a.renovacao_automatica,
+           -- Pix e boleto: o link da cobrança em aberto (página da Asaas com o boleto ou o QR Code do Pix) vai no e-mail.
+           'link', (select b.link from public.cobrancas b
+                     where b.usuario_id = v.usuario_id and b.contratacao = a.asaas_contratacao and b.forma in ('pix', 'boleto')
+                       and b.situacao in ('PENDING', 'OVERDUE') and not b.removida
+                     order by b.vencimento limit 1))), '[]'::jsonb)
   from public.avisos_para_enviar('email') v
   join public.assinaturas a on a.usuario_id = v.usuario_id
   left join public.contratacoes c on c.id = a.asaas_contratacao
@@ -1071,6 +1076,9 @@ end $$;
 
 -- GERADO por src/legal/legal.test.ts a partir de src/legal/*.md. Não edite à mão: rode `npm run gerar-legais`.
 -- INICIO VERSAO LEGAL
+insert into public.versoes_legais (versao, vigente_desde, documentos) values
+  ('2026-12-21', '2026-12-21 00:00:00-03', '{"termos-de-uso":"b04060acbb4f8cde12b9cf3c4ecd1ffe04d19055c2964d2243f4a8e164ae5c84","termos-de-servico":"f6f8efcf4d25df36f30541ff44b6e2997510b6d0e8c6237691ffcf367d7b81fe","privacidade":"a9bd89e7ecca5d6960e676b3959ccaaaa20866fdf1b79b4cb94803b958c7d539","reembolso":"73eb115bb25be24d90ac3809a8fe408385a73593746ee26b6cae137a760db993","cookies":"4dcf19d2394f6d0abdafab46cfc835e6b65aaa239f2686c6a58faa7f976b3905","excluir-conta":"608d7910eee5532b060eec5018903192969b772bf2e0a491b5304ddd8be3e5a2"}'::jsonb)
+on conflict (versao) do nothing;
 -- FIM VERSAO LEGAL
 
 -- ---------------------------------------------------------------- permissões

@@ -24,7 +24,7 @@ Só tratamos o que é necessário para o serviço. Não pedimos nem tratamos dad
 - **Equipe:** quem faz parte de cada fazenda, o papel de cada um (dono, gerente, vaqueiro, consultor) e quem fez cada alteração (registro de alterações da fazenda).
 - **Aceite dos termos:** a versão aceita, a data e a hora, o endereço IP e o tipo de aparelho e navegador.
 - **Registros de acesso:** endereço IP, data e hora em que o app falou com o servidor, e o tipo de aparelho e navegador.
-- **Assinatura:** plano, situação, datas do teste grátis, das cobranças e das renovações, valores e os avisos de renovação enviados. Os dados do cartão ou da conta de pagamento ficam com o meio de pagamento; nós não guardamos número de cartão.
+- **Assinatura:** plano escolhido, situação, datas do teste grátis, das cobranças e das renovações, valores, forma de pagamento e os avisos enviados (inclusive o aviso do fim do teste). Para cobrar, pedimos nome, CPF ou CNPJ, celular e, no cartão, o CEP e o número do endereço do dono do cartão. Os dados do cartão (número, validade e código de segurança) vão para a Asaas e não ficam guardados conosco: guardamos só os 4 últimos números, a bandeira e um código da Asaas para as próximas cobranças.
 - **Pedidos e atendimento:** o que você nos pede (inclusive pedidos sobre seus dados), o protocolo e a nossa resposta.
 - **WhatsApp do Dono (só se você ligar):** o número de WhatsApp e o que você escolheu receber.
 - **Localização (só quando você toca para marcar o lugar):** a posição do celular, para desenhar o piquete ou marcar onde fica uma anotação. O app não acompanha você em segundo plano.
@@ -61,7 +61,8 @@ Só com quem precisa para o serviço funcionar, e cada um só recebe o necessár
 - **Esri** (mapa de satélite): quando você abre o mapa, recebe o endereço IP e a região do mapa que está na tela. Estados Unidos.
 - **Copernicus Data Space Ecosystem** (programa da União Europeia, imagens de satélite do pasto): recebe só o contorno dos piquetes, sem seu nome nem e-mail.
 - **GitHub** (hospedagem do app e do site): recebe o endereço IP de quem abre. Estados Unidos.
-- **Envio de e-mails** (códigos de entrada, avisos de renovação e respostas) e **meio de pagamento** (quando você assinar): recebem o necessário para mandar o e-mail ou fazer a cobrança. Os nomes de cada fornecedor ficam listados em Menu › Meus dados e privacidade.
+- **Asaas** (Asaas Gestão Financeira Instituição de Pagamento S.A., instituição de pagamento autorizada pelo Banco Central; cobrança da assinatura por Pix, boleto ou cartão): recebe nome, CPF ou CNPJ, e-mail, celular, os dados do cartão (no cartão, com o CEP, o número do endereço e o endereço IP, para a análise contra fraude) e os valores e datas das cobranças. Fica no Brasil.
+- **Envio de e-mails** (códigos de entrada, avisos de renovação e respostas): recebe o e-mail e a mensagem. Os nomes de cada fornecedor ficam listados em Menu › Meus dados e privacidade.
 - **Contabilidade:** dados da cobrança necessários para emitir nota fiscal.
 - **Autoridades:** quando a lei ou uma ordem judicial obrigar, e só o que for exigido.
 - **A sua equipe:** as pessoas que você convida para a fazenda veem os dados da fazenda conforme o papel (o vaqueiro não vê o dinheiro, por exemplo).

@@ -91,8 +91,11 @@ export interface Dependencias {
   rpc: (nome: string, args: Record<string, unknown>) => Promise<Json>;
   /** IP de quem pediu (a Asaas usa na análise de fraude do cartão). */
   ip?: string | null;
-  /** Manda e-mail (Resend). Sem isso, os avisos ficam só no app (e nos avisos da própria Asaas). */
+  /** Manda e-mail (Resend). Sem isso, os avisos ficam só no app (e nos avisos da própria Asaas, se ligados). */
   avisar?: (para: string, assunto: string, texto: string) => Promise<void>;
+  /** A Asaas também manda e-mail e SMS das cobranças para o cliente (a Asaas cobra por cobrança paga).
+   *  Vale para os clientes cadastrados daqui em diante. Ver CONFIGURAR.md, seção da Asaas. */
+  avisosDaAsaas?: boolean;
   /** Endereço do app para os e-mails. */
   enderecoApp?: string;
   log?: (...x: unknown[]) => void;
@@ -166,7 +169,7 @@ async function garantirCliente(d: Dependencias, u: string, conta: Json, dados: D
   }
   const x = limparDados(dados, forma === 'cartao');
   const c = await d.asaas.criarCliente({ name: x.nome, cpfCnpj: x.documento, email: conta.email, mobilePhone: x.celular,
-    ...(x.cep ? { postalCode: x.cep } : {}), ...(x.numero ? { addressNumber: x.numero } : {}), externalReference: u, notificationDisabled: false });
+    ...(x.cep ? { postalCode: x.cep } : {}), ...(x.numero ? { addressNumber: x.numero } : {}), externalReference: u, notificationDisabled: !d.avisosDaAsaas });
   await d.rpc('pagamento_cliente', { p_usuario: u, p_cliente: c.id });
   return c.id;
 }
@@ -619,18 +622,21 @@ export function mensagemDeAviso(a: Json, app: string): { assunto: string; texto:
   const plano = a.plano ? `${NOME_PLANO[a.plano as PlanoId]}${a.prazo ? ` (${NOME_PRAZO[a.prazo as PrazoId].toLowerCase()})` : ''}` : null;
   const valor = a.valor != null ? reais(Number(a.valor)) : null;
   const rodape = `\n\nPara ver, mudar ou cancelar: abra o BoiForteApp em Menu > Minha assinatura (${app}).\n\nBoiForteApp`;
+  // Pix e boleto: o link da cobrança (página da Asaas com o boleto ou o QR Code do Pix), só se for da Asaas.
+  const link = (a.forma === 'pix' || a.forma === 'boleto') && typeof a.link === 'string' && /^https:\/\/([a-z0-9-]+\.)*asaas\.com\//.test(a.link)
+    ? `\n\nPara pagar ${a.forma === 'pix' ? 'pelo Pix' : 'o boleto'}: ${a.link}` : '';
   if (a.tipo === 'fim_teste') {
     return {
       assunto: `Seu teste grátis do BoiForteApp termina em ${quando}`,
       texto: a.pela_asaas && valor
-        ? `Olá! Seu teste grátis termina em ${quando}.\n\nNesse dia vamos cobrar ${valor}${a.tipo_contratacao === 'avista' ? ' (contrato inteiro, num boleto só)' : ''}, do plano ${plano}${forma ? `, no ${forma.toLowerCase()}` : ''}. Até lá você pode mudar o plano ou cancelar, sem custo nenhum.${rodape}`
+        ? `Olá! Seu teste grátis termina em ${quando}.\n\nNesse dia vamos cobrar ${valor}${a.tipo_contratacao === 'avista' ? ' (contrato inteiro, num boleto só)' : ''}, do plano ${plano}${forma ? `, no ${forma.toLowerCase()}` : ''}. Até lá você pode mudar o plano ou cancelar, sem custo nenhum.${link}${rodape}`
         : `Olá! Seu teste grátis termina em ${quando}. Nada é cobrado sozinho. Para continuar usando depois dessa data, escolha um plano.${rodape}`,
     };
   }
   if (a.tipo === 'renovacao') {
     return {
       assunto: `Sua assinatura do BoiForteApp será cobrada em ${quando}`,
-      texto: `Olá! Em ${quando} vamos cobrar ${valor ?? 'a assinatura'}${plano ? ` do plano ${plano}` : ''}${forma ? `, no ${forma.toLowerCase()}` : ''}. Se não quiser continuar, cancele antes dessa data.${rodape}`,
+      texto: `Olá! Em ${quando} vamos cobrar ${valor ?? 'a assinatura'}${plano ? ` do plano ${plano}` : ''}${forma ? `, no ${forma.toLowerCase()}` : ''}. Se não quiser continuar, cancele antes dessa data.${link}${rodape}`,
     };
   }
   if (a.tipo === 'fim_contrato') {

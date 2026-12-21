@@ -304,6 +304,22 @@ describe('tarefa diária', () => {
     expect(emails.find((e) => e.para === 'aviso@e')).toBeUndefined();
   });
 
+  it('no Pix e no boleto, o e-mail leva o link da cobrança; a Asaas só manda os avisos dela se ligados', async () => {
+    const u = await contaEmTeste('avisopix@e');
+    await acaoDoApp(d, u, { acao: 'assinar', escolha: { plano: 'basico', prazo: 'mensal', extras: 0, forma: 'pix' }, dados: DADOS });
+    expect([...fake.clientes.values()].find((c) => c.externalReference === u)?.notificationDisabled).toBe(true);
+    await q(`update public.assinaturas set teste_ate = now() + interval '6 days' where usuario_id = $1`, [u]);
+    await tarefaDiaria(d, Date.now);
+    const meu = emails.find((e) => e.para === 'avisopix@e')!;
+    const [p] = [...fake.cobrancas.values()].filter((x) => x.customer === [...fake.clientes.values()].find((c) => c.externalReference === u)?.id);
+    expect(meu.texto).toContain(`Para pagar pelo Pix: ${p.invoiceUrl}`);
+    expect(meu.texto).toMatch(/no pix automático/);
+    // com os avisos da Asaas ligados (segredo ASAAS_AVISOS=sim), o cliente novo vai com eles
+    const u2 = await contaEmTeste('avisoasaas@e');
+    await acaoDoApp({ ...d, avisosDaAsaas: true }, u2, { acao: 'assinar', escolha: { plano: 'basico', prazo: 'mensal', extras: 0, forma: 'boleto' }, dados: DADOS });
+    expect([...fake.clientes.values()].find((c) => c.externalReference === u2)?.notificationDisabled).toBe(false);
+  });
+
   it('confere na Asaas a cobrança que ficou sem aviso e libera', async () => {
     const u = await contaEmTeste('semaviso@e');
     await acaoDoApp(d, u, { acao: 'assinar', escolha: { plano: 'basico', prazo: 'mensal', extras: 0, forma: 'pix' }, dados: DADOS });

@@ -29,5 +29,6 @@ export const FORNECEDORES: { nome: string; para: string; onde: string }[] = [
   { nome: 'Esri', para: 'Mapa de satélite', onde: 'EUA' },
   { nome: 'Copernicus (União Europeia)', para: 'Imagens de satélite do pasto (recebe só o contorno dos piquetes)', onde: 'União Europeia' },
   { nome: 'GitHub', para: 'Hospedagem do app e do site', onde: 'EUA' },
-  { nome: 'Meio de pagamento', para: 'Cobrança da assinatura (ainda não contratado; o nome aparece aqui quando houver)', onde: '—' },
+  { nome: 'Asaas', para: 'Cobrança da assinatura (Pix Automático, boleto e cartão de crédito); instituição de pagamento autorizada pelo Banco Central', onde: 'Brasil' },
+  { nome: 'Resend', para: 'E-mails de aviso da assinatura (fim do teste, antes de cada cobrança e fim do contrato)', onde: 'EUA' },
 ];
