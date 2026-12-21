@@ -411,8 +411,10 @@ a fazenda fica só para ver e baixar. Quem libera é sempre o servidor, pelo que
    - E-mail: o seu (a Asaas avisa se o webhook parar). Versão da API: v3. Token: o mesmo `ASAAS_WEBHOOK_TOKEN`.
      Tipo de envio: não sequencial. Ligado: sim.
    - Eventos: todos os de **Cobranças**, **Assinaturas** e **Pix Automático**.
-8. **Tarefa diária:** *Integrations › Cron › Create job*, tipo "Supabase Edge Function", função `pagamento`, método POST,
-   `0 12 * * *` (9h de Brasília), cabeçalho `x-cron-secret` igual ao `CRON_SECRET`. Ela confere as cobranças que ficaram sem
+8. **Tarefa diária:** *Integrations › Cron › Create job*, `0 12 * * *` (9h de Brasília), chamando a função `pagamento` por POST
+   com o cabeçalho `x-cron-secret` igual ao `CRON_SECRET`. Use o tipo **SQL Snippet** (copie o job do `ndvi` e troque o fim do
+   endereço para `/pagamento`, com `timeout_milliseconds` de 150000): o tipo "Supabase Edge Function" só aceita até 5000 ms, e a
+   tarefa pode levar até 2 minutos. Ela confere as cobranças que ficaram sem
    aviso, tenta de novo o cartão recusado (até 2 vezes), passa o contrato que terminou para o mês a mês, cancela na Asaas o que
    foi cancelado no app e manda os e-mails de aviso. O resultado aparece nos *Logs* da função.
 9. **Publicar o app novo** (mesclar o PR da cobrança). Só a partir daí o app pede, no começo do teste grátis, o plano e a forma
