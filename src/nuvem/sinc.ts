@@ -3,6 +3,7 @@
 // Conflito: vale a última gravação que chegou ao servidor. O servidor confere e pode corrigir tudo.
 import { COPIA_INTEIRA, db, guardarCopiaInteira, semAnotar, SO_DO_SERVIDOR, TABELAS, type Pendente } from '../db';
 import { ORDEM_SINC, trocarReferencias, type Papel } from './esquema';
+import { ASSINATURA_PARADA, assinaturaParada } from '../bloqueio';
 
 /**
  * lixeira, no "del": o pacote da lixeira (o servidor guarda o registro apagado, que pode voltar), ou false quando
@@ -277,6 +278,11 @@ export function sincronizar(t: Transporte): Promise<RelatorioSinc> {
     const rel: RelatorioSinc = { enviados: 0, recebidos: 0, erros: [] };
     if (!f) return rel;
     if (f.papel !== 'consultor') {
+      // Recusado porque a assinatura estava parada: quando o celular vê que voltou a valer, tenta de novo sozinho.
+      if (!assinaturaParada()) {
+        const parados = (await db.pendentes.toArray()).filter((p) => p.erro?.startsWith(ASSINATURA_PARADA));
+        if (parados.length) await db.pendentes.bulkPut(parados.map(({ erro: _e, ...p }) => p));
+      }
       await enviar(t, f, rel);
       // Troca de piquete: se o lote que entrou foi enviado antes do que saiu, o servidor recusa ("Piquete ocupado").
       // Área do módulo: se o módulo diminuiu depois do piquete, o módulo sobe antes e é recusado ("Área do módulo").

@@ -449,13 +449,16 @@ end $$;
 -- coberta_por: fazenda em que a pessoa é da equipe (não dona) e que está liberada pelo dono.
 create or replace function public.minha_assinatura() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
-declare u uuid := public.bf_exigir_login(); a public.assinaturas; cob text; c public.contratacoes; ab public.cobrancas;
+declare u uuid := public.bf_exigir_login(); a public.assinaturas; cob text; c public.contratacoes; ab public.cobrancas; paradas jsonb;
 begin
   select * into a from public.assinaturas where usuario_id = u;
   select fz.nome into cob from public.membros m join public.fazendas fz on fz.id = m.fazenda_id
    where m.usuario_id = u and m.papel <> 'dono' and not m.bloqueado and bf_privado.fazenda_liberada(m.fazenda_id)
    order by m.entrou_em limit 1;
-  if a.usuario_id is null then return jsonb_build_object('agora', now(), 'coberta_por', cob); end if;
+  -- Fazendas da pessoa que estão só para ver e baixar (o app trava os lançamentos nelas também no celular).
+  select coalesce(jsonb_agg(m.fazenda_id order by m.entrou_em), '[]'::jsonb) into paradas from public.membros m
+   where m.usuario_id = u and not bf_privado.fazenda_liberada(m.fazenda_id);
+  if a.usuario_id is null then return jsonb_build_object('agora', now(), 'coberta_por', cob, 'fazendas_paradas', paradas); end if;
   select * into c from public.contratacoes where id = a.asaas_contratacao;
   select * into ab from public.cobrancas b where b.usuario_id = u and not b.removida and b.situacao in ('PENDING', 'OVERDUE', 'AWAITING_RISK_ANALYSIS')
      and (b.contratacao is null or b.contratacao = a.asaas_contratacao
@@ -465,7 +468,7 @@ begin
     || jsonb_build_object('agora', now(), 'coberta_por', cob, 'vale', bf_privado.assinatura_vale(a),
          'custo_saida', bf_privado.custo_saida(a), 'vai_cobrar', bf_privado.vai_cobrar(a),
          'plano_agora', bf_privado.plano_da_assinatura(a, null),
-         'pela_asaas', a.asaas_contratacao is not null,
+         'pela_asaas', a.asaas_contratacao is not null, 'tem_cadastro', a.asaas_cliente is not null, 'fazendas_paradas', paradas,
          'contratacao', case when c.id is null then null else jsonb_build_object('tipo', c.tipo, 'plano', c.plano, 'prazo', c.prazo,
             'extras', c.extras, 'forma', c.forma, 'valor', c.valor, 'valor_mes', c.valor_mes, 'valor_sem_contrato', c.valor_sem_contrato,
             'primeiro_vencimento', c.primeiro_vencimento, 'contrato_inicio', c.contrato_inicio, 'contrato_ate', c.contrato_ate) end,

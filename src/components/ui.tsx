@@ -4,6 +4,7 @@ import { AVISO_PESO_EM_KG, escolherOpcaoFalada, explicarArroba, KG_POR_ARROBA_VI
 import { hojeISO } from '../calc';
 import { telaDeCima } from '../navegacao';
 import { Perfil } from './Perfil';
+import { FaixaParada } from './AvisoAssinatura';
 
 // ---------- Ícones (desenhados aqui para funcionar sem internet) ----------
 const caminhos: Record<string, ReactNode> = {
@@ -89,6 +90,7 @@ export function Topo({ titulo, voltar = true, paraOnde }: { titulo: string; volt
     else nav(paraOnde ?? telaDeCima(pathname), { replace: true });
   };
   return (
+    <>
     <header className="topo">
       {mostrarVoltar && <button type="button" className="voltar" onClick={irVoltar}><Icone nome="voltar" /><span>Voltar</span></button>}
       {titulo === 'BoiForteApp'
@@ -100,6 +102,8 @@ export function Topo({ titulo, voltar = true, paraOnde }: { titulo: string; volt
       )}
       <Perfil />
     </header>
+    <FaixaParada />
+    </>
   );
 }
 

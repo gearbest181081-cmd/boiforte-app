@@ -1,7 +1,11 @@
 // Assinatura: planos, teste grátis e os avisos antes do fim do teste e de cada renovação.
 // Quem decide a situação é o servidor (minha_assinatura); aqui só se escreve o aviso em português simples.
 // Os preços e regras têm de bater com os Termos de Serviço (src/legal/termos-de-servico.md; o teste legal.test.ts confere).
-import type { AssinaturaServidor } from './nuvem/cliente';
+import type { AssinaturaServidor, CobrancaFeita } from './nuvem/cliente';
+import {
+  dataBr, dataEmBrasilia, decidir, ESCOLHA_PADRAO, escolhaValida, FOLGA_DIAS, MESES, NOME_FORMA, NOME_PLANO, orcamento, PAGA, somarDias,
+  type Escolha, type EstadoAssinatura, type FormaId,
+} from '../supabase/functions/_shared/cobranca';
 
 export const DIAS_TESTE = 30;
 export const DIAS_DESISTIR = 7;
@@ -70,11 +74,21 @@ export function avisoDaAssinatura(a: AssinaturaServidor | null | undefined, agor
     const d = diasAte(a.teste_ate, agora);
     if (d > DIAS_AVISO) return null;
     const ref = dataBrasil(a.teste_ate);
+    const depois = planoDepoisDoTeste(a);
     if (Date.parse(a.teste_ate) > agora) {
       return {
         tipo: 'fim_teste', nivel: 'atencao', referencia: ref,
         titulo: `Seu teste grátis termina ${emDias(d)} (${diaMes(a.teste_ate)})`,
-        texto: 'Nada é cobrado sozinho. Para continuar usando depois, escolha um plano. Toque para ver.',
+        texto: depois
+          ? `Nesse dia começa o plano ${depois}. Para mudar o plano ou cancelar sem custo, toque aqui antes dessa data.`
+          : 'Nada é cobrado sozinho. Para continuar usando depois, escolha um plano. Toque para ver.',
+      };
+    }
+    if (depois && Date.parse(a.teste_ate) + FOLGA_DIAS * 86400000 > agora) {
+      return {
+        tipo: 'teste_acabou', nivel: 'ruim', referencia: ref,
+        titulo: 'O primeiro pagamento ainda não entrou',
+        texto: `O teste grátis acabou em ${diaMes(a.teste_ate)}. Pague em até ${FOLGA_DIAS} dias para não parar. Toque para ver.`,
       };
     }
     return {
@@ -156,8 +170,11 @@ export function situacaoEmPalavras(a: AssinaturaServidor | null | undefined, ago
     case 'teste': {
       if (!a.teste_ate) return { titulo: 'Teste grátis', texto: '', nivel: 'bom' };
       const d = diasAte(a.teste_ate, agora);
+      const depois = planoDepoisDoTeste(a);
       return Date.parse(a.teste_ate) > agora
-        ? { titulo: `Teste grátis: ${d <= 0 ? 'último dia' : d === 1 ? 'falta 1 dia' : `faltam ${d} dias`}`, texto: `Vai até ${diaMes(a.teste_ate)}. Sem cartão e sem cobrança automática.`, nivel: d <= DIAS_AVISO ? 'atencao' : 'bom' }
+        ? { titulo: `Teste grátis: ${d <= 0 ? 'último dia' : d === 1 ? 'falta 1 dia' : `faltam ${d} dias`}`,
+            texto: depois ? `Vai até ${diaMes(a.teste_ate)}. Depois começa o plano ${depois}. Nada é cobrado antes; avisamos 7 dias antes.` : `Vai até ${diaMes(a.teste_ate)}. Nada é cobrado sozinho.`,
+            nivel: d <= DIAS_AVISO ? 'atencao' : 'bom' }
         : { titulo: 'O teste grátis terminou', texto: `Acabou em ${diaMes(a.teste_ate)}. Seus dados continuam guardados.`, nivel: 'ruim' };
     }
     case 'ativa': {
@@ -165,7 +182,12 @@ export function situacaoEmPalavras(a: AssinaturaServidor | null | undefined, ago
       const plano = `Plano ${nomePlano(a.plano)}${contrato}${a.pessoas_extras ? ` + ${a.pessoas_extras} pessoa(s) a mais` : ''}`;
       const valor = a.valor_mensal != null ? ` (${reais(Number(a.valor_mensal))} por mês)` : '';
       if (!a.pago_ate) return { titulo: plano, texto: `Assinatura ativa${valor}.`, nivel: 'bom' };
-      if (Date.parse(a.pago_ate) <= agora) return { titulo: plano, texto: `O período pago acabou em ${diaMes(a.pago_ate)}.`, nivel: 'ruim' };
+      if (Date.parse(a.pago_ate) <= agora) {
+        const ate = a.vai_cobrar ? Date.parse(a.pago_ate) + FOLGA_DIAS * 86400000 : 0;
+        return ate > agora
+          ? { titulo: plano, texto: `O pagamento de ${diaMes(a.pago_ate)} ainda não entrou. Pague até ${diaMes(new Date(ate).toISOString())} para não parar.`, nivel: 'ruim' }
+          : { titulo: plano, texto: `O período pago acabou em ${diaMes(a.pago_ate)}.`, nivel: 'ruim' };
+      }
       if (contrato) {
         return { titulo: plano, texto: `Ativa${valor}. Próxima parcela em ${diaMes(a.pago_ate)}; o contrato vai até ${new Date(a.contrato_ate!).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. Avisamos 7 dias antes de cada cobrança.`, nivel: 'bom' };
       }
@@ -199,3 +221,181 @@ export function marcarAvisoRegistrado(chave: string) {
     localStorage.setItem(CHAVE_AVISOS, JSON.stringify([...l, chave].slice(-30)));
   } catch { /* sem armazenamento */ }
 }
+
+// ---------- cobrança pela Asaas (só para mostrar; quem decide é a função "pagamento") ----------
+
+/** "Básico de 24 meses: R$ 39,90 no cartão final 1234", do que ficou cadastrado no teste (ou null sem forma de pagamento). */
+export function planoDepoisDoTeste(a: AssinaturaServidor | null | undefined): string | null {
+  const c = a?.contratacao;
+  if (!a?.pagamento_configurado_em || !c) return null;
+  const e: Escolha = { plano: c.plano, prazo: c.prazo, extras: c.extras, forma: c.forma };
+  if (!escolhaValida(e)) return null;
+  const o = orcamento(e);
+  const quanto = o.avista ? `${reais(o.valorCobranca)} (um boleto só com os ${MESES[e.prazo]} meses)` : `${reais(o.valorMes)} por mês`;
+  return `${nomeDaEscolha(e)}: ${quanto}, ${noPagamento(e.forma, a)}`;
+}
+
+/** "Básico de 24 meses", "Pro mês a mês", com as pessoas a mais. */
+export function nomeDaEscolha(e: Pick<Escolha, 'plano' | 'prazo' | 'extras'>): string {
+  const pessoas = e.extras ? ` + ${e.extras} ${e.extras === 1 ? 'pessoa' : 'pessoas'} a mais` : '';
+  return `${NOME_PLANO[e.plano]} ${MESES[e.prazo] ? `de ${MESES[e.prazo]} meses` : 'mês a mês'}${pessoas}`;
+}
+
+/** "no cartão Visa final 1234", "no Pix Automático", "no boleto". */
+export function noPagamento(forma: FormaId, a?: AssinaturaServidor | null): string {
+  if (forma === 'cartao') return a?.cartao_final ? `no cartão ${a.cartao_bandeira && a.cartao_bandeira !== 'Cartão' ? `${a.cartao_bandeira} ` : ''}final ${a.cartao_final}` : 'no cartão de crédito';
+  return forma === 'pix' ? 'no Pix Automático' : 'no boleto';
+}
+
+/** Forma de pagamento cadastrada, para a tela Minha assinatura. */
+export function formaEmPalavras(a: AssinaturaServidor | null | undefined): string | null {
+  const f = a?.contratacao?.forma ?? a?.forma_pagamento;
+  if (!f) return null;
+  if (f === 'cartao') return a?.cartao_final ? `Cartão ${a.cartao_bandeira && a.cartao_bandeira !== 'Cartão' ? `${a.cartao_bandeira} ` : ''}final ${a.cartao_final}` : 'Cartão de crédito';
+  if (f === 'pix') {
+    return a?.pix_automatico === 'ACTIVE' ? 'Pix Automático: autorizado no seu banco, o Pix sai sozinho em cada vencimento'
+      : 'Pix Automático: ao pagar o próximo Pix pelo QR Code, o banco pergunta se quer deixar automático';
+  }
+  return a?.contratacao?.tipo === 'avista' ? 'Boleto à vista (contrato inteiro num boleto só)' : 'Boleto (um por mês)';
+}
+
+/** O estado da assinatura, do jeito que a regra de mudanças (decidir) entende. */
+export function estadoDoApp(a: AssinaturaServidor | null | undefined): EstadoAssinatura {
+  const c = a?.contratacao;
+  return {
+    situacao: a?.situacao ?? null,
+    plano: a?.plano ?? null,
+    pessoas_extras: Number(a?.pessoas_extras ?? 0),
+    valor_mensal: a?.valor_mensal == null ? null : Number(a.valor_mensal),
+    teste_ate: a?.teste_ate ?? null,
+    pago_ate: a?.pago_ate ?? null,
+    meses_contrato: Number(a?.meses_contrato ?? 0),
+    contrato_inicio: a?.contrato_inicio ?? null,
+    contrato_ate: a?.contrato_ate ?? null,
+    contratacao: c && (c.tipo === 'assinatura' || c.tipo === 'avista')
+      ? { id: '', tipo: c.tipo, plano: c.plano, prazo: c.prazo, extras: Number(c.extras ?? 0), forma: c.forma, valor_mes: Number(c.valor_mes),
+          contrato_inicio: c.contrato_inicio, contrato_ate: c.contrato_ate }
+      : null,
+  };
+}
+
+/** Escolha que já vem marcada: a contratação atual, o que ficou escolhido, ou o Básico de 24 meses no cartão. */
+export function escolhaInicial(a: AssinaturaServidor | null | undefined, pedida?: Partial<Escolha>): Escolha {
+  const c = a?.contratacao;
+  const salva: Partial<Escolha> = c
+    ? { plano: c.plano, prazo: c.prazo, extras: Number(c.extras ?? 0), forma: c.forma }
+    : { plano: a?.plano_escolhido, prazo: a?.prazo_escolhido, extras: a?.extras_escolhidas ?? a?.pessoas_extras ?? undefined, forma: a?.forma_pagamento ?? undefined };
+  const junta = (x: Partial<Escolha>, y: Partial<Escolha> | undefined): Escolha => {
+    const e = { ...x, ...Object.fromEntries(Object.entries(y ?? {}).filter(([, v]) => v != null)) } as Escolha;
+    return escolhaValida(e) ? e : { ...ESCOLHA_PADRAO };
+  };
+  const base = junta(ESCOLHA_PADRAO, salva);
+  return junta(base, pedida);
+}
+
+export interface Previa {
+  /** Pode confirmar? */
+  pode: boolean;
+  /** Por que não pode (recusa da regra, ou "já está assim"). */
+  motivo?: string;
+  /** Quanto sai hoje (0 = nada hoje). */
+  hoje: number;
+  /** Data (AAAA-MM-DD) da primeira cobrança, quando é uma contratação nova. */
+  primeira?: string;
+  linhas: string[];
+  acao: ReturnType<typeof decidir>['acao'];
+}
+
+/**
+ * O que vai acontecer com a escolha, em frases (o resumo antes de confirmar). Mesma regra da função "pagamento"
+ * (decidir em _shared/cobranca.ts); se o servidor discordar, vale o servidor.
+ * cartaoNovo: a pessoa digitou outro cartão (mesmo sem mudar o plano, dá para confirmar a troca).
+ */
+export function previaDaEscolha(a: AssinaturaServidor | null | undefined, e: Escolha, agora: number, usarJa = false, cartaoNovo = false): Previa {
+  const hoje = dataEmBrasilia(agora);
+  const d = decidir(estadoDoApp(a), e, hoje, agora, usarJa);
+  const o = orcamento(e);
+  const forma = noPagamento(e.forma, cartaoNovo ? null : a);
+  const todoMes = o.avista
+    ? `Um boleto só de ${reais(o.valorCobranca)} com os ${MESES[e.prazo]} meses (${reais(o.valorMes)} por mês).`
+    : `${reais(o.valorMes)} por mês ${forma}, com renovação automática.`;
+  const contrato = MESES[e.prazo]
+    ? `Contrato de ${MESES[e.prazo]} meses: o preço não muda até o fim. No fim, continua mês a mês por ${reais(o.valorSemContratoMes)}, com aviso 30 dias antes.`
+    : 'Mês a mês, sem fidelidade: cancela quando quiser, sem multa.';
+  const economia = o.economiaForma > 0 ? `Você economiza ${reais(o.economiaForma)} ${o.avista ? 'no boleto' : 'por mês'} com os ${e.forma === 'pix' ? '5% do Pix' : '5% do boleto'}.` : null;
+  const so = (x: (string | null | false | undefined)[]) => x.filter((l): l is string => !!l);
+  switch (d.acao) {
+    case 'recusar': return { pode: false, motivo: d.motivo, hoje: 0, linhas: [], acao: d.acao };
+    case 'nada':
+      return cartaoNovo && e.forma === 'cartao'
+        ? { pode: true, hoje: 0, linhas: ['O plano fica como está. Só troca o cartão das próximas cobranças.'], acao: d.acao }
+        : { pode: false, motivo: 'Já está assim: nada muda.', hoje: 0, linhas: [], acao: d.acao };
+    case 'nova': {
+      const agoraJa = d.vencimento <= hoje;
+      const teste = a?.situacao === 'teste' && !agoraJa;
+      const primeiro = agoraJa
+        ? `Hoje: ${reais(o.valorCobranca)} ${e.forma === 'cartao' ? forma : e.forma === 'pix' ? 'no Pix' : 'no boleto'}.${e.forma === 'boleto' ? ' O plano começa quando o banco confirmar o pagamento (até 3 dias úteis).' : ''}`
+        : `Hoje: R$ 0,00. ${teste ? `Nada é cobrado no teste grátis. ` : ''}Primeira cobrança em ${dataBr(d.vencimento)}: ${reais(o.valorCobranca)}.`;
+      const herda = d.contrato === 'herdar' && a?.contrato_ate
+        ? `Seu contrato continua até ${new Date(a.contrato_ate).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}, com as parcelas que faltam nesta forma de pagamento.` : null;
+      return {
+        pode: true, hoje: agoraJa ? o.valorCobranca : 0, primeira: d.vencimento, acao: d.acao,
+        linhas: so([primeiro, todoMes, herda ?? contrato, economia, teste ? 'Avisamos 7 dias antes da primeira cobrança. Até lá, muda ou cancela sem custo.' : null]),
+      };
+    }
+    case 'mudar_valor': {
+      const quando = a?.pago_ate ? ` a partir da próxima cobrança, em ${diaMes(a.pago_ate)}` : ' a partir da próxima cobrança';
+      return { pode: true, hoje: 0, acao: d.acao, linhas: so([`O plano novo custa ${o.avista ? reais(o.valorCobranca) : `${reais(o.valorMes)} por mês`}${quando}. Hoje não é cobrado nada.`]) };
+    }
+    case 'diferenca':
+      return d.liberarJa
+        ? { pode: true, hoje: 0, acao: d.acao, linhas: [`O plano ${NOME_PLANO[e.plano]} vale na hora, sem cobrança hoje. O valor novo (${reais(o.valorMes)} por mês) entra na próxima cobrança.`] }
+        : { pode: true, hoje: d.valor, acao: d.acao,
+            linhas: so([`Hoje: ${reais(d.valor)}, a diferença dos ${d.dias} dias que faltam do período já pago.`,
+              `O plano ${NOME_PLANO[e.plano]} vale assim que a diferença for paga. Depois, ${reais(o.valorMes)} por mês ${forma}.`]) };
+  }
+}
+
+/** Situação de uma cobrança da Asaas em português. */
+export function situacaoDaCobranca(c: Pick<CobrancaFeita, 'situacao' | 'vencimento'>, agora: number): { texto: string; nivel: 'bom' | 'atencao' | 'ruim' | 'mudo' } {
+  const s = c.situacao;
+  if (PAGA.includes(s)) return { texto: 'Paga', nivel: 'bom' };
+  if (s === 'REFUNDED') return { texto: 'Devolvida', nivel: 'mudo' };
+  if (s === 'REFUND_REQUESTED' || s === 'REFUND_IN_PROGRESS') return { texto: 'Devolução pedida', nivel: 'mudo' };
+  if (s.startsWith('CHARGEBACK') || s === 'AWAITING_CHARGEBACK_REVERSAL') return { texto: 'Contestada no cartão', nivel: 'ruim' };
+  if (s === 'AWAITING_RISK_ANALYSIS') return { texto: 'Em análise pelo cartão', nivel: 'atencao' };
+  if (s === 'OVERDUE' || (s === 'PENDING' && c.vencimento < dataEmBrasilia(agora))) return { texto: 'Vencida', nivel: 'ruim' };
+  if (s === 'PENDING') return { texto: c.vencimento === dataEmBrasilia(agora) ? 'Vence hoje' : `Vence em ${dataBr(c.vencimento)}`, nivel: 'atencao' };
+  if (s === 'DUNNING_REQUESTED') return { texto: 'Em cobrança', nivel: 'ruim' };
+  return { texto: 'Cancelada', nivel: 'mudo' };
+}
+
+/** Até quando dá para pagar uma cobrança vencida sem a assinatura parar (Termos de Serviço, item 5). */
+export const pagarAte = (vencimento: string) => somarDias(vencimento, FOLGA_DIAS);
+
+// Máscaras dos campos (só para ler melhor; quem confere é a função "pagamento").
+const digitos = (v: string, max: number) => v.replace(/\D+/g, '').slice(0, max);
+export function mascaraCartao(v: string): string { return digitos(v, 19).replace(/(\d{4})(?=\d)/g, '$1 '); }
+export function mascaraValidade(v: string): string {
+  const d = digitos(v, 6);
+  return d.length <= 2 ? d : `${d.slice(0, 2)}/${d.slice(2)}`;
+}
+export function mascaraDocumento(v: string): string {
+  const c = v.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14);
+  if (c.length <= 11 && /^\d*$/.test(c)) {
+    return c.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2');
+  }
+  return c.replace(/^(\w{2})(\w)/, '$1.$2').replace(/^(\w{2})\.(\w{3})(\w)/, '$1.$2.$3').replace(/^(\w{2})\.(\w{3})\.(\w{3})(\w)/, '$1.$2.$3/$4')
+    .replace(/\/(\w{4})(\d{1,2})$/, '/$1-$2');
+}
+export function mascaraCelular(v: string): string {
+  const d = digitos(v, 11);
+  if (d.length <= 2) return d;
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+}
+export function mascaraCep(v: string): string {
+  const d = digitos(v, 8);
+  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+}
+export { NOME_FORMA };
