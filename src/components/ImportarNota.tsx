@@ -1,5 +1,6 @@
 // Botão "Importar Nova Compra" do Novo Lote: a pessoa anexa o PDF (ou o XML) da nota fiscal de compra e o app
-// preenche o lote. PDF com texto e XML são lidos no próprio celular (sem internet e sem custo). Nota escaneada,
+// preenche o lote. O mesmo botão, com para="venda", vira "Importar Nota de Venda" na venda do lote (vendaNota.ts).
+// PDF com texto e XML são lidos no próprio celular (sem internet e sem custo). Nota escaneada,
 // foto da nota ou PDF que o app não entendeu vão para a IA (ler-foto, tipo "nota"): só com a nuvem ligada,
 // internet e plano Pro; o servidor confere login, fazenda, plano e cota.
 // Segurança: o app decide o que o arquivo é pelos bytes (tipoReal), não pelo nome; o PDF passa pela
@@ -19,7 +20,13 @@ export type ViaNota = 'pdf' | 'xml' | 'ia';
 /** Foto da nota: o app redesenha a imagem (o que estiver escondido nela fica para trás); isto só evita travar. */
 const MAX_FOTO = 30 * 1024 * 1024;
 
-export function ImportarNota({ aoLer }: { aoLer: (d: DadosNota, via: ViaNota) => void }) {
+const TEXTOS = {
+  compra: { botao: '📄 Importar Nova Compra', dica: 'Anexe o PDF da nota fiscal de compra dos animais. O app preenche o lote para você conferir.', quem: 'a quem vendeu' },
+  venda: { botao: '📄 Importar Nota de Venda', dica: 'Anexe o PDF, o XML ou a foto da nota fiscal de venda dos animais. O app preenche a venda para você conferir.', quem: 'a quem emitiu a nota' },
+};
+
+export function ImportarNota({ aoLer, para = 'compra' }: { aoLer: (d: DadosNota, via: ViaNota) => void; para?: 'compra' | 'venda' }) {
+  const txt = TEXTOS[para];
   const nav = useNavigate();
   const est = useEstadoNuvem();
   const online = useOnline();
@@ -91,11 +98,11 @@ export function ImportarNota({ aoLer }: { aoLer: (d: DadosNota, via: ViaNota) =>
       <input ref={ref} type="file" accept="application/pdf,.pdf,text/xml,application/xml,.xml,image/*" hidden data-testid="arquivoNota"
         onChange={(e) => escolheu(e.target.files?.[0])} />
       <button className="btn largo" disabled={!!lendo} onClick={() => ref.current?.click()}>
-        {lendo ?? '📄 Importar Nova Compra'}
+        {lendo ?? txt.botao}
       </button>
-      <div className="dica" style={{ marginTop: 8 }}>Anexe o PDF da nota fiscal de compra dos animais. O app preenche o lote para você conferir.</div>
+      <div className="dica" style={{ marginTop: 8 }}>{txt.dica}</div>
       {erro && (erro.bloqueado
-        ? <div className="alerta ruim" style={{ marginTop: 10 }} data-testid="notaBloqueada"><span className="ic">🛡️</span><div><b>Arquivo bloqueado por segurança</b>{erro.msg} Se a nota é verdadeira, peça o PDF de novo a quem vendeu ou digite os dados abaixo.</div></div>
+        ? <div className="alerta ruim" style={{ marginTop: 10 }} data-testid="notaBloqueada"><span className="ic">🛡️</span><div><b>Arquivo bloqueado por segurança</b>{erro.msg} Se a nota é verdadeira, peça o PDF de novo {txt.quem} ou digite os dados abaixo.</div></div>
         : <div className="alerta ruim" style={{ marginTop: 10 }} data-testid="erroNota"><span className="ic">⚠️</span><div><b>Não deu para ler</b>{erro.msg}</div></div>)}
       {paraIA && (
         <div className="alerta atencao" style={{ marginTop: 10 }} data-testid="notaPrecisaIA"><span className="ic">🤖</span><div>

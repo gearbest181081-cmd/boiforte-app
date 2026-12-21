@@ -5,7 +5,7 @@
 // balanca_lote: o visor com o lote (ou um grupo) inteiro em cima; o app divide pelas cabeças.
 // brinco: foto do brinco na orelha do animal (Cria): devolve o número impresso.
 // ficha: ficha ou caderno de papel (pesagem, animais, lotes, despesas): devolve a tabela transcrita para o "Trazer dados".
-// nota: nota fiscal de compra de gado (DANFE escaneado ou foto); o app só manda para cá quando não consegue ler o PDF no celular.
+// nota: nota fiscal de compra ou de venda de gado (DANFE escaneado ou foto); o app só manda para cá quando não consegue ler o PDF no celular.
 export type TipoFoto = 'rotulo' | 'balanca' | 'balanca_lote' | 'brinco' | 'ficha' | 'nota';
 export const TIPOS_FOTO: readonly TipoFoto[] = ['rotulo', 'balanca', 'balanca_lote', 'brinco', 'ficha', 'nota'];
 /** Limites da ficha transcrita (o que passar disso é cortado). */
@@ -91,11 +91,12 @@ const ESQUEMA_COM_NULL: Record<TipoFoto, Record<string, unknown>> = {
     },
   nota: {
     type: 'object', additionalProperties: false,
-    required: ['legivel', 'numero', 'serie', 'data_emissao', 'data_saida', 'fornecedor', 'documento_fornecedor', 'municipio', 'uf', 'itens', 'frete', 'valor_total_nota', 'volumes', 'peso_liquido', 'peso_bruto', 'informacoes'],
+    required: ['legivel', 'numero', 'serie', 'data_emissao', 'data_saida', 'fornecedor', 'documento_fornecedor', 'municipio', 'uf', 'comprador', 'documento_comprador', 'itens', 'frete', 'valor_total_nota', 'volumes', 'peso_liquido', 'peso_bruto', 'informacoes'],
     properties: {
       legivel: { type: 'boolean' }, numero: { type: ['string', 'null'] }, serie: { type: ['string', 'null'] },
       data_emissao: { type: ['string', 'null'] }, data_saida: { type: ['string', 'null'] },
       fornecedor: { type: ['string', 'null'] }, documento_fornecedor: { type: ['string', 'null'] }, municipio: { type: ['string', 'null'] }, uf: { type: ['string', 'null'] },
+      comprador: { type: ['string', 'null'] }, documento_comprador: { type: ['string', 'null'] },
       itens: {
         type: 'array',
         items: {
@@ -191,10 +192,11 @@ export const PROMPT: Record<TipoFoto, string> = {
     'A imagem é uma nota fiscal (DANFE da NF-e, nota de produtor rural ou nota avulsa) de compra e venda de gado no Brasil.',
     'fornecedor: quem VENDEU os animais. Na nota de saída é o emitente; na nota de ENTRADA (emitida pelo comprador, CFOP 1xxx/2xxx) é o destinatário/remetente.',
     'documento_fornecedor: CNPJ ou CPF do fornecedor, como está. municipio e uf: a cidade e o estado do fornecedor.',
+    'comprador: quem COMPROU os animais (o outro lado da nota). Na nota de saída é o destinatário; na nota de ENTRADA é o emitente (ex.: o frigorífico). documento_comprador: CNPJ ou CPF do comprador, como está.',
     'numero e serie da nota, sem zeros à esquerda. data_emissao e data_saida (data da saída/entrada) como dd/mm/aaaa.',
     'itens: cada produto da tabela, com a descrição como está, a unidade (CB, UN, KG, @...), a quantidade, o valor unitário e o valor total, em números.',
     'frete: "Valor do frete". valor_total_nota: "Valor total da nota". volumes, peso_liquido e peso_bruto: do quadro do transportador (kg).',
-    'informacoes: as informações complementares, curtas (até 400 letras), principalmente número da GTA, série e peso médio, se houver.',
+    'informacoes: as informações complementares, curtas (até 400 letras), principalmente número da GTA, série, peso médio e descontos (Funrural, RAT, SENAR) com o valor em R$, se houver.',
     'Números com ponto decimal (2.700,00 na nota = 2700). Use null para o que não estiver na nota. Não calcule nem invente.',
     'legivel = false se a imagem não for uma nota fiscal ou não der para ler.',
   ].join('\n'),
@@ -227,6 +229,8 @@ export interface LeituraFicha { legivel: boolean; colunas: string[]; linhas: (st
 export interface LeituraNota {
   legivel: boolean; numero: string | null; serie: string | null; dataEmissao: string | null; dataSaida: string | null;
   fornecedor: string | null; documento: string | null; municipio: string | null; uf: string | null;
+  /** Quem comprou (venda do lote pela nota). Opcional: a ler-foto publicada antes não manda. */
+  comprador?: string | null; documentoComprador?: string | null;
   itens: { descricao: string; unidade: string | null; quantidade: number | null; valorUnit: number | null; valorTotal: number | null }[];
   frete: number | null; valorNota: number | null; volumes: number | null; pesoLiquido: number | null; pesoBruto: number | null; informacoes: string | null;
 }
@@ -256,6 +260,7 @@ export function limparLeitura(tipo: TipoFoto, bruto: unknown): LeituraRotulo | L
       legivel: r.legivel === true && itens.length > 0, numero: texto(r.numero, 20), serie: texto(r.serie, 5),
       dataEmissao: texto(r.data_emissao, 20), dataSaida: texto(r.data_saida, 20),
       fornecedor: texto(r.fornecedor, 100), documento: texto(r.documento_fornecedor, 20), municipio: texto(r.municipio, 60), uf: uf && /^[A-Z]{2}$/.test(uf) ? uf : null,
+      comprador: texto(r.comprador, 100), documentoComprador: texto(r.documento_comprador, 20),
       itens, frete: dinheiro(r.frete), valorNota: dinheiro(r.valor_total_nota), volumes: faixa(r.volumes, 0, 1e6),
       pesoLiquido: faixa(r.peso_liquido, 0, 1e7), pesoBruto: faixa(r.peso_bruto, 0, 1e7), informacoes: texto(r.informacoes, 400),
     };

@@ -112,6 +112,8 @@ describe('Menu: busca escrevendo ou falando', () => {
     ['vender boi', 'venda'],
     ['vend', 'venda'],
     ['morreu um boi', 'venda'],
+    ['nota fiscal de venda', 'venda'],
+    ['nota do frigorífico', 'venda'],
     ['quero lançar uma despesa de diesel', 'lancar'],
     ['mudar o gado de piquete', 'mover'],
     ['backup', 'copia'],

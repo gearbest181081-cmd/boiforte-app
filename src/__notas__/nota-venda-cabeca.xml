@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe50261200012345678909550010000003121202612111" versao="4.00">
+<ide><cUF>50</cUF><natOp>VENDA DE PRODUCAO DO ESTABELECIMENTO</natOp><mod>55</mod><serie>1</serie><nNF>312</nNF><dhEmi>2026-12-11T09:30:00-04:00</dhEmi><dhSaiEnt>2026-12-12T06:00:00-04:00</dhSaiEnt><tpNF>1</tpNF></ide>
+<emit><CPF>12345678909</CPF><xNome>LUIZ PECUARISTA EXEMPLO</xNome><enderEmit><xLgr>FAZENDA EXEMPLO, RODOVIA MS 338 KM 12</xLgr><xMun>Ribas do Rio Pardo</xMun><UF>MS</UF></enderEmit><IE>284000111</IE></emit>
+<dest><CNPJ>22333444000155</CNPJ><xNome>AGROPECUARIA SANTA FE LTDA</xNome><enderDest><xMun>Campo Grande</xMun><UF>MS</UF></enderDest></dest>
+<det nItem="1"><prod><cProd>002</cProd><xProd>BOVINO MACHO NELORE RECRIADO (GARROTE) 13 A 24 MESES</xProd><NCM>01022990</NCM><CFOP>5101</CFOP><uCom>CB</uCom><qCom>25.0000</qCom><vUnCom>4200.0000000000</vUnCom><vProd>105000.00</vProd></prod></det>
+<total><ICMSTot><vProd>105000.00</vProd><vFrete>0.00</vFrete><vNF>105000.00</vNF></ICMSTot><retTrib><vRetPrev>1575.00</vRetPrev></retTrib></total>
+<transp><modFrete>1</modFrete><vol><qVol>25</qVol><esp>CABECAS</esp><pesoL>9375.000</pesoL><pesoB>9375.000</pesoB></vol></transp>
+<infAdic><infCpl>GTA N&#186; 777888 SERIE G EMITIDA PELA IAGRO EM 11/12/2026. PESO M&#201;DIO 375 KG POR CABE&#199;A. FUNRURAL (1,5%) RETIDO PELO ADQUIRENTE: R$ 1.575,00.</infCpl></infAdic>
+</infNFe></NFe><protNFe><infProt><chNFe>50261200012345678909550010000003121202612111</chNFe></infProt></protNFe></nfeProc>
