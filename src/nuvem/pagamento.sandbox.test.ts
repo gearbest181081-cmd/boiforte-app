@@ -148,6 +148,7 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
     const sub2 = await asaas('GET', `/subscriptions/${id}`);
     relato.push(['Cartão na assinatura depois da troca', `${sub2.creditCard?.creditCardNumber ?? '?'} ${sub2.creditCard?.creditCardBrand ?? ''}`.trim()]);
     expect(sub2.status).toBe('ACTIVE');
+    expect(sub2.creditCard?.creditCardNumber).toBe('8275');
     const c = await acaoDoApp(d, u, { acao: 'cancelar' });
     relato.push(['Cancelar no teste', c.mensagem]);
     let depois: J;

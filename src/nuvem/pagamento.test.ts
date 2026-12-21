@@ -74,7 +74,14 @@ function asaasDeMentira(hoje: () => string) {
         for (const x of cobrancas.values()) if (x.subscription === b && ['PENDING', 'OVERDUE'].includes(x.status)) x.deleted = true;
         return ok({ deleted: true, id: b });
       }
-      if (m === 'POST' && c === 'updateCreditCard') { s.creditCardToken = corpo.creditCardToken; return ok(s); }
+      if (m === 'POST' && c === 'updateCreditCard') {
+        // como a Asaas de verdade respondeu no sandbox: só com o token, nada muda; com o cartão, troca
+        if (corpo.creditCard?.number && corpo.creditCardHolderInfo?.postalCode && corpo.remoteIp) {
+          s.creditCardToken = `tok_troca_${corpo.creditCard.number.slice(-4)}`;
+          s.creditCard = { creditCardNumber: corpo.creditCard.number.slice(-4), creditCardBrand: 'VISA' };
+        }
+        return ok(s);
+      }
     }
     if (a === 'payments') {
       if (m === 'POST' && !b) return ok(novaCobranca(corpo));
@@ -282,6 +289,7 @@ describe('mudar, cancelar e desistir', () => {
     expect((await minha(u)).erro_pagamento).toMatch(/cartão não aceitou/);
     const r = await acaoDoApp(d, u, { acao: 'trocar_cartao', cartao: CARTAO });
     expect(r.mensagem).toMatch(/foi aprovada/);
+    expect([...fake.assinaturas.values()].at(-1)?.creditCard).toMatchObject({ creditCardNumber: '1111' });
     expect(await minha(u)).toMatchObject({ situacao: 'ativa', erro_pagamento: null, cartao_final: '1111' });
   });
 });

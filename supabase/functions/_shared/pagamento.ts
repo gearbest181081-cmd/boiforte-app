@@ -194,15 +194,15 @@ async function tokenizar(d: Dependencias, u: string, conta: Json, cliente: strin
     x = { nome: c.name, documento: c.cpfCnpj, celular: c.mobilePhone ?? c.phone, cep: c.postalCode ?? null, numero: c.addressNumber ?? null };
     if (!x.cep || !x.numero) throw new ErroPedido('Para o cartão, preencha o CEP e o número do endereço do dono do cartão.');
   }
-  const r = await d.asaas.tokenizar({
-    customer: cliente,
+  const dadosCartao = {
     creditCard: { holderName: titular, number: numero, expiryMonth: val.mes, expiryYear: val.ano, ccv: String(cartao.cvv).trim() },
     creditCardHolderInfo: { name: x.nome, email: conta.email, cpfCnpj: x.documento, postalCode: x.cep, addressNumber: x.numero, phone: x.celular, mobilePhone: x.celular },
-    ...(d.ip ? { remoteIp: d.ip } : {}),
-  });
+  };
+  const r = await d.asaas.tokenizar({ customer: cliente, ...dadosCartao, ...(d.ip ? { remoteIp: d.ip } : {}) });
   if (!r?.creditCardToken) throw new ErroPedido('A Asaas não aceitou o cartão.');
   const final = String(r.creditCardNumber ?? numero.slice(-4)).replace(/\D+/g, '').slice(-4);
-  return { token: String(r.creditCardToken), final, bandeira: String(r.creditCardBrand ?? '').slice(0, 30) || 'Cartão' };
+  // dadosCartao só vive neste pedido (troca de cartão da assinatura): nunca gravar nem mandar para o log.
+  return { token: String(r.creditCardToken), final, bandeira: String(r.creditCardBrand ?? '').slice(0, 30) || 'Cartão', dadosCartao };
 }
 
 /** Grava a cobrança como a Asaas diz agora e manda para a Asaas o valor novo que o banco pedir (subir de plano). */
@@ -381,7 +381,10 @@ async function trocarCartao(d: Dependencias, u: string, pedido: PedidoApp): Prom
   if (!pedido.cartao?.numero) throw new ErroPedido('Digite os dados do cartão novo.');
   const cliente = await garantirCliente(d, u, conta, pedido.dados, 'cartao');
   const k = await tokenizar(d, u, conta, cliente, pedido.cartao, pedido.dados, conta.hoje);
-  await d.asaas.trocarCartaoAssinatura(c.id, { creditCardToken: k.token, ...(d.ip ? { remoteIp: d.ip } : {}) });
+  // Vai o cartão em si: no sandbox (2026-12-21), com só o creditCardToken a Asaas respondia 200 e a assinatura continuava no cartão antigo.
+  const trocada = await d.asaas.trocarCartaoAssinatura(c.id, { ...k.dadosCartao, ...(d.ip ? { remoteIp: d.ip } : {}) });
+  const naAsaas = String(trocada?.creditCard?.creditCardNumber ?? '').replace(/\D+/g, '').slice(-4);
+  if (naAsaas && naAsaas !== k.final) throw new ErroPedido('A Asaas não trocou o cartão da assinatura. Tente de novo em alguns minutos.', 502);
   await d.rpc('pagamento_cartao', { p_usuario: u, p_token: k.token, p_final: k.final, p_bandeira: k.bandeira });
   // Cobrança do cartão que já venceu sem passar: tenta agora com o cartão novo.
   const atrasada = (conta.abertas as Json[]).find((b) => b.forma === 'cartao' && b.contratacao === c.id && b.vencimento <= conta.hoje);
