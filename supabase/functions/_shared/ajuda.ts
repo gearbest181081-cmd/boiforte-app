@@ -11,7 +11,10 @@ export interface PassoVideo {
   id: string;
   /** Nome do passo na lista (o que a pessoa lê para achar o ponto do vídeo). */
   titulo: string;
-  /** O que aparece escrito no vídeo e o celular lê em voz alta. Frases curtas, palavras do campo. */
+  /**
+   * O que aparece escrito no vídeo e a voz do vídeo fala (src/suporteVoz.ts). Frases curtas, palavras do campo,
+   * escritas como se fala ("mais Animal", não "+ Animal"). Mudou a fala: grave o vídeo de novo.
+   */
   fala: string;
 }
 

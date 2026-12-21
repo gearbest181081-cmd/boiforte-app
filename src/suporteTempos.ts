@@ -1,132 +1,154 @@
-// GERADO por scripts/videos-suporte/gravar.ts: segundo em que cada passo começa em public/suporte/<video>.mp4.
-// Não edite à mão: grave o vídeo de novo.
-export const TEMPOS_VIDEOS: Record<string, { duracao: number; passos: Record<string, number> }> = {
+// GERADO por scripts/videos-suporte/gravar.ts: segundo em que cada passo começa em public/suporte/<video>.mp4,
+// a voz da narração e a assinatura do que ela fala (src/suporteVoz.ts). Não edite à mão: grave o vídeo de novo.
+export const TEMPOS_VIDEOS: Record<string, { duracao: number; voz: string; falas: string; passos: Record<string, number> }> = {
   "comecar": {
-    "duracao": 73.7,
+    "duracao": 77.4,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "30fd235b",
     "passos": {
-      "inicio": 3.7,
-      "atalhos": 13.4,
-      "barra": 22.2,
-      "menu": 29.7,
-      "buscar": 36.8,
-      "microfone": 45.6,
-      "voltar": 53.2,
-      "ajuda": 61.3
+      "inicio": 5.5,
+      "atalhos": 13.6,
+      "barra": 21.7,
+      "menu": 30.4,
+      "buscar": 37.4,
+      "microfone": 45.5,
+      "voltar": 52.7,
+      "ajuda": 60.7
     }
   },
   "lote": {
-    "duracao": 81.4,
+    "duracao": 82.1,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "25da0d1a",
     "passos": {
-      "abrir": 3.7,
-      "nome": 8.1,
-      "sexo": 15.7,
-      "cabecas": 25.4,
-      "meta": 34.7,
-      "piquete": 44.4,
-      "salvar": 52.8,
-      "compra": 61.2
+      "abrir": 5.5,
+      "nome": 9.9,
+      "sexo": 17.4,
+      "cabecas": 26.9,
+      "meta": 36.2,
+      "piquete": 42.9,
+      "salvar": 49.5,
+      "compra": 57.4
     }
   },
   "pesar": {
-    "duracao": 81.6,
+    "duracao": 83.5,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "04a0436f",
     "passos": {
-      "abrir": 3.7,
-      "lote": 9.9,
-      "medio": 14.4,
-      "todo": 21.9,
-      "umaum": 34.8,
-      "foto": 50.3,
-      "salvar": 58.2,
-      "relatorio": 70.7
+      "abrir": 4.9,
+      "lote": 10.1,
+      "medio": 13.9,
+      "todo": 20.8,
+      "umaum": 33.5,
+      "foto": 48.7,
+      "salvar": 55.6,
+      "relatorio": 67.9
     }
   },
   "trato": {
-    "duracao": 82.8,
+    "duracao": 86.9,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "3281e080",
     "passos": {
-      "abrir": 3.7,
-      "quanto": 8.2,
-      "conta": 16.6,
-      "marcar": 24.6,
-      "abertos": 34.8,
-      "estoque": 42.8,
-      "batida": 65.2
+      "abrir": 5.5,
+      "quanto": 9.9,
+      "conta": 16.8,
+      "marcar": 24.8,
+      "abertos": 35,
+      "estoque": 42.5,
+      "batida": 64.7
     }
   },
   "racao": {
-    "duracao": 80,
+    "duracao": 87.2,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "9925edcb",
     "passos": {
-      "abrir": 3.7,
-      "nova": 11.1,
-      "tipo": 19.2,
-      "ingredientes": 25.8,
-      "resultado": 49.1,
-      "salvar": 59.8,
-      "rotulo": 67.6
+      "abrir": 6,
+      "nova": 13.3,
+      "tipo": 21.3,
+      "ingredientes": 28.3,
+      "resultado": 51.3,
+      "salvar": 62,
+      "rotulo": 70.2
     }
   },
   "vacina": {
-    "duracao": 63.3,
+    "duracao": 67.3,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "4e3c87db",
     "passos": {
-      "abrir": 3.7,
-      "lote": 8.2,
-      "nova": 14,
-      "preencher": 18.1,
-      "repetir": 31.4,
-      "salvar": 38.1,
-      "sanidade": 48.9
+      "abrir": 5.3,
+      "lote": 9.7,
+      "nova": 14.2,
+      "preencher": 18.4,
+      "repetir": 31.7,
+      "salvar": 37.5,
+      "sanidade": 48.2
     }
   },
   "venda": {
-    "duracao": 59.5,
+    "duracao": 62.7,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "36d52a14",
     "passos": {
-      "abrir": 3.7,
-      "minimo": 11.4,
-      "venda": 18.1,
-      "liquido": 30.2,
-      "morte": 39.5,
-      "salvar": 47
+      "abrir": 5.6,
+      "minimo": 13.3,
+      "venda": 20,
+      "liquido": 32.1,
+      "morte": 39.8,
+      "salvar": 46.4
     }
   },
   "pasto": {
-    "duracao": 78.3,
+    "duracao": 84.3,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "83e5c43a",
     "passos": {
-      "fazenda": 3.7,
-      "piquete": 14.4,
-      "mapa": 31.2,
-      "mover": 40,
-      "escolher": 47.4,
-      "pasto": 63.1
+      "fazenda": 6.3,
+      "piquete": 17.1,
+      "mapa": 33.8,
+      "mover": 41.3,
+      "escolher": 48.7,
+      "pasto": 64.4
     }
   },
   "dinheiro": {
-    "duracao": 76.5,
+    "duracao": 82.4,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "adde322d",
     "passos": {
-      "abrir": 3.7,
-      "resultado": 11.3,
-      "lancar": 23.7,
-      "fixos": 38.6,
-      "relatorios": 47.9,
-      "whatsapp": 58.8
+      "abrir": 5.4,
+      "resultado": 13,
+      "lancar": 25.4,
+      "fixos": 40.3,
+      "relatorios": 49.1,
+      "whatsapp": 60
     }
   },
   "cria": {
-    "duracao": 89.9,
+    "duracao": 97.2,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "7cc30767",
     "passos": {
-      "abrir": 3.7,
-      "grupo": 11.2,
-      "animal": 25.5,
-      "parto": 39.2,
-      "desmama": 67.2,
-      "decisoes": 78.1
+      "abrir": 6.5,
+      "grupo": 13.8,
+      "animal": 28.1,
+      "parto": 41.8,
+      "desmama": 69.9,
+      "decisoes": 80.7
     }
   },
   "lixeira": {
-    "duracao": 57.5,
+    "duracao": 63.9,
+    "voz": "pt-BR-AntonioNeural",
+    "falas": "2dd23b99",
     "passos": {
-      "desfazer": 3.7,
-      "lixeira": 15.4,
-      "copia": 33.7,
-      "nuvem": 45.1
+      "desfazer": 6.9,
+      "lixeira": 18.6,
+      "copia": 36.9,
+      "nuvem": 48.4
     }
   }
 };

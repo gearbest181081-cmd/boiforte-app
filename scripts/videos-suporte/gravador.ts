@@ -1,14 +1,23 @@
 // Ferramentas do gravador dos vídeos de ajuda: põe por cima do app de verdade a legenda do passo e um dedo que
-// mostra onde tocar, e marca em que segundo cada passo começa (para a tela Suporte levar ao ponto certo).
+// mostra onde tocar, marca em que segundo cada passo começa (para a tela Suporte levar ao ponto certo) e em que
+// segundo entra a voz de cada fala (o gravar.ts junta a voz no vídeo no fim).
 // Quem usa: scripts/videos-suporte/gravar.ts. Nada disto vai para o app.
 import type { Locator, Page } from 'playwright';
 import type { VideoAjuda } from '../../supabase/functions/_shared/ajuda.ts';
+import type { VozDoVideo } from './narracao.ts';
 
 const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-/** Tempo mínimo de cada passo: dá para ler a legenda (e o celular falar) com calma. */
-export function tempoDoPasso(fala: string): number {
-  return 1500 + fala.split(/\s+/).length * 430;
+/** A voz começa um instante depois da legenda aparecer. */
+const VOZ_DEPOIS_DA_LEGENDA = 200;
+/** Respiro depois de cada fala, antes do próximo passo. */
+const PAUSA_DEPOIS_DA_FALA = 750;
+/** Voz da abertura e do final: entra quando a tela já apareceu. */
+const VOZ_DEPOIS_DA_CAPA = 400;
+
+/** Tempo mínimo de cada passo: a voz fala tudo com calma (e dá para ler a legenda). */
+export function tempoDoPasso(msDaFala: number): number {
+  return Math.max(2600, VOZ_DEPOIS_DA_LEGENDA + msDaFala + PAUSA_DEPOIS_DA_FALA);
 }
 
 /** Desenha (uma vez por página) a camada do vídeo: legenda, dedo, capa e fim. */
@@ -52,16 +61,26 @@ async function camada(page: Page) {
 }
 
 export interface MarcaPasso { id: string; seg: number }
+/** Uma fala no vídeo: o MP3 e o segundo em que a voz começa. */
+export interface FalaNoVideo { arquivo: string; seg: number; ms: number }
 
 export class Gravador {
   marcas: MarcaPasso[] = [];
+  falas: FalaNoVideo[] = [];
   private inicio = 0;
   private passoDesde = 0;
-  private falaAtual = '';
+  /** Quanto o passo atual dura no mínimo (0 = nenhum passo aberto). */
+  private msDoPasso = 0;
   private n = 0;
   readonly page: Page;
   readonly video: VideoAjuda;
-  constructor(page: Page, video: VideoAjuda) { this.page = page; this.video = video; }
+  readonly voz: VozDoVideo;
+  constructor(page: Page, video: VideoAjuda, voz: VozDoVideo) { this.page = page; this.video = video; this.voz = voz; }
+
+  /** A voz entra daqui a `depoisMs` (segundo contado como as marcas dos passos). */
+  private falar(f: { arquivo: string; ms: number }, depoisMs: number) {
+    this.falas.push({ arquivo: f.arquivo, ms: f.ms, seg: Date.now() / 1000 - this.inicio + depoisMs / 1000 });
+  }
 
   /** Chamado quando a gravação começa (segundo zero do vídeo). */
   comecou(agoraSeg: number) { this.inicio = agoraSeg; }
@@ -76,7 +95,8 @@ export class Gravador {
       c.innerHTML = `<img src="./logo-verde.webp" alt=""><div class="ic">${icone}</div><h1>${titulo}</h1><p>${resumo}</p><span class="selo">Passo a passo</span>`;
       c.classList.add('ver');
     }, { titulo: this.video.titulo, icone: this.video.icone, resumo: this.video.resumo });
-    await espera(3200);
+    this.falar(this.voz.abertura, VOZ_DEPOIS_DA_CAPA);
+    await espera(Math.max(3200, VOZ_DEPOIS_DA_CAPA + this.voz.abertura.ms + 500));
     await this.page.evaluate(() => document.getElementById('gv-capa')!.classList.remove('ver'));
     await espera(600);
   }
@@ -91,7 +111,8 @@ export class Gravador {
       c.innerHTML = '<div class="ic">✅</div><h1>Pronto!</h1><p>Ficou com dúvida? No Menu, toque em <b>Suporte e ajuda</b>.</p><p style="font-size:16px">Fale com a gente pelo WhatsApp ou pelo e-mail <b>boiforteapp@gmail.com</b></p>';
       c.classList.add('ver');
     });
-    await espera(3500);
+    this.falar(this.voz.final, VOZ_DEPOIS_DA_CAPA);
+    await espera(Math.max(3500, VOZ_DEPOIS_DA_CAPA + this.voz.final.ms + 1200));
   }
 
   /** Começa um passo: marca o segundo no vídeo e mostra a legenda. */
@@ -100,6 +121,8 @@ export class Gravador {
     const p = this.video.passos.find((x) => x.id === id);
     if (!p) throw new Error(`passo ${this.video.id}.${id} não existe em ajuda.ts`);
     if (this.marcas.some((m) => m.id === id)) throw new Error(`passo ${this.video.id}.${id} repetido`);
+    const voz = this.voz.passos[id];
+    if (!voz) throw new Error(`passo ${this.video.id}.${id} sem a voz`);
     this.n++;
     await camada(this.page);
     // tela mais larga que o celular (rola de lado) é defeito do app: para a gravação para corrigir
@@ -113,17 +136,18 @@ export class Gravador {
       requestAnimationFrame(() => l.classList.add('ver'));
     }, { fala: p.fala, n: this.n, total });
     this.marcas.push({ id, seg: Math.max(0, Date.now() / 1000 - this.inicio - 0.15) });
+    this.falar(voz, VOZ_DEPOIS_DA_LEGENDA);
     this.passoDesde = Date.now();
-    this.falaAtual = p.fala;
+    this.msDoPasso = tempoDoPasso(voz.ms);
     await espera(1100);
   }
 
-  /** Segura o passo até dar tempo de ler a legenda. */
+  /** Segura o passo até a voz terminar de falar (e dar tempo de ler a legenda). */
   async fimDoPasso() {
-    if (!this.falaAtual) return;
-    const falta = tempoDoPasso(this.falaAtual) - (Date.now() - this.passoDesde);
+    if (!this.msDoPasso) return;
+    const falta = this.msDoPasso - (Date.now() - this.passoDesde);
     if (falta > 0) await espera(falta);
-    this.falaAtual = '';
+    this.msDoPasso = 0;
   }
 
   private async legendaLonge(y: number) {

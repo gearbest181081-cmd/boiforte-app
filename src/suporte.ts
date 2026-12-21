@@ -26,7 +26,9 @@ export interface VideoPronto extends Omit<VideoAjuda, 'passos'> {
 }
 
 /** Vídeos já gravados, com o segundo de cada passo. Vídeo sem gravação (ou com passo sem tempo) não aparece. */
-export function videosProntos(tempos = TEMPOS_VIDEOS, videos = VIDEOS_AJUDA): VideoPronto[] {
+export function videosProntos(
+  tempos: Record<string, { duracao: number; passos: Record<string, number> }> = TEMPOS_VIDEOS, videos = VIDEOS_AJUDA,
+): VideoPronto[] {
   const prontos: VideoPronto[] = [];
   for (const v of videos) {
     const t = tempos[v.id];
