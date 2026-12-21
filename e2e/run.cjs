@@ -1532,11 +1532,12 @@ function confere(cond, msg) {
       await pV.goto(URL);
       if (nuvemNoBuild) { await pV.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('34343434-3434-4343-8343-343434343434', 'venda@exemplo.com')); await pV.reload(); }
       await pV.getByRole('link', { name: 'Menu', exact: true }).click();
-      await pV.getByRole('button', { name: 'Carregar exemplo' }).click();
+      // "Carregar exemplo" hoje; "Abrir o exemplo" (banco separado boiforte-exemplo) quando o PR do exemplo no primeiro acesso entrar
+      await pV.getByRole('button', { name: /^(Carregar|Abrir o) exemplo$/ }).click();
       await pV.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       const notas = path.join(__dirname, '..', 'src', '__notas__');
-      const idDoLote = (nome) => pV.evaluate((n) => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.find((l) => l.nome === n).id); }; }), nome);
-      const vendasDoLote = (id) => pV.evaluate((i) => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('vendas').objectStore('vendas').getAll(); t.onsuccess = () => ok(t.result.filter((v) => v.loteId === i)); }; }), id);
+      const idDoLote = (nome) => pV.evaluate((n) => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.find((l) => l.nome === n).id); }; }), nome);
+      const vendasDoLote = (id) => pV.evaluate((i) => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('vendas').objectStore('vendas').getAll(); t.onsuccess = () => ok(t.result.filter((v) => v.loteId === i)); }; }), id);
       const novoLote = async (nome, cab, peso) => {
         await pV.goto(URL + '#/lotes');
         await pV.goto(URL + '#/lotes/novo');
