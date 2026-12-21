@@ -111,6 +111,16 @@ describe('leitura da nota fiscal pela IA (regras do servidor)', () => {
     expect(limparLeitura('nota', { legivel: true, itens: 'x' })).toMatchObject({ legivel: false, itens: [] });
     expect(validarPedido({ tipo: 'nota', imagem: img, mime: 'image/jpeg', fazenda: '10000000-0000-4000-8000-000000000001' }).tipo).toBe('nota');
   });
+
+  it('nota de venda: também lê quem comprou (limpo como o resto)', () => {
+    const itens = [{ descricao: 'BOI GORDO', unidade: '@', quantidade: 412.35, valor_unitario: 310, valor_total: 127828.5 }];
+    const r = limparLeitura('nota', { legivel: true, itens, fornecedor: 'Luiz', comprador: ' Frigorífico <b>Boi Bom</b> Ltda ', documento_comprador: '33.444.555/0001-77'.padEnd(40, '9') });
+    expect(r).toMatchObject({ comprador: 'Frigorífico bBoi Bom/b Ltda', documentoComprador: '33.444.555/0001-7799' });
+    expect(limparLeitura('nota', { legivel: true, itens, comprador: '', documento_comprador: 7 })).toMatchObject({ comprador: null, documentoComprador: null });
+    const e = ESQUEMA.nota as { required: string[]; properties: Record<string, { type: string }> };
+    expect(e.required).toEqual(expect.arrayContaining(['comprador', 'documento_comprador']));
+    expect(e.properties.comprador.type).toBe('string');
+  });
 });
 
 describe('esquema enviado à IA', () => {

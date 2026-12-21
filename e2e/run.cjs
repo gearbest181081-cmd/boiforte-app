@@ -1520,6 +1520,103 @@ function confere(cond, msg) {
       confere(true, 'programa com nome de nota.pdf: bloqueado (tipo real conferido pelos bytes)');
     }
 
+    // 23b. Venda do lote pela nota fiscal de venda (pedido do Luiz, 20/12/2026). Os lotes têm data de entrada fixa
+    // porque as notas de exemplo são de dezembro de 2026.
+    {
+      console.log('23b. Venda do lote pela nota fiscal: PDF do frigorífico (arroba) e XML do produtor (cabeça)');
+      const ctxV = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctxV.route(/supabase\.co/, (r) => r.abort());
+      const pV = await ctxV.newPage();
+      pV.on('pageerror', (e) => erros.push(e.message));
+      pV.on('dialog', (d) => d.accept());
+      await pV.goto(URL);
+      if (nuvemNoBuild) { await pV.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('34343434-3434-4343-8343-343434343434', 'venda@exemplo.com')); await pV.reload(); }
+      await pV.getByRole('link', { name: 'Menu', exact: true }).click();
+      // "Carregar exemplo" hoje; "Abrir o exemplo" (banco separado boiforte-exemplo) quando o PR do exemplo no primeiro acesso entrar
+      await pV.getByRole('button', { name: /^(Carregar|Abrir o) exemplo$/ }).click();
+      await pV.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
+      const notas = path.join(__dirname, '..', 'src', '__notas__');
+      const idDoLote = (nome) => pV.evaluate((n) => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.find((l) => l.nome === n).id); }; }), nome);
+      const vendasDoLote = (id) => pV.evaluate((i) => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('vendas').objectStore('vendas').getAll(); t.onsuccess = () => ok(t.result.filter((v) => v.loteId === i)); }; }), id);
+      const novoLote = async (nome, cab, peso) => {
+        await pV.goto(URL + '#/lotes');
+        await pV.goto(URL + '#/lotes/novo');
+        await pV.locator('input[name=nome]').fill(nome);
+        await pV.locator('input[name=qtd]').fill(String(cab));
+        await pV.locator('input[type=date]').first().fill('2026-06-01');
+        await pV.locator('input[name=pesoEntrada]').fill(String(peso));
+        await pV.getByRole('button', { name: 'Salvar lote' }).click();
+        await pV.getByRole('heading', { name: nome }).waitFor();
+        return idDoLote(nome);
+      };
+      const campo = (n) => pV.locator(`input[name=${n}]`).inputValue();
+      const liquido = async () => (/Líquido: (R\$\s[\d.,]+)/.exec(await pV.locator('main').innerText()) || [])[1] || '';
+
+      // nota do frigorífico (nota de entrada dele), em arroba: 20 cabeças, e o lote só tem 18
+      const gordo = await novoLote('Boi gordo NF', 18, 420);
+      await pV.goto(URL + '#/lotes/' + gordo + '?aba=dinheiro&acao=venda');
+      await pV.getByRole('button', { name: /Importar Nota de Venda/ }).waitFor();
+      await pV.screenshot({ path: path.join(FOTOS, '45-venda-importar-nota.png'), fullPage: true });
+      await pV.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-venda-arroba.pdf'));
+      await pV.getByTestId('resumoNotaVenda').waitFor({ timeout: 20000 });
+      confere(await campo('saidaCab') === '20' && await campo('saidaPreco') === '310' && await campo('saidaArrobas') === '412,35', `nota em arroba: 20 cabeças, 412,35 @ a R$ 310 (${await campo('saidaCab')} cab, ${await campo('saidaArrobas')} @, R$ ${await campo('saidaPreco')})`);
+      confere(await campo('saidaPeso') === '596', `peso vivo de saída pelo peso da nota: 11.920 kg ÷ 20 = 596 kg (${await campo('saidaPeso')})`);
+      confere(await campo('saidaOutros') === '1917,43', `Funrural + RAT + SENAR da nota nos descontos: R$ 1.917,43 (${await campo('saidaOutros')})`);
+      confere(await campo('saidaComprador') === 'FRIGORIFICO BOI BOM LTDA', 'comprador = o frigorífico que emitiu a nota de entrada');
+      confere(await pV.locator('input[name=saidaData]').inputValue() === '2026-12-09', 'data da venda = data da saída da nota');
+      confere(await pV.locator('input[name=saidaRend]').count() === 0 && /51,9%/.test(await pV.getByTestId('rendimentoDaNota').innerText()), 'com as @ da nota, o rendimento sai da conta (412,35 @ × 15 ÷ 20 ÷ 596 kg = 51,9%)');
+      await pV.locator('input[name=saidaComissao]').fill('0');
+      confere(await liquido() === 'R$\u00a0125.911,07', `líquido = 127.828,50 da nota − 1.917,43 de descontos (${await liquido()})`);
+      confere(await pV.getByTestId('notaCabecasDemais').isVisible(), 'nota com 20 cabeças num lote de 18: avisa');
+      await pV.screenshot({ path: path.join(FOTOS, '46-venda-nota-arroba.png'), fullPage: true });
+      await pV.getByTestId('usarCabecasDoLote').click();
+      await pV.getByTestId('notaParte').waitFor();
+      confere(await campo('saidaCab') === '18' && await campo('saidaArrobas') === '371,12' && await campo('saidaOutros') === '1725,69', `só as 18 do lote: @ e descontos proporcionais (${await campo('saidaArrobas')} @, R$ ${await campo('saidaOutros')})`);
+      // 371,115 @ × 310 = 115.045,65 − 1.725,687 = 113.319,96
+      confere(await liquido() === 'R$\u00a0113.319,96', `líquido das 18 cabeças (${await liquido()})`);
+      confere(await pV.getByTestId('vendaDiferenteNota').count() === 0, 'a venda continua batendo com a nota');
+      await pV.getByTestId('resumoNotaVenda').screenshot({ path: path.join(FOTOS, '47-venda-nota-quadro.png') });
+      await pV.getByRole('button', { name: 'Salvar', exact: true }).click();
+      await pV.getByRole('heading', { name: 'Saídas' }).waitFor();
+      confere(await pV.getByText(/FRIGORIFICO BOI BOM LTDA · NF 98765/).count() > 0, 'saídas mostram o comprador e o número da nota');
+      const [vg] = await vendasDoLote(gordo);
+      confere(vg && vg.valorBruto === 115045.65 && vg.valorLiquido === 113319.96 && vg.modo === 'arroba' && vg.preco === 310, `venda gravada igual à nota (${vg && [vg.valorBruto, vg.valorLiquido, vg.modo, vg.preco].join(' · ')})`);
+      confere(vg && /^Venda pela NF 98765 série 1 de 09\/12\/2026\..*Chave: 50261233444555000177550010000987651876543215/.test(vg.obs), 'número, comprador e chave da nota guardados na venda');
+      await pV.screenshot({ path: path.join(FOTOS, '48-venda-nota-salva.png'), fullPage: true });
+
+      // nota do produtor (XML), por cabeça, com o Funrural no XML
+      const garrotes = await novoLote('Garrotes NF', 30, 250);
+      await pV.goto(URL + '#/lotes/' + garrotes + '?aba=dinheiro&acao=venda');
+      await pV.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-venda-cabeca.xml'));
+      await pV.getByTestId('resumoNotaVenda').waitFor({ timeout: 20000 });
+      confere((await pV.getByRole('radio', { name: 'Por cabeça' }).getAttribute('aria-checked')) === 'true', 'nota por cabeça: venda por cabeça');
+      confere(await campo('saidaCab') === '25' && await campo('saidaPreco') === '4200' && await campo('saidaPeso') === '375', `25 cabeças a R$ 4.200, 375 kg (${await campo('saidaCab')} · ${await campo('saidaPreco')} · ${await campo('saidaPeso')})`);
+      confere(await campo('saidaOutros') === '1575' && await campo('saidaComprador') === 'AGROPECUARIA SANTA FE LTDA', 'Funrural do XML e comprador = destinatário da nota');
+      await pV.locator('input[name=saidaComissao]').fill('0');
+      confere(await liquido() === 'R$\u00a0103.425,00', `líquido = 105.000 − 1.575 (${await liquido()})`);
+      // trocar para arroba: o preço da @ muda e o valor continua o da nota
+      await pV.getByRole('radio', { name: 'Por arroba' }).click();
+      confere(await liquido() === 'R$\u00a0103.425,00' && await pV.getByTestId('vendaDiferenteNota').count() === 0, `por arroba, o valor continua o da nota (${await liquido()})`);
+      await pV.getByRole('radio', { name: 'Por cabeça' }).click();
+      await pV.screenshot({ path: path.join(FOTOS, '49-venda-nota-cabeca.png'), fullPage: true });
+      await pV.getByRole('button', { name: 'Salvar', exact: true }).click();
+      await pV.getByRole('heading', { name: 'Saídas' }).waitFor();
+      const [vc] = await vendasDoLote(garrotes);
+      confere(vc && vc.valorBruto === 105000 && vc.valorLiquido === 103425 && vc.outros === 1575 && vc.data === '2026-12-12', `venda por cabeça gravada (${vc && [vc.valorBruto, vc.valorLiquido, vc.outros, vc.data].join(' · ')})`);
+
+      // a nota do frigorífico de novo, em outro lote: avisa que já foi lançada
+      await pV.getByRole('button', { name: 'Venda ou morte' }).click();
+      await pV.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-venda-arroba.pdf'));
+      await pV.getByTestId('notaVendaRepetida').waitFor({ timeout: 20000 });
+      confere((await pV.getByTestId('notaVendaRepetida').innerText()).includes('Boi gordo NF'), 'nota já lançada: avisa em qual lote');
+      await pV.getByTestId('resumoNotaVenda').screenshot({ path: path.join(FOTOS, '50-venda-nota-repetida.png') });
+      // digitar sem a nota: volta o campo do rendimento
+      await pV.getByTestId('digitarSemNota').click();
+      await pV.getByTestId('resumoNotaVenda').waitFor({ state: 'detached' });
+      confere(await campo('saidaRend') === '51,89', `sem a nota, o rendimento volta a ser digitado, com o da nota (${await campo('saidaRend')})`);
+      await ctxV.close();
+    }
+
     console.log('24. BoiForteApp Consultor: pergunta falada, resposta na tela e limites');
     if (nuvemNoBuild) {
       const ctx4 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });

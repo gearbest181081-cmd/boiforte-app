@@ -9,6 +9,11 @@ import { calcularVenda, NOMES_CATEGORIA, precoMinimoVenda, type PrecoMinimo } fr
 import { fmtData, fmtNum, fmtPct, hojeISO } from '../calc';
 import { CampoData, CampoNumero, CampoTexto, Indicador, num, numReais, Opcoes, paraCampo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
+import { ImportarNota, type ViaNota } from '../components/ImportarNota';
+import { ResumoNotaVenda, type NotaNaVenda } from '../components/NotaVenda';
+import type { DadosNota } from '../notaFiscal';
+import { nfDaVenda, notaJaUsada, precoNoModo, rendimentoDasArrobas, RENDIMENTO_OK, resumoVendaParaObs, vendaDaNota, type KgDaNota } from '../vendaNota';
+import { pesoDoLoteNaData } from '../entradas';
 import { rs } from './Nutricao';
 
 /** Aba Dinheiro do lote. abrir: já mostra o formulário (quando a pessoa veio de "Vender" ou "Lançar compra" no Menu). */
@@ -37,7 +42,8 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
         <Link to={`/financeiro?aba=lancamentos&acao=novo&lote=${lote.id}`} className="btn sec" data-testid="lancarGastoDinheiro">🧾 Lançar gasto</Link>
       </div>
       {form === 'compra' && <FormCompra key={compra?.id ?? 'nova'} lote={lote} compra={compra} cabecas={cabecasDoComeco(lote, vendas ?? [])} aoTerminar={() => setForm(null)} />}
-      {form === 'saida' && <FormSaida lote={lote} precoArroba={t.precoArroba} rendimento={t.rendimento} comissao={t.comissaoVenda} pesoSugerido={analise.info.resumo.pesoAtual} minimoCab={mostraMinimo ? minimo.porCabeca : null} aoTerminar={() => setForm(null)} />}
+      {form === 'saida' && <FormSaida lote={lote} precoArroba={t.precoArroba} rendimento={t.rendimento} comissao={t.comissaoVenda} pesoSugerido={analise.info.resumo.pesoAtual} minimoCab={mostraMinimo ? minimo.porCabeca : null}
+        pesoNaData={(dia) => pesoDoLoteNaData(lote, t.pesagens.filter((p) => p.loteId === lote.id), dia).peso} aoTerminar={() => setForm(null)} />}
 
       {mostraMinimo && <CartaoPrecoMinimo m={minimo} precoArroba={t.precoArroba} comissao={t.comissaoVenda} temCompra={!!compra} />}
 
@@ -75,7 +81,7 @@ export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' |
               <tbody>
                 {vendas.map((v) => (
                   <tr key={v.id}>
-                    <td>{fmtData(v.data)}<div className="mudo" style={{ fontSize: 13 }}>{v.tipo === 'morte' ? 'Morte' : `Venda${v.comprador ? ' · ' + v.comprador : ''}`}</div></td>
+                    <td>{fmtData(v.data)}<div className="mudo" style={{ fontSize: 13 }}>{v.tipo === 'morte' ? 'Morte' : `Venda${v.comprador ? ' · ' + v.comprador : ''}${nfDaVenda(v.obs) ? ` · NF ${nfDaVenda(v.obs)}` : ''}`}</div></td>
                     <td className="n">{v.cabecas}</td><td className="n">{v.pesoMedio ? fmtNum(v.pesoMedio, 0) : '—'}</td><td className="n">{rs(v.valorLiquido, 0)}</td>
                     <td><button className="remover" aria-label="Desfazer saída" onClick={async () => { if (window.confirm(`Desfazer esta saída? As cabeças voltam para o lote. ${VAI_PARA_LIXEIRA}`)) await apagarComDesfazer(() => desfazerSaida(v.id!), 'Saída desfeita. As cabeças voltaram para o lote.'); }}>×</button></td>
                   </tr>
@@ -131,7 +137,17 @@ function FormCompra({ lote, compra, cabecas, aoTerminar }: { lote: Lote; compra?
   );
 }
 
-function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, minimoCab, aoTerminar }: { lote: Lote; precoArroba: number; rendimento: number; comissao: number; pesoSugerido: number | null; minimoCab: number | null; aoTerminar: () => void }) {
+/** Números exatos da nota por trás dos campos: [texto que o campo mostra, número exato]. */
+type Exato = [string, number];
+interface Exatos { preco?: Exato; arrobas?: Exato; outros?: Exato }
+const campoDe = (x: number) => paraCampo(x, '');
+
+function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, minimoCab, pesoNaData, aoTerminar }: {
+  lote: Lote; precoArroba: number; rendimento: number; comissao: number; pesoSugerido: number | null; minimoCab: number | null;
+  /** Peso vivo médio do lote numa data (pesagens), para a nota de venda de outro dia. */
+  pesoNaData: (data: string) => number | null;
+  aoTerminar: () => void;
+}) {
   const aviso = useAviso();
   const [tipo, setTipo] = useState<'venda' | 'morte'>('venda');
   const [modo, setModo] = useState<'arroba' | 'cabeca'>('arroba');
@@ -141,13 +157,95 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
   const [rend, setRend] = useState(String(+(rendimento * 100).toFixed(2)).replace('.', ','));
   const [com, setCom] = useState(String(+(comissao * 100).toFixed(2)).replace('.', ','));
   const [frete, setFrete] = useState('0');
+  const [outros, setOutros] = useState('0');
   const [comprador, setComprador] = useState('');
   const [data, setData] = useState(hojeISO());
-  const dados = { cabecas: Math.round(num(cab) ?? 0), pesoMedio: num(peso) ?? 0, rendimento: (num(rend) ?? 50) / 100, modo, preco: numReais(preco) ?? 0, comissaoPct: (num(com) ?? 0) / 100, frete: numReais(frete) ?? 0 };
+  // Nota fiscal de venda (vendaNota.ts). arrobas: as @ da nota (com elas, o rendimento sai da conta; null = a pessoa
+  // digita o rendimento). exato: o campo mostra 2 casas; sem a pessoa mexer, vale o número exato e a venda fecha
+  // centavo por centavo com a nota.
+  const [nota, setNota] = useState<NotaNaVenda | null>(null);
+  const [arrobas, setArrobas] = useState<string | null>(null);
+  const [exato, setExato] = useState<Exatos>({});
+  const valor = (texto: string, e?: Exato) => (e && e[0] === texto ? e[1] : numReais(texto));
+
+  const nCab = Math.round(num(cab) ?? 0);
+  const nPeso = num(peso) ?? 0;
+  const nArrobas = arrobas != null ? valor(arrobas, exato.arrobas) ?? 0 : null;
+  const pelasArrobas = modo === 'arroba' && nArrobas != null;
+  const rendNota = pelasArrobas ? rendimentoDasArrobas(nArrobas!, nCab, nPeso) : null;
+  const dados = {
+    cabecas: nCab, pesoMedio: nPeso, rendimento: pelasArrobas ? rendNota ?? 0 : (num(rend) ?? 50) / 100, modo, preco: valor(preco, exato.preco) ?? 0,
+    comissaoPct: (num(com) ?? 0) / 100, frete: numReais(frete) ?? 0, outros: valor(outros, exato.outros) ?? 0,
+  };
   const v = tipo === 'venda' ? calcularVenda(dados) : null;
+  // a parte da nota que é deste lote (1 = a nota toda; menos quando a nota junta animais de mais de um lote)
+  const parte = nota?.parte ?? 1;
+  const notaValor = nota?.v.valor != null ? nota.v.valor * parte : null;
+  const notaCab = nota?.v.cabecas != null ? Math.round(nota.v.cabecas * parte) : null;
+  // a venda continua batendo com a nota? (o valor da nota é das cabeças da nota)
+  const esperado = notaValor != null && v ? (notaCab ? (notaValor * nCab) / notaCab : notaValor) : null;
+  const naoBate = esperado != null && v != null && v.bruto > 0 && Math.abs(v.bruto - esperado) > 1;
+
+  const aplicarNota = async (d: DadosNota, via: ViaNota, kgComo?: KgDaNota) => {
+    const nv = vendaDaNota(d, { precoArroba, rendimento, pesoNaData }, kgComo);
+    const hoje = hojeISO();
+    const dataOk = !!d.data && d.data >= lote.dataEntrada && d.data <= hoje;
+    if (dataOk) setData(d.data!);
+    const dataFora = d.data && !dataOk
+      ? `${d.data < lote.dataEntrada ? `A data da nota (${fmtData(d.data)}) é antes da entrada do lote (${fmtData(lote.dataEntrada)}).` : `A data da nota (${fmtData(d.data)}) ainda não chegou.`} Escreva a data da venda.`
+      : null;
+    setTipo('venda');
+    if (nv.cabecas) setCab(String(nv.cabecas));
+    setModo(nv.modo);
+    if (nv.peso) setPeso(campoDe(nv.peso));
+    const ex: Exatos = {};
+    if (nv.preco) { ex.preco = [campoDe(nv.preco), nv.preco]; setPreco(ex.preco[0]); } else setPreco('');
+    if (nv.arrobas) { ex.arrobas = [campoDe(nv.arrobas), nv.arrobas]; setArrobas(ex.arrobas[0]); } else setArrobas(null);
+    if (nv.descontos > 0) { ex.outros = [campoDe(nv.descontos), nv.descontos]; setOutros(ex.outros[0]); } else setOutros('0');
+    setExato(ex);
+    if (nv.comprador) setComprador(nv.comprador.slice(0, 80));
+    const [vendas, lotes] = await Promise.all([db.vendas.toArray(), db.lotes.toArray()]);
+    setNota({ d, v: nv, via, usada: notaJaUsada(d, vendas, lotes), dataFora, kgComo, parte: 1 });
+    if (!kgComo) aviso('Nota lida. Confira os campos antes de salvar.');
+  };
+
+  // A nota tem mais cabeças que o lote: lança só as do lote, com as @, o valor e os descontos proporcionais.
+  const usarCabecasDoLote = () => {
+    if (!nota?.v.cabecas) return;
+    const p = lote.qtdCabecas / nota.v.cabecas;
+    const ex = { ...exato };
+    setCab(String(lote.qtdCabecas));
+    if (nota.v.arrobas) { ex.arrobas = [campoDe(nota.v.arrobas * p), nota.v.arrobas * p]; setArrobas(ex.arrobas[0]); }
+    if (nota.v.descontos > 0) { ex.outros = [campoDe(nota.v.descontos * p), nota.v.descontos * p]; setOutros(ex.outros[0]); }
+    setExato(ex);
+    setNota({ ...nota, parte: p });
+  };
+
+  // Trocar arroba ↔ cabeça: sem nota, como sempre; com a nota, o preço muda de jeito e o valor continua o da nota.
+  const trocarModo = (m: 'arroba' | 'cabeca') => {
+    setModo(m);
+    if (!nota) { setPreco(m === 'arroba' ? String(precoArroba).replace('.', ',') : ''); return; }
+    const notaArrobas = nota.v.arrobas != null && arrobas != null ? nArrobas : null;
+    const total = m === 'cabeca' ? null : notaArrobas ?? (notaCab ? notaCab * (nPeso * ((num(rend) ?? 50) / 100)) / 15 : null);
+    const p = precoNoModo(m, notaValor, notaCab, total);
+    if (p) { setExato((e) => ({ ...e, preco: [campoDe(p), p] })); setPreco(campoDe(p)); }
+    else setPreco(m === 'arroba' ? String(precoArroba).replace('.', ',') : '');
+  };
+
+  // Sair da nota: os campos ficam como estão e o rendimento volta a ser digitado (com o que a nota dava).
+  const digitarSemNota = () => {
+    if (pelasArrobas && rendNota) setRend(String(+(rendNota * 100).toFixed(2)).replace('.', ','));
+    setArrobas(null); setNota(null);
+  };
+
   const salvar = async () => {
+    if (tipo === 'venda' && pelasArrobas && rendNota != null && rendNota > 1) {
+      return aviso(`Com ${fmtNum(nPeso, 0)} kg de peso vivo, ${fmtNum((nArrobas ?? 0) / Math.max(1, nCab), 2)} @ por cabeça não fecham (rendimento acima de 100%). Confira o peso médio de saída e as arrobas.`, true);
+    }
     try {
-      await registrarSaida(lote.id!, tipo === 'venda' ? { data, tipo, ...dados, comprador: comprador.trim() || undefined } : { data, tipo, cabecas: dados.cabecas, pesoMedio: dados.pesoMedio || undefined });
+      await registrarSaida(lote.id!, tipo === 'venda'
+        ? { data, tipo, ...dados, outros: dados.outros || undefined, comprador: comprador.trim() || undefined, obs: nota ? resumoVendaParaObs(nota.d) : undefined }
+        : { data, tipo, cabecas: dados.cabecas, pesoMedio: dados.pesoMedio || undefined });
       aviso(tipo === 'venda' ? 'Venda lançada.' : 'Baixa por morte lançada.');
       aoTerminar();
     } catch (e) { aviso((e as Error).message, true); }
@@ -156,18 +254,40 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
     <div className="cartao">
       <Opcoes valor={tipo} aoMudar={setTipo} opcoes={[{ valor: 'venda', rotulo: 'Venda' }, { valor: 'morte', rotulo: 'Morte' }]} />
       <div style={{ height: 12 }} />
+      {tipo === 'venda' && <ImportarNota para="venda" aoLer={(d, via) => aplicarNota(d, via)} />}
+      {tipo === 'venda' && nota && (
+        <ResumoNotaVenda nota={nota} cabLote={lote.qtdCabecas} aoUsarCabecasDoLote={usarCabecasDoLote}
+          aoTrocarKg={(k) => aplicarNota(nota.d, nota.via, k)} aoDigitarSemNota={digitarSemNota} />
+      )}
       <CampoNumero rotulo="Cabeças" valor={cab} aoMudar={setCab} unidade="cab" nome="saidaCab" dica={`O lote tem ${lote.qtdCabecas}.`} />
       <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="saidaData" />
       <CampoNumero rotulo="Peso médio de saída" valor={peso} aoMudar={setPeso} unidade="kg" pesoVivo nome="saidaPeso" />
       {tipo === 'venda' && (
         <>
-          <div className="campo"><Opcoes valor={modo} aoMudar={(m) => { setModo(m); setPreco(m === 'arroba' ? String(precoArroba).replace('.', ',') : ''); }} opcoes={[{ valor: 'arroba', rotulo: 'Por arroba' }, { valor: 'cabeca', rotulo: 'Por cabeça' }]} /></div>
+          <div className="campo"><Opcoes valor={modo} aoMudar={trocarModo} opcoes={[{ valor: 'arroba', rotulo: 'Por arroba' }, { valor: 'cabeca', rotulo: 'Por cabeça' }]} /></div>
           <CampoNumero rotulo={modo === 'arroba' ? 'Preço da @' : 'Preço por cabeça'} valor={preco} aoMudar={setPreco} unidade="R$" nome="saidaPreco" />
-          {modo === 'arroba' && <CampoNumero rotulo="Rendimento de carcaça" valor={rend} aoMudar={setRend} unidade="%" nome="saidaRend" />}
+          {modo === 'arroba' && (pelasArrobas ? (
+            <>
+              <CampoNumero rotulo="Arrobas vendidas (carcaça, todas as cabeças)" valor={arrobas!} aoMudar={setArrobas} unidade="@" nome="saidaArrobas" />
+              <p className="mudo" style={{ marginTop: -6 }} data-testid="rendimentoDaNota">
+                Rendimento de carcaça: <b style={{ display: 'inline' }}>{rendNota != null ? `${fmtNum(rendNota * 100, 1)}%` : '—'}</b>
+                {rendNota != null && ` (${fmtNum(nArrobas! / Math.max(1, nCab), 2)} @ por cabeça com ${fmtNum(nPeso, 0)} kg vivos)`}
+              </p>
+              {rendNota != null && (rendNota < RENDIMENTO_OK[0] || rendNota > RENDIMENTO_OK[1]) && (
+                <div className="alerta atencao" data-testid="rendimentoEstranho"><span className="ic">⚖️</span><div><b>Rendimento fora do comum</b>
+                  O normal é de {fmtNum(RENDIMENTO_OK[0] * 100, 0)}% a {fmtNum(RENDIMENTO_OK[1] * 100, 0)}%. Confira o peso médio de saída (peso vivo) e as arrobas.</div></div>
+              )}
+            </>
+          ) : <CampoNumero rotulo="Rendimento de carcaça" valor={rend} aoMudar={setRend} unidade="%" nome="saidaRend" />)}
           <CampoNumero rotulo="Comissão" valor={com} aoMudar={setCom} unidade="%" nome="saidaComissao" />
           <CampoNumero rotulo="Frete" valor={frete} aoMudar={setFrete} unidade="R$" nome="saidaFrete" />
-          <CampoTexto rotulo="Comprador (opcional)" valor={comprador} aoMudar={setComprador} nome="saidaComprador" />
+          <CampoNumero rotulo="Funrural e outros descontos" valor={outros} aoMudar={setOutros} unidade="R$" nome="saidaOutros" dica="O que o comprador descontou da venda (Funrural, SENAR...). Sem desconto, deixe 0." />
+          <CampoTexto rotulo="Comprador (opcional)" valor={comprador} aoMudar={setComprador} nome="saidaComprador" maxLength={80} />
           {v && v.bruto > 0 && <p><b>Líquido: {rs(v.liquido)}</b> <span className="mudo">({rs(v.liquidoCab)} por cabeça{modo === 'arroba' ? `, ${fmtNum(v.arrobasCab, 2)} @/cab` : ''})</span></p>}
+          {naoBate && (
+            <div className="alerta atencao" data-testid="vendaDiferenteNota"><span className="ic">🧾</span><div><b>Não bate com a nota</b>
+              Com o que está nos campos, a venda dá {rs(v!.bruto)}. Pela nota, {nCab} cabeças dão {rs(esperado)}. Confira as cabeças{pelasArrobas ? ', as arrobas' : ''} e o preço.</div></div>
+          )}
           {v && v.bruto > 0 && minimoCab != null && minimoCab > 0 && dados.cabecas > 0 && (
             v.brutoCab + 0.005 < minimoCab ? (
               <div className="alerta ruim" data-testid="vendaAbaixoMinimo"><span className="ic">⚠️</span><div><b>Abaixo do preço mínimo</b>
@@ -175,7 +295,7 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
                 Vendendo assim, faltam {rs((minimoCab - v.brutoCab) * (1 - dados.comissaoPct) * dados.cabecas, 0)} para cobrir o que o lote gastou.</div></div>
             ) : (
               <div className="alerta bom" data-testid="vendaAcimaMinimo"><span className="ic">✅</span><div><b>Acima do preço mínimo</b>
-                Sobram {rs((v.brutoCab - minimoCab) * (1 - dados.comissaoPct) * dados.cabecas, 0)} além do que o lote gastou{dados.frete ? ' (antes do frete)' : ''}.</div></div>
+                Sobram {rs((v.brutoCab - minimoCab) * (1 - dados.comissaoPct) * dados.cabecas, 0)} além do que o lote gastou{dados.frete || dados.outros ? ' (antes do frete e dos descontos)' : ''}.</div></div>
             )
           )}
         </>
