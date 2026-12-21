@@ -44,26 +44,25 @@ alter table public.assinaturas
   add column if not exists asaas_cliente text,
   add column if not exists asaas_contratacao text;
 
-do $$
-begin
-  if not exists (select 1 from pg_constraint where conname = 'assinaturas_cobranca_check') then
-    alter table public.assinaturas add constraint assinaturas_cobranca_check check (
-      plano_escolhido in ('basico', 'pro') and prazo_escolhido in ('mensal', 'm12', 'm24') and extras_escolhidas between 0 and 48
-      and (forma_pagamento is null or forma_pagamento in ('cartao', 'pix', 'boleto'))
-      and (cartao_final is null or cartao_final ~ '^[0-9]{4}$')
-      and char_length(coalesce(cartao_bandeira, '')) <= 30
-      and (pix_automatico is null or pix_automatico in ('CREATED', 'ACTIVE', 'CANCELLED', 'EXPIRED', 'REFUSED'))
-      and char_length(coalesce(erro_pagamento, '')) <= 300
-      and (asaas_cliente is null or asaas_cliente ~ '^cus_[A-Za-z0-9]{1,40}$')
-      and (asaas_contratacao is null or asaas_contratacao ~ '^(sub|pay)_[A-Za-z0-9]{1,40}$'));
-  end if;
-end $$;
+-- Códigos da Asaas: o prefixo (cus_, sub_, pay_) e depois letras, números, "_" ou "-" (o sandbox dá, por exemplo,
+-- pay_0_vjtrdu1m0tl1f0). As regras com esses códigos são refeitas a cada vez que este arquivo roda, para valerem também
+-- onde uma versão anterior dele já rodou.
+alter table public.assinaturas drop constraint if exists assinaturas_cobranca_check;
+alter table public.assinaturas add constraint assinaturas_cobranca_check check (
+  plano_escolhido in ('basico', 'pro') and prazo_escolhido in ('mensal', 'm12', 'm24') and extras_escolhidas between 0 and 48
+  and (forma_pagamento is null or forma_pagamento in ('cartao', 'pix', 'boleto'))
+  and (cartao_final is null or cartao_final ~ '^[0-9]{4}$')
+  and char_length(coalesce(cartao_bandeira, '')) <= 30
+  and (pix_automatico is null or pix_automatico in ('CREATED', 'ACTIVE', 'CANCELLED', 'EXPIRED', 'REFUSED'))
+  and char_length(coalesce(erro_pagamento, '')) <= 300
+  and (asaas_cliente is null or asaas_cliente ~ '^cus_[A-Za-z0-9_-]{1,60}$')
+  and (asaas_contratacao is null or asaas_contratacao ~ '^(sub|pay)_[A-Za-z0-9_-]{1,60}$'));
 
 -- ---------------------------------------------------------------- 2. tabelas da Asaas
 -- Sem chave estrangeira para auth.users: o que foi cobrado fica como registro (nota fiscal, contabilidade, estorno)
 -- e sai 5 anos depois da conta apagada (apagar_registros_vencidos), como os aceites.
 create table if not exists public.contratacoes (
-  id text primary key check (id ~ '^(sub|pay)_[A-Za-z0-9]{1,40}$'),   -- assinatura (sub_) ou cobrança avulsa (pay_) na Asaas
+  id text primary key,   -- assinatura (sub_) ou cobrança avulsa (pay_) na Asaas (regra do código logo abaixo)
   usuario_id uuid not null,
   tipo text not null check (tipo in ('assinatura', 'avista', 'diferenca', 'saida')),
   plano text not null check (plano in ('basico', 'pro')),
@@ -88,13 +87,15 @@ create table if not exists public.contratacoes (
   cancelada_na_asaas boolean not null default false,
   conta_apagada_em timestamptz
 );
+alter table public.contratacoes drop constraint if exists contratacoes_id_check;
+alter table public.contratacoes add constraint contratacoes_id_check check (id ~ '^(sub|pay)_[A-Za-z0-9_-]{1,60}$');
 create index if not exists contratacoes_usuario on public.contratacoes (usuario_id, criada_em desc);
 create index if not exists contratacoes_a_cancelar on public.contratacoes (encerrada_em) where not cancelada_na_asaas;
 alter table public.contratacoes enable row level security;
 revoke all on public.contratacoes from anon, authenticated;
 
 create table if not exists public.cobrancas (
-  id text primary key check (id ~ '^pay_[A-Za-z0-9]{1,40}$'),
+  id text primary key,   -- cobrança na Asaas (pay_; regra do código logo abaixo)
   usuario_id uuid not null,
   contratacao text,
   forma text check (forma is null or forma in ('cartao', 'pix', 'boleto')),
@@ -116,6 +117,8 @@ create table if not exists public.cobrancas (
   atualizado_em timestamptz not null default now(),
   conta_apagada_em timestamptz
 );
+alter table public.cobrancas drop constraint if exists cobrancas_id_check;
+alter table public.cobrancas add constraint cobrancas_id_check check (id ~ '^pay_[A-Za-z0-9_-]{1,60}$');
 create index if not exists cobrancas_usuario on public.cobrancas (usuario_id, vencimento desc);
 create index if not exists cobrancas_abertas on public.cobrancas (vencimento) where situacao in ('PENDING', 'OVERDUE', 'AWAITING_RISK_ANALYSIS') and not removida;
 alter table public.cobrancas enable row level security;

@@ -19,9 +19,11 @@ const CHAVE_PELO_PROXY = 'chave-pelo-proxy'; // o proxy troca pelo segredo de re
 const AGENTE = 'BoiForteApp/teste-sandbox';
 // Cartões de teste da Asaas (docs.asaas.com, "Testando pagamento com cartão de crédito")
 const CARTAO_OK = { numero: '4539 6560 4839 2220', validade: '12/30', cvv: '123', nome: 'TESTE SANDBOX' };
+const CARTAO_OK_2 = { numero: '5263 8372 5327 8275', validade: '11/31', cvv: '321', nome: 'TESTE SANDBOX' };
 const CARTAO_RECUSADO = { numero: '4916 5613 5824 0741', validade: '12/30', cvv: '123', nome: 'TESTE SANDBOX' };
-// Dados de mentira (CPF de teste válido; e-mail em domínio que nunca recebe; avisos da Asaas desligados)
-const DADOS = { nome: 'Teste Sandbox BoiForte', documento: '529.982.247-25', celular: '(63) 99999-0001', cep: '77001-000', numero: '120' };
+// Dados de mentira (CPF de teste válido; e-mail em domínio que nunca recebe; avisos da Asaas desligados).
+// O CEP precisa existir: no cartão a Asaas confere ("O CEP informado é inválido." com 77001-000). 89223-005 é o dos exemplos dela.
+const DADOS = { nome: 'Teste Sandbox BoiForte', documento: '529.982.247-25', celular: '(63) 99999-0001', cep: '89223-005', numero: '277' };
 
 let s: Servidor;
 let d: Dependencias;
@@ -118,8 +120,27 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
     relato.push(['Teste grátis com cartão', r.mensagem]);
     expect(await minha(u)).toMatchObject({ situacao: 'teste', pela_asaas: true, forma_pagamento: 'cartao', cartao_final: '2220' });
     const id = await contratacao(u);
+    const fim = await fimDoTeste(u);
     const sub = await asaas('GET', `/subscriptions/${id}`);
-    expect(sub).toMatchObject({ billingType: 'CREDIT_CARD', value: 39.9, nextDueDate: await fimDoTeste(u), cycle: 'MONTHLY', status: 'ACTIVE' });
+    expect(sub).toMatchObject({ billingType: 'CREDIT_CARD', value: 39.9, cycle: 'MONTHLY', status: 'ACTIVE' });
+    relato.push(['Assinatura do teste na Asaas', `nextDueDate ${sub.nextDueDate} (fim do teste ${fim})`]);
+    // A 1ª cobrança vence no fim do teste e ainda não foi paga (a Asaas gera a cobrança até 40 dias antes; o cartão só passa no vencimento).
+    const cobs: J[] = (await asaas('GET', `/subscriptions/${id}/payments`)).data ?? [];
+    relato.push(['Cobranças do teste na Asaas', cobs.map((c) => `${c.id} ${c.dueDate} ${c.status}`).join('; ') || 'nenhuma ainda']);
+    expect(cobs.every((c) => c.dueDate >= fim && !/RECEIVED|CONFIRMED/.test(String(c.status)))).toBe(true);
+    if (cobs.length) {
+      expect(cobs[0]).toMatchObject({ dueDate: fim, value: 39.9, billingType: 'CREDIT_CARD' });
+      const aqui = await q<{ vencimento: string; situacao: string }>(
+        `select to_char(vencimento, 'YYYY-MM-DD') vencimento, situacao from public.cobrancas where id = $1`, [cobs[0].id]);
+      expect(aqui).toEqual([{ vencimento: fim, situacao: String(cobs[0].status) }]);
+    }
+    // trocar o cartão no teste: a assinatura passa a usar o cartão novo, sem cobrar nada
+    const t = await acaoDoApp(d, u, { acao: 'trocar_cartao', dados: DADOS, cartao: CARTAO_OK_2 });
+    relato.push(['Trocar o cartão no teste', t.mensagem]);
+    expect(await minha(u)).toMatchObject({ situacao: 'teste', cartao_final: '8275' });
+    const sub2 = await asaas('GET', `/subscriptions/${id}`);
+    relato.push(['Cartão na assinatura depois da troca', `${sub2.creditCard?.creditCardNumber ?? '?'} ${sub2.creditCard?.creditCardBrand ?? ''}`.trim()]);
+    expect(sub2.status).toBe('ACTIVE');
     const c = await acaoDoApp(d, u, { acao: 'cancelar' });
     relato.push(['Cancelar no teste', c.mensagem]);
     let depois: J;
@@ -135,6 +156,10 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
     expect(r.pagar).toMatchObject({ forma: 'pix', valor: 104.41 });
     expect(String(r.pagar?.pix?.copia_e_cola)).toContain('br.gov.bcb.pix');
     expect(String(r.pagar?.pix?.imagem ?? '').length).toBeGreaterThan(100);
+    // "Pagar agora" depois (tela Minha assinatura): o mesmo Pix, pelo que ficou gravado no banco
+    const depois = await acaoDoApp(d, u, { acao: 'pagar' });
+    expect(depois.pagar).toMatchObject({ id: r.pagar!.id, forma: 'pix' });
+    expect(String(depois.pagar?.pix?.copia_e_cola)).toContain('br.gov.bcb.pix');
     await asaas('POST', `/payments/${r.pagar!.id}/receiveInCash`, { paymentDate: hoje, value: 104.41, notifyCustomer: false });
     expect(await avisar('PAYMENT_RECEIVED_IN_CASH', r.pagar!.id)).toBeNull();
     expect(await minha(u)).toMatchObject({ situacao: 'ativa', plano: 'pro', plano_agora: 'pro', vale: true });
@@ -149,6 +174,9 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
     expect(r.pagar).toMatchObject({ forma: 'boleto', valor: 568.92 });
     expect(String(r.pagar?.linha ?? '')).toMatch(/\d{20,}/);
     expect(String(r.pagar?.link_boleto ?? '')).toMatch(/^https:\/\//);
+    const depois = await acaoDoApp(d, u, { acao: 'pagar' });
+    expect(depois.pagar).toMatchObject({ id: r.pagar!.id, forma: 'boleto', valor: 568.92 });
+    expect(String(depois.pagar?.linha ?? '')).toMatch(/\d{20,}/);
     await asaas('POST', `/payments/${r.pagar!.id}/receiveInCash`, { paymentDate: hoje, value: 568.92, notifyCustomer: false });
     expect(await avisar('PAYMENT_RECEIVED_IN_CASH', r.pagar!.id)).toBeNull();
     const a = await minha(u);
@@ -160,7 +188,9 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
     const u = await contaEmTeste('cartao');
     const r = await acaoDoApp(d, u, { acao: 'assinar', usarJa: true, escolha: { plano: 'basico', prazo: 'mensal', extras: 0, forma: 'cartao' }, dados: DADOS, cartao: CARTAO_OK });
     relato.push(['Cartão agora', r.mensagem]);
-    const [{ id: pagamento }] = await q<{ id: string }>('select id from public.cobrancas where usuario_id = $1 order by criada_em desc limit 1', [u]);
+    const gravadas = await q<{ id: string }>('select id from public.cobrancas where usuario_id = $1 order by criada_em desc limit 1', [u]);
+    expect(gravadas.length, 'a cobrança de hoje foi gravada no banco').toBe(1);
+    const pagamento = gravadas[0].id;
     const p = await esperarCobranca(pagamento, (st) => st !== 'PENDING' && st !== 'AWAITING_RISK_ANALYSIS');
     relato.push(['Cartão agora, situação na Asaas', String(p.status)]);
     if ((await minha(u)).situacao !== 'ativa') expect(await avisar('PAYMENT_CONFIRMED', pagamento)).toBeNull();
@@ -178,6 +208,7 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
     const msg = await acaoDoApp(d, u, { acao: 'assinar', usarJa: true, escolha: { plano: 'basico', prazo: 'mensal', extras: 0, forma: 'cartao' }, dados: DADOS, cartao: CARTAO_RECUSADO })
       .then((r) => r.mensagem, (e: Error) => 'erro: ' + e.message);
     relato.push(['Cartão recusado', msg]);
+    expect(msg, 'recusou pelo cartão, não pelos outros dados').not.toMatch(/CEP|CPF|celular|e-mail|endereço/i);
     await esperar(5000);
     const [ult] = await q<{ id: string }>('select id from public.cobrancas where usuario_id = $1 order by criada_em desc limit 1', [u]);
     if (ult) await avisar('PAYMENT_UPDATED', ult.id);

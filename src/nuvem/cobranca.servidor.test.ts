@@ -2,9 +2,13 @@
 // Teste grátis = Básico (IA só com o Pro pago), folga de 10 dias com cobrança em aberto, estorno corta na hora,
 // fazenda sem assinatura valendo fica só para ver, boleto à vista libera o contrato inteiro, diferença ao subir de plano,
 // cancelamento pelo caminho antigo marca para a tarefa diária cancelar na Asaas.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { subirServidor, type Servidor } from './servidorTeste';
 import { VERSAO_LEGAL } from '../legal/documentos';
+
+const MIGRACAO = fileURLToPath(new URL('../../supabase/migrations/20261220150000_cobranca_asaas.sql', import.meta.url));
 
 let s: Servidor;
 const q = async <T,>(sql: string, p: unknown[] = []) => (await s.pg.query<T>(sql, p)).rows;
@@ -143,6 +147,25 @@ describe('pagamento confirmado pela Asaas', () => {
     const a = await minha(u);
     expect(a.vale).toBe(false);
     expect((await enviar(u, f, 6))[0].ok).toBe(false);
+  });
+
+  it('códigos como os que a Asaas de verdade devolve ("_" e "-" depois do prefixo) passam; código estranho não', async () => {
+    // Do sandbox da Asaas (2026-12-21): cliente cus_000005219613, assinatura sub_m1i3shtwldo9pwc1, cobrança pay_0_vjtrdu1m0tl1f0.
+    const u = await s.novoUsuario('codigos@e', { semAceite: true });
+    await s.rpc(u, 'aceitar_termos', { p_versao: VERSAO_LEGAL });
+    await servico('pagamento_cliente', u, 'cus_000005219613');
+    await configurar(u, 'sub_m1i3shtwldo9pwc1');
+    expect((await cobranca(u, 'pay_0_vjtrdu1m0tl1f0', 'sub_m1i3shtwldo9pwc1', 'CONFIRMED')).creditou).toBe(true);
+    expect(await minha(u)).toMatchObject({ situacao: 'ativa', vale: true });
+    // boleto à vista: o código da cobrança é o da contratação
+    const v = await contaEmTeste('codigos-avista@e');
+    await configurar(v, 'pay_0_ab-CD_12', { tipo: 'avista', prazo: 'm12', forma: 'boleto', valor: 568.92, valor_mes: 47.41, valor_sem_contrato: 56.91 });
+    expect((await cobranca(v, 'pay_0_ab-CD_12', 'pay_0_ab-CD_12', 'RECEIVED', { valor: 568.92, forma: 'boleto' })).creditou).toBe(true);
+    for (const ruim of ['pay_a/b', 'pay_a b', "pay_a'b", 'pay_a.b', 'pay_' + 'x'.repeat(61), 'xyz_123']) {
+      await expect(cobranca(u, ruim, 'sub_m1i3shtwldo9pwc1', 'PENDING'), ruim).rejects.toThrow(/cobrancas_id_check/);
+    }
+    await expect(configurar(v, 'sub_a/b')).rejects.toThrow(/check/);
+    await expect(servico('pagamento_cliente', v, 'cus_a b')).rejects.toThrow(/assinaturas_cobranca_check/);
   });
 
   it('boleto à vista: um pagamento libera o contrato inteiro', async () => {
@@ -358,5 +381,20 @@ describe('avisos da Asaas e permissões', () => {
     for (const t of ['contratacoes', 'cobrancas', 'eventos_asaas', 'cartoes_asaas']) {
       await expect(s.como(u, () => s.pg.query(`select * from public.${t}`))).rejects.toThrow(/permission denied/);
     }
+  });
+
+  it('a migração pode rodar de novo e refaz a regra dos códigos onde uma versão antiga dela já rodou', async () => {
+    // a versão anterior deste arquivo só aceitava letras e números depois do prefixo ("not valid": os testes de cima já gravaram outros)
+    await s.pg.exec(`alter table public.cobrancas drop constraint cobrancas_id_check;
+      alter table public.cobrancas add constraint cobrancas_id_check check (id ~ '^pay_[A-Za-z0-9]{1,40}$') not valid;`);
+    const u = await contaEmTeste('de-novo@e');
+    await configurar(u, 'sub_de_novo-1');
+    await expect(cobranca(u, 'pay_0_de-novo', 'sub_de_novo-1', 'PENDING')).rejects.toThrow(/cobrancas_id_check/);
+    await s.pg.exec(readFileSync(MIGRACAO, 'utf8'));
+    expect((await cobranca(u, 'pay_0_de-novo', 'sub_de_novo-1', 'CONFIRMED')).creditou).toBe(true);
+    expect(await minha(u)).toMatchObject({ situacao: 'ativa', vale: true });
+    // e o app continua sem acesso
+    await expect(s.rpc(u, 'pagamento_conta', { p_usuario: u })).rejects.toThrow(/permission denied/);
+    await expect(s.como(u, () => s.pg.query('select * from public.cobrancas'))).rejects.toThrow(/permission denied/);
   });
 });
