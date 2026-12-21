@@ -39,7 +39,13 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const viaInternet: Buscar = async (url, init) => {
   const r = await fetch(url, { method: init.method, headers: init.headers, body: init.body, signal: init.signal });
   chamadas.push(`${init.method} ${url.slice(ASAAS_SANDBOX.length).split('?')[0]} → ${r.status}`);
-  return { ok: r.ok, status: r.status, text: () => r.text() };
+  const texto = await r.text();
+  if (url.includes('/updateCreditCard')) {
+    let j: J = {};
+    try { j = JSON.parse(texto); } catch { /* sem corpo */ }
+    relato.push(['Resposta da troca de cartão', `${j.creditCard?.creditCardNumber ?? '?'} ${j.creditCard?.creditCardBrand ?? ''} (status ${j.status ?? '?'})`]);
+  }
+  return { ok: r.ok, status: r.status, text: async () => texto };
 };
 /** Chamada direta à API do sandbox (o que a função não faz: chave Pix, confirmar pagamento em dinheiro). */
 async function asaas(metodo: string, caminho: string, corpo?: unknown): Promise<J> {
