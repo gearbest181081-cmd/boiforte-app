@@ -4,6 +4,7 @@ import { mandarLinkNovaSenha, sair } from '../nuvem/cliente';
 import { PAPEIS } from '../nuvem/esquema';
 import { nomeParaMostrar, useSessao } from '../nuvem/sessao';
 import { useEstadoNuvem } from '../nuvem/useNuvem';
+import { useSouAdmin } from '../nuvem/useAdmin';
 import { useAviso } from './ui';
 
 const ABRIR_PERFIL = 'boiforte-abrir-perfil';
@@ -70,10 +71,25 @@ export function Perfil() {
               <Link to="/assinatura" className="btn sec" onClick={() => setAberto(false)}>⭐ Assinatura</Link>
               <Link to="/privacidade" className="btn sec" onClick={() => setAberto(false)}>🔒 Meus dados</Link>
             </div>
+            <BotaoPainelAdmin aoAbrir={() => setAberto(false)} />
             <button className="btn sec largo" style={{ marginTop: 10 }} onClick={sairDaConta}>Sair da conta</button>
           </div>
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Atalho para o Painel do administrador, junto de Assinatura e Meus dados. Só aparece para quem o servidor diz que é
+ * administrador; pergunta de novo cada vez que o quadro abre (quem acabou de virar administrador já vê).
+ */
+function BotaoPainelAdmin({ aoAbrir }: { aoAbrir: () => void }) {
+  const admin = useSouAdmin(true);
+  if (!admin) return null;
+  return (
+    <Link to="/admin" className="btn sec largo" style={{ marginTop: 10 }} data-testid="perfilAdmin" onClick={aoAbrir}>
+      🛡️ Painel do administrador
+    </Link>
   );
 }
