@@ -242,7 +242,7 @@ export function nomeDaEscolha(e: Pick<Escolha, 'plano' | 'prazo' | 'extras'>): s
 }
 
 /** "no cartão Visa final 1234", "no Pix Automático", "no boleto". */
-export function noPagamento(forma: FormaId, a?: AssinaturaServidor | null): string {
+export function noPagamento(forma: FormaId, a?: Pick<AssinaturaServidor, 'cartao_final' | 'cartao_bandeira'> | null): string {
   if (forma === 'cartao') return a?.cartao_final ? `no cartão ${a.cartao_bandeira && a.cartao_bandeira !== 'Cartão' ? `${a.cartao_bandeira} ` : ''}final ${a.cartao_final}` : 'no cartão de crédito';
   return forma === 'pix' ? 'no Pix Automático' : 'no boleto';
 }

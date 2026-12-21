@@ -45,6 +45,7 @@ import { ErroNaTela } from './components/ErroNaTela';
 import { Legal, LegalDoc } from './pages/Legal';
 import { MeusDados } from './pages/MeusDados';
 import { Assinatura } from './pages/Assinatura';
+import { PainelAdmin } from './pages/Admin';
 import { AvisoCookies } from './components/AvisoCookies';
 import { ControleAssinatura } from './components/AvisoAssinatura';
 
@@ -116,6 +117,7 @@ export function App() {
               <Route path="/legal/:id" element={<LegalDoc />} />
               <Route path="/privacidade" element={<MeusDados />} />
               <Route path="/assinatura" element={<Assinatura />} />
+              <Route path="/admin" element={<PainelAdmin />} />
               <Route path="/suporte" element={<Suporte />} />
               <Route path="*" element={<Inicio />} />
             </Routes>

@@ -21,6 +21,8 @@
 --      na hora e devolve o dinheiro da desistência). Se o pedido vier pelo caminho antigo (fazer_solicitacao), a
 --      renovação para aqui na hora e a tarefa diária da função cancela na Asaas.
 --   6. Nova versão dos termos (cartão no teste, formas de pagamento, Asaas): todo mundo aceita de novo ao abrir o app.
+--   7. Mudança à mão (Painel do administrador, definir_assinatura) em quem paga pela Asaas: só cortesia ou encerrar,
+--      que param a cobrança automática (a tarefa diária cancela na Asaas).
 --
 -- Rode DEPOIS de 20261220120000_painel_administrador.sql (17-painel-administrador.sql). Pode rodar mais de uma vez.
 -- ATENÇÃO: migração que fizer "revoke execute on all functions in schema public" depois desta precisa repetir os grants do fim.
@@ -378,6 +380,51 @@ begin
   perform bf_privado.mudar_assinatura(u, 'cliente', motivo, a);
 end $$;
 
+-- Mudança à mão (Painel do administrador ou SQL Editor). Mesmos parâmetros da 16-lgpd-termos-assinatura.sql (o painel
+-- do administrador chama nesta ordem). Conta que paga pela Asaas, com a cobrança automática ligada: o plano e as datas
+-- seguem os pagamentos de lá, então à mão só dá cortesia ou encerrar, e isso para a cobrança (a tarefa diária da função
+-- "pagamento" cancela na Asaas). Para pôr no teste ou como pagando à mão, primeiro dê cortesia ou encerre.
+create or replace function public.definir_assinatura(p_usuario uuid, p_situacao text, p_plano text default null,
+  p_extras integer default 0, p_valor numeric default null, p_pago_ate timestamptz default null,
+  p_renovacao boolean default false, p_primeira_cobranca timestamptz default null, p_teste_ate timestamptz default null,
+  p_meses_contrato integer default 0, p_valor_sem_contrato numeric default null, p_contrato_inicio timestamptz default null) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare a public.assinaturas; n integer := coalesce(p_meses_contrato, 0); ini timestamptz;
+begin
+  if p_situacao not in ('teste', 'ativa', 'cortesia', 'encerrada') then perform public.bf_erro('Situação desconhecida.'); end if;
+  if p_plano is not null and p_plano not in ('basico', 'pro') then perform public.bf_erro('Plano desconhecido.'); end if;
+  if n not in (0, 12, 24) then perform public.bf_erro('Contrato só de 12 ou 24 meses (0 = mês a mês).'); end if;
+  if n > 0 and p_situacao <> 'ativa' then perform public.bf_erro('Contrato só em assinatura ativa.'); end if;
+  if not exists (select 1 from auth.users where id = p_usuario) then perform public.bf_erro('Conta não encontrada.'); end if;
+  ini := case when n > 0 then coalesce(p_contrato_inicio, now()) end;
+  select * into a from public.assinaturas where usuario_id = p_usuario for update;
+  if a.asaas_contratacao is not null and p_situacao in ('teste', 'ativa') then
+    perform public.bf_erro('Esta conta paga pela Asaas, com a cobrança automática ligada: o plano e as datas seguem os pagamentos de lá. '
+      || 'Para mudar à mão, dê cortesia ou encerre antes (isso para a cobrança na Asaas).');
+  end if;
+  insert into public.assinaturas (usuario_id, situacao, plano, pessoas_extras, valor_mensal, pago_ate, renovacao_automatica, primeira_cobranca_em, teste_ate,
+                                  meses_contrato, contrato_inicio, contrato_ate, valor_sem_contrato)
+  values (p_usuario, p_situacao, p_plano, coalesce(p_extras, 0), p_valor, p_pago_ate, coalesce(p_renovacao, false), p_primeira_cobranca,
+          coalesce(p_teste_ate, now() + interval '30 days'),
+          n, ini, case when n > 0 then ini + make_interval(months => n) end, case when n > 0 then p_valor_sem_contrato end)
+  on conflict (usuario_id) do update set situacao = excluded.situacao, plano = excluded.plano, pessoas_extras = excluded.pessoas_extras,
+    valor_mensal = excluded.valor_mensal, pago_ate = excluded.pago_ate, renovacao_automatica = excluded.renovacao_automatica,
+    primeira_cobranca_em = coalesce(excluded.primeira_cobranca_em, assinaturas.primeira_cobranca_em),
+    teste_ate = coalesce(p_teste_ate, assinaturas.teste_ate), meses_contrato = excluded.meses_contrato,
+    contrato_inicio = excluded.contrato_inicio, contrato_ate = excluded.contrato_ate, valor_sem_contrato = excluded.valor_sem_contrato,
+    atualizado_em = now();
+  if a.asaas_contratacao is not null then
+    -- cortesia ou encerrada: para a cobrança automática (boleto à vista já pago não tem o que cancelar)
+    update public.contratacoes c set encerrada_em = coalesce(c.encerrada_em, now()), motivo_fim = coalesce(c.motivo_fim, 'mudada_a_mao'),
+      cancelada_na_asaas = c.cancelada_na_asaas or (c.tipo <> 'assinatura' and exists (select 1 from public.cobrancas b where b.contratacao = c.id and b.creditada))
+    where c.usuario_id = p_usuario and c.encerrada_em is null and c.tipo in ('assinatura', 'avista')
+      and (c.id = a.asaas_contratacao or not exists (select 1 from public.cobrancas b where b.contratacao = c.id and b.creditada));
+    update public.assinaturas set asaas_contratacao = null, proxima_cobranca = null, pix_automatico = null, erro_pagamento = null
+    where usuario_id = p_usuario;
+  end if;
+  perform bf_privado.mudar_assinatura(p_usuario, 'servidor', 'definir_assinatura', a);
+end $$;
+
 -- Liga ou desliga a renovação automática (só de assinatura ativa e ainda paga). Pela Asaas:
 --   * no contrato de 12/24 meses, desligar = parar no fim do contrato: as parcelas que faltam continuam e, depois da
 --     última paga, a tarefa diária cancela na Asaas (sem custo de saída). Ligar de novo vale enquanto não cancelou.
@@ -689,6 +736,13 @@ begin
   if a.usuario_id is null then return null; end if; -- conta apagada: a cobrança fica registrada
   if c.tipo = 'saida' then
     update public.cobrancas set creditada = true where id = b.id;
+    return null;
+  end if;
+  if a.situacao = 'cortesia' and a.asaas_contratacao is distinct from c.id then
+    -- a Asaas cobrou antes de a tarefa diária cancelar a cobrança de quem ganhou cortesia: a cortesia continua e o
+    -- pagamento fica registrado (devolver à mão).
+    update public.cobrancas set creditada = true, estornada = false where id = b.id;
+    perform bf_privado.mudar_assinatura(u, 'servidor', 'pagou_na_cortesia', a);
     return null;
   end if;
   if c.tipo = 'diferenca' then
@@ -1096,7 +1150,8 @@ revoke execute on function public.pode_usar_foto(uuid), public.pode_usar_consult
   public.pagamento_assinatura_asaas(text, text, boolean), public.pagamento_pix(text, text), public.pagamento_cancelado(uuid, jsonb),
   public.pagamento_desistencia(uuid, jsonb), public.pagamento_tentativa_cartao(text), public.pagamento_evento_novo(text, text, text, text),
   public.pagamento_evento_feito(text, text), public.pagamento_avisos(), public.pagamento_fim_contrato(text, numeric), public.pagamento_parar_no_fim(text), public.pagamento_tarefas(),
-  public.pagamento_limite(uuid, text, integer, integer), public.bf_conta_apagada(), public.apagar_registros_vencidos()
+  public.pagamento_limite(uuid, text, integer, integer), public.bf_conta_apagada(), public.apagar_registros_vencidos(),
+  public.definir_assinatura(uuid, text, text, integer, numeric, timestamptz, boolean, timestamptz, timestamptz, integer, numeric, timestamptz)
   from public, anon, authenticated;
 grant execute on function public.pode_usar_foto(uuid), public.pode_usar_consultor(uuid), public.plano_da_fazenda(uuid),
   public.mudar_renovacao(boolean), public.fazer_solicitacao(text, text), public.minha_assinatura(), public.minhas_cobrancas(), public.meus_dados()
@@ -1107,5 +1162,6 @@ grant execute on function public.pagamento_conta(uuid), public.pagamento_cliente
   public.pagamento_assinatura_asaas(text, text, boolean), public.pagamento_pix(text, text), public.pagamento_cancelado(uuid, jsonb),
   public.pagamento_desistencia(uuid, jsonb), public.pagamento_tentativa_cartao(text), public.pagamento_evento_novo(text, text, text, text),
   public.pagamento_evento_feito(text, text), public.pagamento_avisos(), public.pagamento_fim_contrato(text, numeric), public.pagamento_parar_no_fim(text), public.pagamento_tarefas(),
-  public.pagamento_limite(uuid, text, integer, integer), public.apagar_registros_vencidos()
+  public.pagamento_limite(uuid, text, integer, integer), public.apagar_registros_vencidos(),
+  public.definir_assinatura(uuid, text, text, integer, numeric, timestamptz, boolean, timestamptz, timestamptz, integer, numeric, timestamptz)
   to service_role;

@@ -296,7 +296,7 @@ Ninguém pelo app escreve direto nessas tabelas: só pelas funções, que confer
 - **Ver as assinaturas:** `select a.*, u.email from assinaturas a join auth.users u on u.id = a.usuario_id order by a.teste_ate;`
 - **Dar 30 dias de teste a uma conta cortesia** (exemplo):
   `select definir_assinatura((select id from auth.users where email = 'cliente@exemplo.com'), 'teste');`
-- **Cobrança automática:** pela Asaas, seção 10. Os comandos abaixo ficam para acerto à mão (cortesia, pagamento por fora).
+- **Cobrança automática:** pela Asaas, seção 11. Os comandos abaixo ficam para acerto à mão (cortesia, pagamento por fora).
 - **Quando o cliente pagar por fora da Asaas**, mês a mês:
   `select definir_assinatura(<id>, 'ativa', 'pro', 0, 109.90, now() + interval '1 month', true, now());`
   (plano, pessoas a mais, valor por mês, pago até, renovação ligada, data da primeira cobrança — conta os 7 dias de desistência).
@@ -309,7 +309,7 @@ Ninguém pelo app escreve direto nessas tabelas: só pelas funções, que confer
   Responder: `select responder_solicitacao('BF-261214-AB12C', 'respondida', 'Texto da resposta');` — o cliente vê a resposta
   em *Menu › Meus dados e privacidade*. Prazos: pedidos LGPD 15 dias; desistência e cobrança errada 7 dias; cancelamento 2 dias.
   Desistência em 7 dias: o servidor já desliga a renovação; o estorno do valor é feito por você no meio de pagamento.
-- **Avisos por e-mail antes de cobrar:** a tarefa diária da função `pagamento` (seção 10) manda sozinha quando o Resend
+- **Avisos por e-mail antes de cobrar:** a tarefa diária da função `pagamento` (seção 11) manda sozinha quando o Resend
   estiver configurado, e guarda a prova (canal `email`). Para ver quem está na fila: `select * from avisos_para_enviar('email');`
   (7 dias antes do fim do teste ou de uma cobrança, 30 dias antes do fim do contrato). O aviso no Início do app também fica
   registrado (canal `app`). Ver tudo de uma pessoa: `select * from avisos_assinatura where usuario_id = '<id>' order by em;`
@@ -352,11 +352,30 @@ Nos *Logs* da função aparece qual modelo falhou e por quê. O Consultor sempre
 
 Limites que protegem o custo (no banco): foto 30 por pessoa/dia, 150 por fazenda/mês, 300 por dia no sistema;
 Consultor 20 por pessoa/dia, 600 por fazenda/mês, 3.000 por dia no sistema.
-Quem assina pela Asaas (seção 10): o plano das fazendas acompanha a assinatura sozinho, e a IA só vale com o Pro pago.
+Quem assina pela Asaas (seção 11): o plano das fazendas acompanha a assinatura sozinho, e a IA só vale com o Pro pago.
 Cortesia e contas antigas: o plano da fazenda (`definir_plano`) e a assinatura do dono (`definir_assinatura`) são separados;
-ao ativar ou encerrar um Pro, mude os dois.
+ao ativar ou encerrar um Pro, mude os dois (o Painel do administrador, seção 10, muda os dois de uma vez).
 
-## 10. Cobrança pela Asaas (Pix Automático, boleto e cartão)
+## 10. Painel do administrador (ver todas as contas e mudar o plano pelo app)
+
+1. No *SQL Editor*, rode a migração `20261220120000_painel_administrador.sql` (cópia em `migracoes/17-painel-administrador.sql`),
+   depois da `16-lgpd-termos-assinatura.sql`.
+2. Marque a sua conta como administradora (o e-mail com que você entra no app; a conta precisa ter entrado uma vez):
+   `select public.definir_administrador('seu-email@exemplo.com');`
+   Para tirar: `select public.definir_administrador('seu-email@exemplo.com', false);`
+   Ver quem é: `select u.email, a.desde from administradores a join auth.users u on u.id = a.usuario_id;`
+3. Feche e abra o app: aparece **Painel do administrador** no alto do Menu.
+
+No painel: todas as contas com o plano, filtros, busca, planilha e o botão **Mudar plano**, que faz o mesmo que
+`definir_assinatura` (pagando, teste, cortesia ou encerrada) e, marcado, leva o plano e as vagas para as fazendas em que a conta
+é dona (`definir_plano`). Teste e encerrada deixam as fazendas no Básico sem pessoas a mais. Quem passa do limite fica pausado.
+Cada abertura e cada mudança ficam registradas: `select * from registro_admin order by em desc limit 50;`
+Conta que paga pela Asaas (cartão, Pix ou boleto, com a cobrança automática ligada): o plano e as datas seguem os pagamentos
+de lá, então o **Mudar plano** só dá cortesia ou encerra, e isso para a cobrança (a tarefa diária cancela na Asaas no dia
+seguinte; se a Asaas cobrar antes, o pagamento fica registrado para você devolver e a cortesia continua). Depois disso, as
+outras mudanças voltam a valer.
+
+## 11. Cobrança pela Asaas (Pix Automático, boleto e cartão)
 
 O app já tem tudo: no começo do teste grátis a pessoa escolhe o plano (o Básico de 24 meses vem marcado) e cadastra o cartão,
 o Pix ou o boleto; nada é cobrado nos 30 dias; avisamos 7 dias antes; *Minha assinatura* mostra a cobrança, o Pix copia e cola,
@@ -384,9 +403,9 @@ a fazenda fica só para ver e baixar. Quem libera é sempre o servidor, pelo que
 5. **Publicar a função** `pagamento`: *Edge Functions › Deploy a new function › Via Editor*, nome `pagamento`, cole o arquivo
    único (`node scripts/funcaoUnica.mjs pagamento`). **Desligue Verify JWT**: a própria função confere quem chamou (o app com o
    login da pessoa, a Asaas com o token, o Cron com o `CRON_SECRET`).
-6. **Banco:** rode `18-cobranca-asaas.sql` (`supabase/migrations/20261220150000_cobranca_asaas.sql`); se for rodar também a
-   `17-painel-administrador.sql`, rode a 17 antes. Pode rodar antes de publicar o app novo: o app que está no ar continua igual,
-   só que o servidor já segue as regras novas (no teste grátis a IA fica de fora; conta cortesia continua como está).
+6. **Banco:** rode `18-cobranca-asaas.sql` (`supabase/migrations/20261220150000_cobranca_asaas.sql`), depois da
+   `17-painel-administrador.sql` (seção 10). Pode rodar mais de uma vez, e antes de publicar o app novo: o app que está no ar
+   continua igual, só que o servidor já segue as regras novas (no teste grátis a IA fica de fora; conta cortesia continua como está).
 7. **Webhook na Asaas:** *Menu do usuário › Integrações › Webhooks › Criar Webhook*:
    - URL: `https://uwrrrwzqdptfyxfeazwt.supabase.co/functions/v1/pagamento`
    - E-mail: o seu (a Asaas avisa se o webhook parar). Versão da API: v3. Token: o mesmo `ASAAS_WEBHOOK_TOKEN`.

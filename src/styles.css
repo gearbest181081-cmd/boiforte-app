@@ -466,3 +466,17 @@ table.tab.custo-fases td.n { white-space: nowrap; }
 .lista-cobrancas .sit.atencao { color: var(--aviso); }
 .lista-cobrancas .sit.mudo { color: var(--texto-2); }
 .oferta-pro { border: 2px solid var(--ouro); }
+
+/* Painel do administrador */
+.conta-admin h3 { margin: 6px 0 0; font-size: 19px; overflow-wrap: anywhere; }
+.conta-admin-etiquetas { display: flex; flex-wrap: wrap; gap: 4px; }
+.conta-admin-email { margin: 2px 0 0; overflow-wrap: anywhere; }
+.conta-admin-plano { margin: 10px 0 6px; display: flex; flex-direction: column; gap: 2px; }
+.conta-admin-plano .mudo { font-size: 15px; }
+.conta-admin-fazendas { font-size: 16px; margin-bottom: 8px; }
+.conta-admin-avisos { list-style: none; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--aviso-claro); color: var(--aviso); font-size: 15px; }
+.conta-admin-avisos li + li { margin-top: 4px; }
+.conta-admin-datas { font-size: 14px; margin: 0 0 10px; }
+.conta-admin-form { border-top: 1px solid var(--borda); margin-top: 12px; padding-top: 4px; }
+.conta-admin-form h4 { margin: 14px 0 8px; font-size: 17px; }
+.dica.ruim { background: var(--alerta-claro); color: var(--alerta); }

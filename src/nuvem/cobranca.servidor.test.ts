@@ -243,6 +243,38 @@ describe('cancelar e desistir', () => {
   });
 });
 
+describe('mudança à mão (Painel do administrador ou SQL Editor)', () => {
+  it('conta que paga pela Asaas: só cortesia ou encerrar, que param a cobrança; pagamento atrasado não desfaz a cortesia', async () => {
+    const u = await contaEmTeste('amao@e');
+    await configurar(u, 'sub_amao1', { prazo: 'mensal', valor: 59.9, valor_mes: 59.9, valor_sem_contrato: null, contrato: 'nenhum' });
+    await cobranca(u, 'pay_amao1', 'sub_amao1', 'CONFIRMED', { valor: 59.9 });
+    const pagoAte = new Date(Date.now() + 40 * 86400000).toISOString();
+    // pagando à mão ou de volta ao teste: recusado (o plano e as datas seguem os pagamentos da Asaas)
+    await expect(servico('definir_assinatura', u, 'ativa', 'pro', 0, 109.9, pagoAte)).rejects.toThrow(/paga pela Asaas/);
+    await expect(servico('definir_assinatura', u, 'teste', null, 0, null, null, false, null, pagoAte)).rejects.toThrow(/paga pela Asaas/);
+    expect(await minha(u)).toMatchObject({ situacao: 'ativa', plano: 'basico', pela_asaas: true });
+    // cortesia: para a cobrança automática e a tarefa diária cancela na Asaas
+    await servico('definir_assinatura', u, 'cortesia', 'pro');
+    expect(await minha(u)).toMatchObject({ situacao: 'cortesia', plano: 'pro', pela_asaas: false, renovacao_automatica: false });
+    const t = await servico<{ cancelar: { id: string }[] }>('pagamento_tarefas');
+    expect(t.cancelar.map((x) => x.id)).toContain('sub_amao1');
+    // a Asaas cobra antes de a tarefa cancelar: o pagamento fica registrado e a cortesia continua
+    await cobranca(u, 'pay_amao2', 'sub_amao1', 'CONFIRMED', { valor: 59.9 });
+    expect(await minha(u)).toMatchObject({ situacao: 'cortesia', plano: 'pro' });
+    expect((await q<{ creditada: boolean }>(`select creditada from public.cobrancas where id = 'pay_amao2'`))[0].creditada).toBe(true);
+    // sem a cobrança automática, a mudança à mão volta a valer
+    await servico('definir_assinatura', u, 'ativa', 'basico', 0, 59.9, pagoAte);
+    expect(await minha(u)).toMatchObject({ situacao: 'ativa', plano: 'basico' });
+  });
+  it('encerrar pelo painel do administrador também para a cobrança automática', async () => {
+    const u = await contaEmTeste('amao2@e');
+    await configurar(u, 'sub_amao3');
+    await servico('definir_assinatura', u, 'encerrada');
+    expect(await minha(u)).toMatchObject({ situacao: 'encerrada', pela_asaas: false });
+    expect((await servico<{ cancelar: { id: string }[] }>('pagamento_tarefas')).cancelar.map((x) => x.id)).toContain('sub_amao3');
+  });
+});
+
 describe('parar no fim do contrato e trava por fazenda', () => {
   it('contrato pela Asaas: desligar a renovação mantém as parcelas e, depois da última paga, para sem custo', async () => {
     const u = await contaEmTeste('fimcontrato@e');
