@@ -138,6 +138,7 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
     const t = await acaoDoApp(d, u, { acao: 'trocar_cartao', dados: DADOS, cartao: CARTAO_OK_2 });
     relato.push(['Trocar o cartão no teste', t.mensagem]);
     expect(await minha(u)).toMatchObject({ situacao: 'teste', cartao_final: '8275' });
+    await esperar(3000);
     const sub2 = await asaas('GET', `/subscriptions/${id}`);
     relato.push(['Cartão na assinatura depois da troca', `${sub2.creditCard?.creditCardNumber ?? '?'} ${sub2.creditCard?.creditCardBrand ?? ''}`.trim()]);
     expect(sub2.status).toBe('ACTIVE');
@@ -177,8 +178,13 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
     const depois = await acaoDoApp(d, u, { acao: 'pagar' });
     expect(depois.pagar).toMatchObject({ id: r.pagar!.id, forma: 'boleto', valor: 568.92 });
     expect(String(depois.pagar?.linha ?? '')).toMatch(/\d{20,}/);
-    await asaas('POST', `/payments/${r.pagar!.id}/receiveInCash`, { paymentDate: hoje, value: 568.92, notifyCustomer: false });
-    expect(await avisar('PAYMENT_RECEIVED_IN_CASH', r.pagar!.id)).toBeNull();
+    // Boleto vencendo no futuro: o "recebido em dinheiro" do sandbox dá erro 500; a Asaas tem uma rota só do sandbox para simular o pagamento.
+    const pago = await asaas('POST', `/sandbox/payment/${r.pagar!.id}/confirm`).catch(async (e: Error) => {
+      relato.push(['Boleto: confirmar no sandbox falhou, tenta em dinheiro', e.message.slice(0, 200)]);
+      return asaas('POST', `/payments/${r.pagar!.id}/receiveInCash`, { paymentDate: hoje, value: 568.92, notifyCustomer: false });
+    });
+    relato.push(['Boleto pago no sandbox', String(pago.status)]);
+    expect(await avisar('PAYMENT_RECEIVED', r.pagar!.id)).toBeNull();
     const a = await minha(u);
     expect(a).toMatchObject({ situacao: 'ativa', meses_contrato: 12, valor_mensal: 47.41 });
     expect(Date.parse(a.pago_ate)).toBe(Date.parse(a.contrato_ate));
