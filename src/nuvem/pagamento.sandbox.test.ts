@@ -230,6 +230,63 @@ describe.skipIf(!LIGADO)('sandbox da Asaas (API de verdade, dinheiro de mentira)
     expect(a.situacao).not.toBe('ativa');
   }, 120_000);
 
+  /** Assinante pagando no cartão hoje (espera a Asaas aprovar). */
+  async function assinanteNoCartao(nome: string, prazo: 'mensal' | 'm12') {
+    const u = await contaEmTeste(nome);
+    await acaoDoApp(d, u, { acao: 'assinar', usarJa: true, escolha: { plano: 'basico', prazo, extras: 0, forma: 'cartao' }, dados: DADOS, cartao: CARTAO_OK });
+    const [{ id }] = await q<{ id: string }>('select id from public.cobrancas where usuario_id = $1 order by criada_em desc limit 1', [u]);
+    await esperarCobranca(id, (st) => st !== 'PENDING' && st !== 'AWAITING_RISK_ANALYSIS');
+    if ((await minha(u)).situacao !== 'ativa') await avisar('PAYMENT_CONFIRMED', id);
+    expect(await minha(u)).toMatchObject({ situacao: 'ativa', plano: 'basico' });
+    return u;
+  }
+
+  it('subir para o Pro no meio do mês (diferença no cartão) e depois trocar o cartão pelo Pix', async () => {
+    const u = await assinanteNoCartao('sobe', 'mensal');
+    const velha = (await contratacao(u))!;
+    const r = await acaoDoApp(d, u, { acao: 'assinar', escolha: { plano: 'pro', prazo: 'mensal', extras: 0, forma: 'cartao' } });
+    relato.push(['Subir para o Pro', r.mensagem]);
+    if ((await minha(u)).plano_agora !== 'pro') {
+      const [dif] = await q<{ id: string }>(`select b.id from public.cobrancas b join public.contratacoes c on c.id = b.contratacao
+        where b.usuario_id = $1 and c.tipo = 'diferenca' order by b.criada_em desc limit 1`, [u]);
+      await esperarCobranca(dif.id, (st) => st !== 'PENDING' && st !== 'AWAITING_RISK_ANALYSIS');
+      await avisar('PAYMENT_CONFIRMED', dif.id);
+    }
+    expect(await minha(u)).toMatchObject({ plano: 'pro', plano_agora: 'pro' });
+    const sub = await asaas('GET', `/subscriptions/${velha}`);
+    expect(sub.value).toBe(109.9); // próximas cobranças com o valor do Pro
+    // trocar a forma: assinatura nova no Pix (5% de desconto) a partir da próxima cobrança; a do cartão sai da Asaas
+    const t = await acaoDoApp(d, u, { acao: 'assinar', escolha: { plano: 'pro', prazo: 'mensal', extras: 0, forma: 'pix' } });
+    relato.push(['Trocar cartão por Pix', t.mensagem]);
+    const nova = (await contratacao(u))!;
+    expect(nova).not.toBe(velha);
+    const a = await minha(u);
+    expect(await asaas('GET', `/subscriptions/${nova}`)).toMatchObject({ billingType: 'PIX', value: 104.41, status: 'ACTIVE' });
+    expect(a).toMatchObject({ forma_pagamento: 'pix', vale: true, plano_agora: 'pro' });
+    let antiga: J;
+    try { antiga = await asaas('GET', `/subscriptions/${velha}`); } catch { antiga = { deleted: true }; }
+    expect(antiga.deleted === true || antiga.status === 'INACTIVE').toBe(true);
+  }, 240_000);
+
+  it('sair do contrato de 12 meses no cartão: para a renovação e cobra o custo de saída', async () => {
+    const u = await assinanteNoCartao('saida', 'm12');
+    const sub = (await contratacao(u))!;
+    const r = await acaoDoApp(d, u, { acao: 'cancelar' });
+    relato.push(['Sair do contrato', r.mensagem]);
+    expect(r.protocolo).toMatch(/^BF-/);
+    const [saida] = await q<{ id: string; valor: string }>(`select b.id, b.valor from public.cobrancas b join public.contratacoes c on c.id = b.contratacao
+      where b.usuario_id = $1 and c.tipo = 'saida'`, [u]);
+    expect(saida, 'custo de saída gravado').toBeTruthy();
+    const p = await asaas('GET', `/payments/${saida.id}`);
+    relato.push(['Custo de saída na Asaas', `${p.value} ${p.billingType} ${p.status}`]);
+    expect(p).toMatchObject({ billingType: 'CREDIT_CARD', value: Number(saida.valor) });
+    expect(Number(saida.valor)).toBeLessThanOrEqual(30);
+    let antiga: J;
+    try { antiga = await asaas('GET', `/subscriptions/${sub}`); } catch { antiga = { deleted: true }; }
+    expect(antiga.deleted === true || antiga.status === 'INACTIVE').toBe(true);
+    expect(await minha(u)).toMatchObject({ renovacao_automatica: false, vale: true });
+  }, 240_000);
+
   it('tarefa diária roda no sandbox sem erro', async () => {
     const rel = await tarefaDiaria(d, Date.now);
     relato.push(['Tarefa diária', JSON.stringify(rel)]);
