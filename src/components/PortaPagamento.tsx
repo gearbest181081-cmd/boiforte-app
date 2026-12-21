@@ -24,12 +24,14 @@ export function PortaPagamento({ children }: { children: ReactNode }) {
   const [esperou, setEsperou] = useState(false);
   const [convidado, setConvidado] = useState(() => !!conta && pulou(conta.id));
   const [pronto, setPronto] = useState<RespostaPagamento | null>(null);
+  // Cadastrou agora: não volta para esta tela enquanto o servidor ainda não respondeu com a assinatura nova.
+  const [feito, setFeito] = useState(false);
   useEffect(() => { const t = window.setTimeout(() => setEsperou(true), 4000); return () => window.clearTimeout(t); }, []);
   if (!nuvemConfigurada() || !conta || emAppDeLoja()) return <>{children}</>;
   if (pronto) return <TesteComecou r={pronto} aoContinuar={() => setPronto(null)} />;
   // Primeira vez neste celular: espera a resposta do servidor (até 4 segundos) para não abrir o app e trocar de tela.
   if (!a && carregando && online && !esperou) return <><header className="topo"><h1>BoiForteApp</h1></header><main className="entrada"><p className="mudo" style={{ textAlign: 'center', marginTop: 40 }}>Abrindo…</p></main></>;
-  if (convidado || !precisaCadastrarPagamento(a, Date.now())) return <>{children}</>;
+  if (convidado || feito || !precisaCadastrarPagamento(a, Date.now())) return <>{children}</>;
   const fim = dataBr(dataEmBrasilia(a!.teste_ate!));
   const souConvidado = () => {
     try { sessionStorage.setItem(CHAVE_PULOU, conta.id); } catch { /* vale só agora */ }
@@ -51,7 +53,7 @@ export function PortaPagamento({ children }: { children: ReactNode }) {
         </div></div>
         {!online && <div className="alerta atencao"><span className="ic">📶</span><div><b>Sem internet agora</b>O cadastro precisa de internet.</div></div>}
         <EscolherPlano a={a} inicial={escolhaInicial(a)} botao="Cadastrar e começar o teste grátis" testid="escolherPlanoTeste"
-          aoConcluir={(r) => { setPronto(r); atualizar(); }} />
+          aoConcluir={(r) => { setFeito(true); setPronto(r); atualizar(); }} />
         <div className="cartao">
           <h3>Foi convidado para a equipe de uma fazenda?</h3>
           <p className="mudo">Quem trabalha na fazenda de outra pessoa não paga: o plano é do dono. Entre com o código do convite que o dono mandou.</p>

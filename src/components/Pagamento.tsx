@@ -96,7 +96,7 @@ function CamposCartao({ c, mudar }: { c: CartaoDigitado; mudar: (c: CartaoDigita
           aoMudar={(v) => mudar({ ...c, cvv: v.replace(/\D+/g, '').slice(0, 4) })} placeholder="3 números atrás" testid="cartaoCvv" />
       </div>
       <Campo rotulo="Nome impresso no cartão" nome="cc-name" autoComplete="cc-name" valor={c.nome} aoMudar={(v) => mudar({ ...c, nome: v.toUpperCase() })} maxLength={100} testid="cartaoNome" />
-      <p className="mudo pequeno-texto">🔒 O cartão vai direto, com cadeado, para a Asaas (empresa de pagamentos autorizada pelo Banco Central). O BoiForteApp não guarda o número do cartão.</p>
+      <p className="mudo pequeno-texto">🔒 O cartão vai com cadeado (conexão protegida) para a Asaas, empresa de pagamentos autorizada pelo Banco Central. O BoiForteApp não guarda o número do cartão.</p>
     </div>
   );
 }

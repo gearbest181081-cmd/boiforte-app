@@ -211,7 +211,10 @@ describe('Pix e boleto', () => {
     const u = await contaEmTeste('pix@e');
     const r = await acaoDoApp(d, u, { acao: 'assinar', usarJa: true, escolha: { plano: 'pro', prazo: 'mensal', extras: 0, forma: 'pix' }, dados: DADOS });
     const [sub] = fake.assinaturas.values();
-    expect(sub).toMatchObject({ billingType: 'PIX', value: 104.41, nextDueDate: hoje, pixAutomaticAuthorizationMode: 'OPTIONAL' });
+    expect(sub).toMatchObject({ billingType: 'PIX', value: 104.41, nextDueDate: hoje });
+    // a oferta do Pix Automático é a padrão da Asaas; mandar o campo faria a Asaas recusar se a conta ainda não pode
+    expect(sub.pixAutomaticAuthorizationMode).toBeUndefined();
+    expect(sub.discount).toBeUndefined();
     expect(sub).not.toHaveProperty('discount'); // a Asaas não deixa desconto com Pix Automático: vai no valor
     expect(r.pagar).toMatchObject({ forma: 'pix', valor: 104.41, pix: { copia_e_cola: expect.stringContaining('br.gov.bcb.pix') } });
   });

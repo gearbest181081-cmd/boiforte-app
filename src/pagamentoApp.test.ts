@@ -19,7 +19,7 @@ const contratacao = (x: Partial<ContratacaoServidor> = {}): ContratacaoServidor 
   tipo: 'assinatura', plano: 'basico', prazo: 'm24', extras: 0, forma: 'cartao', valor: 39.9, valor_mes: 39.9, valor_sem_contrato: 59.9,
   primeiro_vencimento: '2027-01-20', contrato_inicio: null, contrato_ate: null, ...x,
 });
-const teste = (x: Partial<AssinaturaServidor> = {}): AssinaturaServidor => ({ ...base, situacao: 'teste', teste_ate: daqui(30), ...x });
+const teste = (x: Partial<AssinaturaServidor> = {}): AssinaturaServidor => ({ ...base, situacao: 'teste', teste_ate: daqui(30), pagamento_configurado_em: null, ...x });
 
 describe('começo do teste grátis', () => {
   it('pede a forma de pagamento só para quem está no teste, sem cadastro e sem ser da equipe de outra fazenda', () => {
@@ -29,6 +29,10 @@ describe('começo do teste grátis', () => {
     expect(precisaCadastrarPagamento(teste({ teste_ate: daqui(-1) }), AGORA)).toBe(false);
     expect(precisaCadastrarPagamento({ ...base, situacao: 'cortesia' }, AGORA)).toBe(false);
     expect(precisaCadastrarPagamento(null, AGORA)).toBe(false);
+  });
+  it('servidor ainda sem a cobrança (migração 18 não rodou, sem o campo): não pede nada', () => {
+    const semCampo: AssinaturaServidor = { ...base, situacao: 'teste', teste_ate: daqui(30) };
+    expect(precisaCadastrarPagamento(semCampo, AGORA)).toBe(false);
   });
   it('já vem marcado o Básico de 24 meses no cartão; depois, o que ficou escolhido', () => {
     expect(escolhaInicial(teste())).toEqual({ plano: 'basico', prazo: 'm24', extras: 0, forma: 'cartao' });

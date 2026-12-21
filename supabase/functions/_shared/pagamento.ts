@@ -335,8 +335,9 @@ async function assinar(d: Dependencias, u: string, pedido: PedidoApp): Promise<R
         description: descricaoCobranca(escolha, 'avista'), externalReference: `bf:${u}` })
     : await d.asaas.criarAssinatura({ customer: cliente, billingType: billingType(escolha.forma), value: o.valorMes, nextDueDate: dec.vencimento,
         cycle: 'MONTHLY', description: descricaoCobranca(escolha, 'assinatura'), externalReference: `bf:${u}`,
-        ...(escolha.forma === 'cartao' ? { creditCardToken: cartao.token, ...(d.ip ? { remoteIp: d.ip } : {}) } : {}),
-        ...(escolha.forma === 'pix' ? { pixAutomaticAuthorizationMode: 'OPTIONAL' } : {}) });
+        // Pix (e boleto): a Asaas já oferece o Pix Automático sozinha quando a conta pode (chave Pix e documentos aprovados).
+        // Não mandar pixAutomaticAuthorizationMode: mandado e a conta ainda sem a oferta, a Asaas recusa a assinatura.
+        ...(escolha.forma === 'cartao' ? { creditCardToken: cartao.token, ...(d.ip ? { remoteIp: d.ip } : {}) } : {}) });
   let r: Json;
   try {
     r = await d.rpc('pagamento_configurado', { p_usuario: u, p: { id: nova.id, tipo: avista ? 'avista' : 'assinatura', plano: escolha.plano,

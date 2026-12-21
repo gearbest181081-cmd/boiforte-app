@@ -406,7 +406,9 @@ export { NOME_FORMA };
  * Quem decide se pode usar é o servidor; isto só decide se a TELA aparece. Nunca no app de loja (quem chama confere).
  */
 export function precisaCadastrarPagamento(a: AssinaturaServidor | null | undefined, agora: number): boolean {
-  return !!a && a.situacao === 'teste' && !a.pagamento_configurado_em && !a.coberta_por && !!a.teste_ate && Date.parse(a.teste_ate) > agora;
+  // null = o servidor já tem a cobrança (migração 18) e a pessoa ainda não cadastrou. Sem o campo, o servidor ainda não
+  // tem a cobrança: não pede nada (assim o app novo publicado antes da migração não prende ninguém nesta tela).
+  return !!a && a.situacao === 'teste' && a.pagamento_configurado_em === null && !a.coberta_por && !!a.teste_ate && Date.parse(a.teste_ate) > agora;
 }
 
 // ---------- dentro do app da Play Store / App Store ----------

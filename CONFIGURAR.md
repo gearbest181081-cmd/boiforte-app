@@ -296,7 +296,8 @@ Ninguém pelo app escreve direto nessas tabelas: só pelas funções, que confer
 - **Ver as assinaturas:** `select a.*, u.email from assinaturas a join auth.users u on u.id = a.usuario_id order by a.teste_ate;`
 - **Dar 30 dias de teste a uma conta cortesia** (exemplo):
   `select definir_assinatura((select id from auth.users where email = 'cliente@exemplo.com'), 'teste');`
-- **Quando o cliente pagar** (até a cobrança automática existir), mês a mês:
+- **Cobrança automática:** pela Asaas, seção 10. Os comandos abaixo ficam para acerto à mão (cortesia, pagamento por fora).
+- **Quando o cliente pagar por fora da Asaas**, mês a mês:
   `select definir_assinatura(<id>, 'ativa', 'pro', 0, 109.90, now() + interval '1 month', true, now());`
   (plano, pessoas a mais, valor por mês, pago até, renovação ligada, data da primeira cobrança — conta os 7 dias de desistência).
 - **Contrato de 12 ou 24 meses:** os mesmos campos e mais `p_meses_contrato` e `p_valor_sem_contrato` (o preço mês a mês do mesmo plano,
@@ -308,9 +309,10 @@ Ninguém pelo app escreve direto nessas tabelas: só pelas funções, que confer
   Responder: `select responder_solicitacao('BF-261214-AB12C', 'respondida', 'Texto da resposta');` — o cliente vê a resposta
   em *Menu › Meus dados e privacidade*. Prazos: pedidos LGPD 15 dias; desistência e cobrança errada 7 dias; cancelamento 2 dias.
   Desistência em 7 dias: o servidor já desliga a renovação; o estorno do valor é feito por você no meio de pagamento.
-- **Avisos por e-mail antes de cobrar** (quando tiver o Resend/SMTP): `select * from avisos_para_enviar('email');` lista
-  quem está a 7 dias do fim do teste ou de uma cobrança, ou a 30 dias do fim do contrato; depois de mandar, `select marcar_aviso_enviado(<id>, '<tipo>', '<data>', 'email');`.
-  Hoje o aviso aparece no Início do app e fica registrado (canal `app`).
+- **Avisos por e-mail antes de cobrar:** a tarefa diária da função `pagamento` (seção 10) manda sozinha quando o Resend
+  estiver configurado, e guarda a prova (canal `email`). Para ver quem está na fila: `select * from avisos_para_enviar('email');`
+  (7 dias antes do fim do teste ou de uma cobrança, 30 dias antes do fim do contrato). O aviso no Início do app também fica
+  registrado (canal `app`). Ver tudo de uma pessoa: `select * from avisos_assinatura where usuario_id = '<id>' order by em;`
 - **Limpeza** (uma vez por mês, no SQL Editor): `select apagar_registros_vencidos();` — apaga acessos com mais de 6 meses
   e aceites/pedidos de contas apagadas há mais de 5 anos.
 - **Mudou os termos?** Ver [PRIVACIDADE.md](PRIVACIDADE.md): versão nova = migração nova, e todos aceitam de novo.
@@ -350,5 +352,72 @@ Nos *Logs* da função aparece qual modelo falhou e por quê. O Consultor sempre
 
 Limites que protegem o custo (no banco): foto 30 por pessoa/dia, 150 por fazenda/mês, 300 por dia no sistema;
 Consultor 20 por pessoa/dia, 600 por fazenda/mês, 3.000 por dia no sistema.
-O plano da fazenda (`definir_plano`) e a assinatura do dono (`definir_assinatura`) são separados: ao ativar ou encerrar um Pro,
-mude os dois.
+Quem assina pela Asaas (seção 10): o plano das fazendas acompanha a assinatura sozinho, e a IA só vale com o Pro pago.
+Cortesia e contas antigas: o plano da fazenda (`definir_plano`) e a assinatura do dono (`definir_assinatura`) são separados;
+ao ativar ou encerrar um Pro, mude os dois.
+
+## 10. Cobrança pela Asaas (Pix Automático, boleto e cartão)
+
+O app já tem tudo: no começo do teste grátis a pessoa escolhe o plano (o Básico de 24 meses vem marcado) e cadastra o cartão,
+o Pix ou o boleto; nada é cobrado nos 30 dias; avisamos 7 dias antes; *Minha assinatura* mostra a cobrança, o Pix copia e cola,
+o boleto, troca o cartão, cancela, desiste em 7 dias com devolução; a IA só vale com o Pro pago; sem pagamento, 10 dias depois
+a fazenda fica só para ver e baixar. Quem libera é sempre o servidor, pelo que a Asaas confirmou. Faça nesta ordem:
+
+1. **Conta na Asaas** (https://www.asaas.com): crie a conta, mande os documentos e espere a aprovação. O dinheiro das
+   assinaturas cai nessa conta, separado do resto.
+2. **Chave Pix** na conta da Asaas (a aleatória serve). Sem chave Pix não há Pix nem Pix Automático. Com a conta aprovada e
+   a chave cadastrada, a Asaas oferece o **Pix Automático** sozinha: no primeiro Pix, o app do banco do cliente pergunta se ele
+   autoriza as próximas cobranças.
+3. **Chave de API** de produção: *Menu do usuário › Integrações › Chaves de API › Gerar chave*. Ela aparece uma vez só: copie e
+   cole direto no Supabase (passo 4). Não mande para ninguém, nem no chat. **Não use a chave do sandbox** (a de teste, com
+   `_hmlg_`) neste Supabase: o que os clientes cadastrarem com ela não existe na produção, e cada um teria de cadastrar de novo.
+4. **Segredos no Supabase** (*Edge Functions › Secrets*):
+   - `ASAAS_API_KEY` = a chave do passo 3.
+   - `ASAAS_WEBHOOK_TOKEN` = um texto longo e aleatório, sem espaço (32 a 255 letras e números). Pode usar o botão
+     *Gerar token* da Asaas (passo 7) e colar o mesmo aqui.
+   - `CRON_SECRET` e `APP_ORIGIN`: já existem (os mesmos do NDVI e da IA). No `APP_ORIGIN`, acrescente `capacitor://localhost`
+     quando o app do iPhone sair.
+   - `RESEND_API_KEY` + `AVISO_REMETENTE` (ex.: `BoiForteApp <avisos@boiforteapp.com.br>`): os e-mails de aviso (fim do
+     teste, 7 dias antes de cada cobrança, fim do contrato). Os termos prometem esse aviso por e-mail: sem o Resend, ele
+     aparece só no app (com a prova guardada) e o cliente recebe só os e-mails da própria Asaas.
+   - Opcional: `ASAAS_AVISOS` (abaixo).
+5. **Publicar a função** `pagamento`: *Edge Functions › Deploy a new function › Via Editor*, nome `pagamento`, cole o arquivo
+   único (`node scripts/funcaoUnica.mjs pagamento`). **Desligue Verify JWT**: a própria função confere quem chamou (o app com o
+   login da pessoa, a Asaas com o token, o Cron com o `CRON_SECRET`).
+6. **Banco:** rode `18-cobranca-asaas.sql` (`supabase/migrations/20261220150000_cobranca_asaas.sql`); se for rodar também a
+   `17-painel-administrador.sql`, rode a 17 antes. Pode rodar antes de publicar o app novo: o app que está no ar continua igual,
+   só que o servidor já segue as regras novas (no teste grátis a IA fica de fora; conta cortesia continua como está).
+7. **Webhook na Asaas:** *Menu do usuário › Integrações › Webhooks › Criar Webhook*:
+   - URL: `https://uwrrrwzqdptfyxfeazwt.supabase.co/functions/v1/pagamento`
+   - E-mail: o seu (a Asaas avisa se o webhook parar). Versão da API: v3. Token: o mesmo `ASAAS_WEBHOOK_TOKEN`.
+     Tipo de envio: não sequencial. Ligado: sim.
+   - Eventos: todos os de **Cobranças**, **Assinaturas** e **Pix Automático**.
+8. **Tarefa diária:** *Integrations › Cron › Create job*, tipo "Supabase Edge Function", função `pagamento`, método POST,
+   `0 12 * * *` (9h de Brasília), cabeçalho `x-cron-secret` igual ao `CRON_SECRET`. Ela confere as cobranças que ficaram sem
+   aviso, tenta de novo o cartão recusado (até 2 vezes), passa o contrato que terminou para o mês a mês, cancela na Asaas o que
+   foi cancelado no app e manda os e-mails de aviso. O resultado aparece nos *Logs* da função.
+9. **Publicar o app novo** (mesclar o PR da cobrança). Só a partir daí o app pede, no começo do teste grátis, o plano e a forma
+   de pagamento, e todos aceitam a versão nova dos termos ao abrir. Se o app novo for ao ar antes da migração 18, ele não pede a
+   forma de pagamento a ninguém até a migração rodar.
+10. **Testar com você mesmo:** crie uma conta com outro e-mail, escolha o plano e cadastre o seu cartão (nada é cobrado no
+    teste grátis). Na Asaas (*Assinaturas*) a assinatura aparece com a primeira cobrança no fim do teste. Cancele em
+    *Minha assinatura* e confira que ela sai da Asaas. Se algo der erro, os *Logs* da função dizem o motivo.
+
+**Avisos da própria Asaas (e-mail e SMS):** a Asaas também pode mandar ao cliente e-mail e SMS com o boleto ou o Pix, mas cobra
+por isso (na tabela de 2026: R$ 0,99 por cobrança paga, e R$ 0,55 por ligação do robô de voz quando atrasa). Sem o segredo
+`ASAAS_AVISOS`, a função deixa os avisos da Asaas ligados só enquanto o BoiForteApp não manda os próprios e-mails (Resend);
+com o Resend configurado, desliga, para o cliente não receber tudo duas vezes. Para decidir você: `ASAAS_AVISOS` = `sim` ou
+`nao` (vale para os clientes cadastrados depois). O robô de voz pode ser desligado no painel da Asaas, em notificações.
+
+**No dia a dia:**
+- Cobranças: `select * from cobrancas order by vencimento desc limit 50;` e o histórico de cada pessoa em *Minha assinatura*.
+- **Saída de contrato pago inteiro no boleto:** o pedido aparece em `solicitacoes` (tipo `cancelamento`, custo na coluna `valor`).
+  Devolva pela Asaas os meses inteiros que faltam menos o custo de saída, ajuste o "pago até" para o fim do mês em andamento
+  (painel do administrador ou `definir_assinatura`) e responda a solicitação.
+- **Desistência em 7 dias:** a função pede a devolução na hora (cartão: estorno; Pix: devolve na conta; boleto: o cliente recebe
+  um link para informar a conta). Se a Asaas recusar, a solicitação fica aberta: devolva à mão e responda.
+- **Estorno pedido por fora:** faça na Asaas (a cobrança › *Estornar*). O webhook corta o período daquela cobrança sozinho.
+- **Apps da Play Store e da App Store:** lá dentro não aparece preço, forma de pagamento nem nada que mande pagar no site (regra
+  das lojas). Quem entra pelo app da loja usa o que já assinou.
+- **Cartão:** o número vai do celular para a função e dela direto para a Asaas, que devolve um código (token). O número não é
+  gravado em lugar nenhum (nem no banco, nem nos logs); ficam só os 4 últimos números e a bandeira.
