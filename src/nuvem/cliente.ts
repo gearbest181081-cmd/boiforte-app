@@ -466,3 +466,40 @@ export const fazerSolicitacao = (tipo: string, descricao: string) =>
 export const minhasSolicitacoes = () => rpc<Solicitacao[]>('minhas_solicitacoes', {});
 /** Tudo o que o servidor guarda sobre quem está logado (LGPD art. 19). */
 export const meusDados = () => rpc<Record<string, unknown>>('meus_dados', {});
+
+// ---------- painel do administrador ----------
+// Quem é administrador e o que ele vê ou muda decide o servidor (20261220120000_painel_administrador.sql);
+// o app só pergunta para saber se mostra o painel no Menu.
+
+export interface FazendaAdmin {
+  id: string; nome: string; papel: Papel; pausado: boolean; plano: 'basico' | 'pro'; usuarios_extras: number; limite: number; pessoas: number;
+  /** e-mail do dono da fazenda */
+  dono: string | null;
+  fotos_mes: number; cota_foto: number; registros: number;
+}
+export interface AssinaturaAdmin extends Omit<AssinaturaServidor, 'agora' | 'coberta_por' | 'custo_saida'> { atualizado_em?: string }
+export interface ContaAdmin {
+  id: string; email: string; nome: string | null; criada_em: string; ultima_entrada: string | null; email_confirmado: boolean;
+  /** como entra: email, google, apple */
+  entrada_por: string[]; admin: boolean;
+  /** última versão dos termos aceita (vazio = nunca aceitou) */
+  termos: string | null; termos_em: string | null;
+  assinatura: AssinaturaAdmin | null;
+  /** fazenda em que a conta é da equipe e cujo dono tem assinatura valendo (usa o plano dela) */
+  coberta_por: string | null;
+  fazendas: FazendaAdmin[]; pedidos_abertos: number;
+}
+export interface MudancaAssinatura {
+  usuario: string; situacao: 'teste' | 'ativa' | 'cortesia' | 'encerrada'; plano: 'basico' | 'pro' | null; extras: number;
+  valor: number | null; pagoAte: string | null; renovacao: boolean; testeAte: string | null; meses: 0 | 12 | 24; valorSemContrato: number | null;
+  aplicarFazendas: boolean;
+}
+
+/** Esta conta é administradora do app? (só para mostrar o painel no Menu; quem confere de verdade é o servidor) */
+export const souAdministrador = () => rpc<boolean>('sou_administrador', {});
+export const contasDoAdmin = () => rpc<{ agora: string; contas: ContaAdmin[] }>('admin_contas', {});
+export const adminMudarAssinatura = (m: MudancaAssinatura) => rpc<{ assinatura: AssinaturaAdmin; fazendas_mudadas: number }>('admin_mudar_assinatura', {
+  p_usuario: m.usuario, p_situacao: m.situacao, p_plano: m.plano, p_extras: m.extras, p_valor: m.valor, p_pago_ate: m.pagoAte,
+  p_renovacao: m.renovacao, p_teste_ate: m.testeAte, p_meses_contrato: m.meses, p_valor_sem_contrato: m.valorSemContrato,
+  p_aplicar_fazendas: m.aplicarFazendas,
+});

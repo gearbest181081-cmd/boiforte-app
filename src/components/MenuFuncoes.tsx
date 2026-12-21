@@ -4,6 +4,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ajusteDoMenu, atalhosDoInicio, itensVisiveis, procurarNoMenu, SECOES, type ItemMenu } from '../menu';
 import { usePapel } from '../nuvem/useNuvem';
 import { useSessao } from '../nuvem/sessao';
+import { useSouAdmin } from '../nuvem/useAdmin';
 import { abrirPerfil } from './Perfil';
 import { Entrada } from './ui';
 
@@ -11,10 +12,11 @@ import { Entrada } from './ui';
 export function MenuFuncoes() {
   const papel = usePapel();
   const { conta } = useSessao();
+  const admin = useSouAdmin();
   const [busca, setBusca] = useState('');
   const id = useId();
   if (papel === undefined) return null; // ainda lendo o papel: não mostra o que a pessoa talvez não possa usar
-  const itens = itensVisiveis(papel, !!conta);
+  const itens = itensVisiveis(papel, !!conta, admin);
   const achados = busca.trim() ? procurarNoMenu(busca, itens).slice(0, 8) : null;
   return (
     <section aria-label="Todas as funções do app">
