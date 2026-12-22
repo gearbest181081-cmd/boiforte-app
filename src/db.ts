@@ -1,5 +1,6 @@
 // Banco de dados local (IndexedDB via Dexie). Tudo fica guardado no próprio celular.
 import Dexie, { type Transaction, type DBCore, type DBCoreMutateRequest, type DBCoreMutateResponse, type DBCoreTransaction, type Middleware, type Table } from 'dexie';
+import { assinaturaParada, MSG_PARADA } from './bloqueio';
 import { fmtData, media, ordenar, type PontoPeso } from './calc';
 import { calcularFormula, custoKgDaFormula, INGREDIENTES_PADRAO, maoDeObraKg, type FaseFormula, type IngredienteNut, type ItemFormula, type TipoFormula } from './nutricao';
 import { custoMedioEstoque, precoMedioAposCompra, saldo, type TipoMov } from './estoque';
@@ -581,6 +582,8 @@ const middlewarePendentes: Middleware<DBCore> = {
           ...t,
           async mutate(req: DBCoreMutateRequest): Promise<DBCoreMutateResponse> {
             if (silenciosa()) return t.mutate(req);
+            // Assinatura parada: só ver e baixar (src/bloqueio.ts). O que vem da nuvem e os ajustes do próprio app passam.
+            if (assinaturaParada()) throw new Error(MSG_PARADA);
             // O consultor só olha e o vaqueiro não muda cadastro: recusa aqui, como o servidor recusaria.
             const ligada = (await down.table('sincEstado').get({ trans: req.trans, key: 'fazenda' })) as { valor?: { papel?: string } } | undefined;
             const recusa = recusaDoPapel(ligada?.valor?.papel, nome);

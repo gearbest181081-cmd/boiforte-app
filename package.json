@@ -13,6 +13,7 @@
     "e2e": "node e2e/run.cjs && node e2e/site.cjs",
     "gerar-funcoes": "node scripts/funcaoUnica.mjs --resumo",
     "gerar-sql": "ATUALIZAR_SQL=1 vitest run src/nuvem/servidor.test.ts -t \"SQL das regras\"",
+    "teste:sandbox": "ASAAS_SANDBOX_TESTE=1 NODE_USE_ENV_PROXY=1 vitest run src/nuvem/pagamento.sandbox.test.ts",
     "gerar-legais": "ATUALIZAR_LEGAIS=1 vitest run src/legal/legal.test.ts"
   },
   "dependencies": {

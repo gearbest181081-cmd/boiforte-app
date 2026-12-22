@@ -48,6 +48,7 @@ import { MeusDados } from './pages/MeusDados';
 import { Assinatura } from './pages/Assinatura';
 import { PainelAdmin } from './pages/Admin';
 import { AvisoCookies } from './components/AvisoCookies';
+import { ControleAssinatura } from './components/AvisoAssinatura';
 
 export function App() {
   return (
@@ -57,6 +58,7 @@ export function App() {
         <SessaoProvider>
           <Porta>
             <SincAutomatica />
+            <ControleAssinatura />
             <OferecerFazenda />
             <PerguntarExemplo />
             <AvisoSaiuDoExemplo />

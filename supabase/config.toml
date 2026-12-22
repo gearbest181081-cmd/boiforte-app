@@ -50,3 +50,8 @@ verify_jwt = true
 # NDVI do satélite: chamada pelo Cron (cabeçalho x-cron-secret) ou pelo app (a função confere o login sozinha).
 [functions.ndvi]
 verify_jwt = false
+
+# Cobrança pela Asaas: chamada pelo app (a função confere o login), pela Asaas (cabeçalho asaas-access-token)
+# e pelo Cron (x-cron-secret). A Asaas não manda login do Supabase, por isso o "Verify JWT" fica desligado.
+[functions.pagamento]
+verify_jwt = false

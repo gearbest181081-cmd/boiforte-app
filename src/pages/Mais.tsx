@@ -5,6 +5,7 @@ import { db, exportarBackup, lerArquivoBackup, lerConfig, lerConfigFin, MODO_EXE
 import { ComoInstalar } from '../components/Instalar';
 import { MenuFuncoes, useRolarAoAbrir } from '../components/MenuFuncoes';
 import { BotaoExemplo, BotaoSairDoExemplo } from '../components/Exemplo';
+import { useParada } from '../components/AvisoAssinatura';
 import { apagarTodosOsDados, trocarPeloArquivo } from '../lixeira';
 import { desligarFazenda, fazendaLigada, mudancasSemEnviar } from '../nuvem/sinc';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
@@ -13,6 +14,7 @@ import { limparRastros, RASTROS_DA_FAZENDA } from '../nuvem/rastros';
 import { ERRO_SEM_ESPACO, semEspaco } from '../erros';
 
 export function Mais() {
+  const parada = useParada(); // assinatura parada: sem o cartão do exemplo
   const aviso = useAviso();
   const nav = useNavigate();
   const arquivo = useRef<HTMLInputElement>(null);
@@ -110,7 +112,7 @@ export function Mais() {
           )}
         </div>
 
-        <div className="cartao" id="aj-exemplo">
+        {(MODO_EXEMPLO || !parada) && <div className="cartao" id="aj-exemplo">
           <h3>Conhecer o app</h3>
           {MODO_EXEMPLO ? (
             <>
@@ -124,7 +126,7 @@ export function Mais() {
               <BotaoExemplo />
             </>
           )}
-        </div>
+        </div>}
 
         <details className="cartao" id="aj-voz">
           <summary>Como escrever falando</summary>

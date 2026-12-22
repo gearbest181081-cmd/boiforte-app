@@ -10,6 +10,7 @@ import { ErroFoto, MIME_EXT, type ArmazemFotos, type TipoErroFoto } from '../ano
 import { ERRO_SEM_INTERNET } from '../erros';
 import type { TipoFoto } from '../../supabase/functions/_shared/foto';
 import { separarVideoDaResposta } from '../../supabase/functions/_shared/ajuda';
+import type { Escolha, FormaId, PlanoId, PrazoId } from '../../supabase/functions/_shared/cobranca';
 
 const URL_NUVEM = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const CHAVE_PUBLICA = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
@@ -261,6 +262,8 @@ export async function apagarMinhaConta() {
       if ((await equipe(f.fazenda_id)).length === 1) await apagarFotosDaFazenda(f.fazenda_id);
     }
   } catch { /* não impede de apagar a conta */ }
+  // Cobrança automática na Asaas: cancela antes (se falhar, a tarefa diária do servidor cancela a da conta apagada).
+  try { await funcaoPagamento({ acao: 'cancelar_tudo' }, ''); } catch { /* não impede de apagar a conta */ }
   await rpc<void>('apagar_minha_conta', { confirmar: 'APAGAR' });
   await sair();
 }
@@ -470,7 +473,40 @@ export interface AssinaturaServidor {
   custo_saida?: number;
   /** Vai haver cobrança no fim do período pago (renovação ligada ou contrato que continua)? */
   vai_cobrar?: boolean;
+  // ----- cobrança pela Asaas (20261220150000_cobranca_asaas.sql) -----
+  /** Plano escolhido para depois do teste (já vem Básico de 24 meses). */
+  plano_escolhido?: PlanoId;
+  prazo_escolhido?: PrazoId;
+  extras_escolhidas?: number;
+  forma_pagamento?: FormaId | null;
+  proxima_cobranca?: string | null;
+  cartao_final?: string | null;
+  cartao_bandeira?: string | null;
+  /** Autorização do Pix Automático no banco da pessoa (ACTIVE = o Pix sai sozinho). */
+  pix_automatico?: 'CREATED' | 'ACTIVE' | 'CANCELLED' | 'EXPIRED' | 'REFUSED' | null;
+  em_atraso_desde?: string | null;
+  erro_pagamento?: string | null;
+  /** Quando a forma de pagamento foi cadastrada (no teste grátis: cartão, Pix ou boleto escolhido). */
+  pagamento_configurado_em?: string | null;
+  /** Plano que vale agora (o do teste é Básico; o Pro só depois de pago). */
+  plano_agora?: PlanoId | null;
+  /** A cobrança é pela Asaas (cancelar, trocar e desistir passam pela função "pagamento"). */
+  pela_asaas?: boolean;
+  /** Já tem cadastro de quem paga na Asaas (nome, CPF/CNPJ e celular não precisam ser digitados de novo). */
+  tem_cadastro?: boolean;
+  /** Fazendas da pessoa que estão só para ver e baixar (assinatura do dono parada). */
+  fazendas_paradas?: string[];
+  contratacao?: ContratacaoServidor | null;
+  cobranca_aberta?: CobrancaAberta | null;
   agora: string;
+}
+export interface ContratacaoServidor {
+  tipo: 'assinatura' | 'avista'; plano: PlanoId; prazo: PrazoId; extras: number; forma: FormaId; valor: number; valor_mes: number;
+  valor_sem_contrato: number | null; primeiro_vencimento: string; contrato_inicio: string | null; contrato_ate: string | null;
+}
+export interface CobrancaAberta {
+  id: string; valor: number; vencimento: string; situacao: string; forma: FormaId | null; link: string | null; link_boleto: string | null;
+  tipo: 'assinatura' | 'avista' | 'diferenca' | 'saida' | null;
 }
 export const minhaAssinatura = () => rpc<AssinaturaServidor>('minha_assinatura', {});
 export const mudarRenovacao = (ligar: boolean) => rpc<AssinaturaServidor>('mudar_renovacao', { p_ligar: ligar });
@@ -487,6 +523,45 @@ export const minhasSolicitacoes = () => rpc<Solicitacao[]>('minhas_solicitacoes'
 /** Tudo o que o servidor guarda sobre quem está logado (LGPD art. 19). */
 export const meusDados = () => rpc<Record<string, unknown>>('meus_dados', {});
 
+// ---------- pagamento da assinatura (Asaas) ----------
+// O app manda a escolha e os dados do cartão direto para a função "pagamento" (pela internet com cadeado). Ela
+// troca o cartão por um "token" da Asaas: o número do cartão não fica guardado em lugar nenhum nosso.
+// Quem confere preço, prazo, desconto e o que pode mudar é a função (mesma regra de _shared/cobranca.ts).
+
+export interface DadosPessoaPagamento { nome: string; documento: string; celular: string; cep?: string; numero?: string }
+export interface DadosCartaoPagamento { numero: string; validade: string; cvv: string; nome: string }
+/** O que a pessoa precisa para pagar agora: Pix copia e cola (e o QR Code), linha do boleto ou link da fatura. */
+export interface DadosParaPagar {
+  id: string; valor: number; vencimento: string; forma: FormaId | null; link: string | null; link_boleto: string | null;
+  pix?: { copia_e_cola: string | null; imagem: string | null }; linha?: string | null;
+}
+export interface RespostaPagamento { ok: true; mensagem: string; protocolo?: string | null; pagar?: DadosParaPagar; links?: string[] }
+
+async function funcaoPagamento(corpo: Record<string, unknown>, padrao: string): Promise<RespostaPagamento> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('Sem internet agora. Tente quando pegar sinal.');
+  const { data, error } = await (await sb()).functions.invoke('pagamento', { body: corpo });
+  if (error) throw await erroDaFuncao(error, padrao);
+  return data as RespostaPagamento;
+}
+
+export const assinarPlano = (escolha: Escolha, extra: { usarJa?: boolean; dados?: DadosPessoaPagamento; cartao?: DadosCartaoPagamento } = {}) =>
+  funcaoPagamento({ acao: 'assinar', escolha, ...extra }, 'Não deu para salvar agora. Tente de novo.');
+export const trocarCartao = (cartao: DadosCartaoPagamento, dados?: DadosPessoaPagamento) =>
+  funcaoPagamento({ acao: 'trocar_cartao', cartao, ...(dados ? { dados } : {}) }, 'Não deu para trocar o cartão agora. Tente de novo.');
+/** Pagar a cobrança em aberto: no cartão tenta de novo; no Pix e no boleto devolve o código para pagar. */
+export const pagarCobranca = (id?: string) => funcaoPagamento({ acao: 'pagar', ...(id ? { id } : {}) }, 'Não deu para buscar a cobrança agora. Tente de novo.');
+/** Cancela a cobrança automática (renovação). No meio do contrato, o custo de saída é cobrado na mesma forma de pagamento. */
+export const cancelarCobranca = () => funcaoPagamento({ acao: 'cancelar' }, 'Não deu para cancelar agora. Tente de novo.');
+/** Desistência em 7 dias (CDC art. 49): cancela e devolve o que foi pago. */
+export const desistirDaAssinatura = () => funcaoPagamento({ acao: 'desistir' }, 'Não deu para registrar a desistência agora. Tente de novo.');
+
+export interface CobrancaFeita {
+  id: string; valor: number; vencimento: string; situacao: string; forma: FormaId | null; pago_em: string | null; estornado_em: string | null;
+  link: string | null; link_boleto: string | null; tipo: 'assinatura' | 'avista' | 'diferenca' | 'saida' | null; plano: PlanoId | null; prazo: PrazoId | null;
+}
+/** As cobranças da conta (as mais recentes primeiro). */
+export const minhasCobrancas = () => rpc<CobrancaFeita[]>('minhas_cobrancas', {});
+
 // ---------- painel do administrador ----------
 // Quem é administrador e o que ele vê ou muda decide o servidor (20261220120000_painel_administrador.sql);
 // o app só pergunta para saber se mostra o painel no Menu.
@@ -497,7 +572,11 @@ export interface FazendaAdmin {
   dono: string | null;
   fotos_mes: number; cota_foto: number; registros: number;
 }
-export interface AssinaturaAdmin extends Omit<AssinaturaServidor, 'agora' | 'coberta_por' | 'custo_saida'> { atualizado_em?: string }
+export interface AssinaturaAdmin extends Omit<AssinaturaServidor, 'agora' | 'coberta_por' | 'custo_saida'> {
+  atualizado_em?: string;
+  /** cobrança automática ligada na Asaas (assinatura ou boleto do contrato): à mão, só cortesia ou encerrar */
+  asaas_contratacao?: string | null;
+}
 export interface ContaAdmin {
   id: string; email: string; nome: string | null; criada_em: string; ultima_entrada: string | null; email_confirmado: boolean;
   /** como entra: email, google, apple */
