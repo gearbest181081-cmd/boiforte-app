@@ -9,7 +9,7 @@ import {
 } from '../nuvem/cliente';
 import { mensagemConvite, PAPEIS, type Papel } from '../nuvem/esquema';
 import { Permissoes } from '../components/Permissoes';
-import { desligarFazenda, ligarFazenda, temDadosLocais, tentarDeNovo } from '../nuvem/sinc';
+import { apagarDadosDoCelular, desligarFazenda, ligarFazenda, temDadosLocais, tentarDeNovo } from '../nuvem/sinc';
 import { sincronizarAgora, useEstadoNuvem } from '../nuvem/useNuvem';
 import { linkWhatsApp } from '../exportar';
 import { CampoEscolha, CampoTexto, Topo, useAviso } from '../components/ui';
@@ -17,6 +17,7 @@ import { Entrar } from '../components/Entrar';
 import { marcarDono, useSessao } from '../nuvem/sessao';
 import { MODO_EXEMPLO } from '../db';
 import { BotaoSairDoExemplo } from '../components/Exemplo';
+import { mensagemDeErro } from '../erros';
 
 export function Nuvem() {
   // Quem entrou vem da sessão guardada no celular (a tela de entrada do app já pediu o e-mail).
@@ -66,14 +67,14 @@ function Escolher({ email, aoSair }: { email: string; aoSair: () => void }) {
   const [ocupado, setOcupado] = useState(false);
   const props = useLiveQuery(() => db.propriedades.toArray());
   const [nomeFaz, setNomeFaz] = useState('');
-  useEffect(() => { minhasFazendas().then(setLista).catch((e) => { setLista([]); aviso((e as Error).message, true); }); }, [aviso]);
+  useEffect(() => { minhasFazendas().then(setLista).catch((e) => { setLista([]); aviso(mensagemDeErro(e), true); }); }, [aviso]);
   const guardarNome = () => { try { localStorage.setItem('boiforte-meu-nome', nome.trim()); } catch { /* sem armazenamento */ } };
 
   const usar = async (f: MinhaFazenda) => {
     if (await temDadosLocais() && !window.confirm(`Os dados que estão neste celular serão APAGADOS e trocados pelos da fazenda "${f.nome}" na nuvem. Faça uma cópia antes se precisar. Continuar?`)) return;
     setOcupado(true);
     try { await ligarFazenda({ id: f.fazenda_id, nome: f.nome, papel: f.papel }, 'baixar'); await sincronizarAgora(); aviso('Pronto: dados da fazenda baixados.'); }
-    catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const criar = async () => {
     const n = (nomeFaz || props?.[0]?.nome || '').trim();
@@ -85,7 +86,7 @@ function Escolher({ email, aoSair }: { email: string; aoSair: () => void }) {
       await ligarFazenda({ id, nome: n, papel: 'dono' }, 'enviar');
       const r = await sincronizarAgora();
       aviso(r && r.erros.length ? `Fazenda criada. ${r.erros.length} registro(s) não subiram: veja abaixo.` : 'Fazenda criada e dados enviados.');
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const entrarComCodigo = async () => {
     if (!cod.trim()) return aviso('Digite o código do convite.', true);
@@ -98,7 +99,7 @@ function Escolher({ email, aoSair }: { email: string; aoSair: () => void }) {
       await ligarFazenda({ id, nome: f.nome, papel: f.papel }, 'baixar');
       await sincronizarAgora();
       aviso(`Você entrou na fazenda ${f.nome} como ${PAPEIS[f.papel].nome.toLowerCase()}.`);
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
 
   return (
@@ -145,7 +146,7 @@ function Ligado({ aoSair }: { aoSair: () => void }) {
   const agora = async () => {
     setOcupado(true);
     try { const r = await sincronizarAgora(); aviso(r ? `Enviados ${r.enviados}, recebidos ${r.recebidos}.` : 'Entre na conta para sincronizar.'); }
-    catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const desligar = async () => {
     if (!window.confirm(est.pendentes ? `Ainda há ${est.pendentes} alteração(ões) que não subiram e serão perdidas na nuvem. Desligar mesmo assim?` : 'Desligar este celular da nuvem? Os dados continuam no celular.')) return;
@@ -189,7 +190,16 @@ function ApagarConta({ aoSair }: { aoSair: () => void }) {
     const t = window.prompt('Isto apaga sua conta e as fazendas na nuvem que são só suas. Os dados deste celular continuam aqui. Para confirmar, escreva APAGAR');
     if (t == null) return;
     if (t.trim().toUpperCase() !== 'APAGAR') return aviso('Não apaguei: escreva APAGAR para confirmar.', true);
-    try { await apagarMinhaConta(); await desligarFazenda(); marcarDono(null); aviso('Conta apagada.'); aoSair(); } catch (e) { aviso((e as Error).message, true); }
+    try {
+      await apagarMinhaConta();
+      await desligarFazenda();
+      marcarDono(null);
+      // Sem conta o app não abre mais: oferece limpar também o que ficou guardado neste celular.
+      const limpar = window.confirm('Conta apagada. Apagar também os dados que ficaram neste celular? Se quiser guardar para usar com outra conta, toque em Cancelar.');
+      if (limpar) await apagarDadosDoCelular();
+      aviso(limpar ? 'Conta e dados do celular apagados.' : 'Conta apagada. Os dados continuam neste celular.');
+      aoSair();
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return <p style={{ marginTop: 24, textAlign: 'center' }}><button className="btn perigo pequeno" onClick={apagar}>Apagar minha conta</button></p>;
 }
@@ -209,7 +219,7 @@ function Equipe({ fazendaId, nomeFazenda, souDono }: { fazendaId: string; nomeFa
   }, [fazendaId, souDono]);
   useEffect(carregar, [carregar]);
   const convidar = async () => {
-    try { setCodigo(await criarConvite(fazendaId, papel)); setMandou(false); carregar(); } catch (e) { aviso((e as Error).message, true); }
+    try { setCodigo(await criarConvite(fazendaId, papel)); setMandou(false); carregar(); } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const outro = () => { setCodigo(null); setMandou(false); };
   const cancelar = async (c: ConvitePendente) => {
@@ -219,18 +229,18 @@ function Equipe({ fazendaId, nomeFazenda, souDono }: { fazendaId: string; nomeFa
       if (codigo === c.codigo) outro();
       aviso('Convite cancelado.');
       carregar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const vagas = plano ? Math.max(0, plano.limite - plano.pessoas - plano.convites_abertos) : null;
   const semVaga = vagas === 0;
   const mudar = async (m: Membro, p: Papel) => {
     if (p === m.papel) return;
     if (p === 'dono' && !window.confirm(`Dar a ${m.nome || 'esta pessoa'} o papel de DONO? Ela vai poder chamar e tirar pessoas da equipe, inclusive mudar o que cada um faz.`)) return;
-    try { await mudarPapel(fazendaId, m.usuario_id, p); carregar(); aviso(`Pronto: agora ${m.nome || 'ela'} é ${PAPEIS[p].nome.toLowerCase()}.`); } catch (e) { aviso((e as Error).message, true); }
+    try { await mudarPapel(fazendaId, m.usuario_id, p); carregar(); aviso(`Pronto: agora ${m.nome || 'ela'} é ${PAPEIS[p].nome.toLowerCase()}.`); } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const tirar = async (m: Membro) => {
     if (!window.confirm(`Tirar ${m.nome || 'esta pessoa'} da equipe? Ela deixa de ver e lançar os dados da fazenda.`)) return;
-    try { await removerMembro(fazendaId, m.usuario_id); carregar(); } catch (e) { aviso((e as Error).message, true); }
+    try { await removerMembro(fazendaId, m.usuario_id); carregar(); } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const msg = codigo ? mensagemConvite(papel, codigo, nomeFazenda) : '';
   return (

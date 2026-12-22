@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { lerRelatorioBalanca, type RelatorioLido } from '../relatorioBalanca';
 import { hojeISO } from '../calc';
+import { mensagemDeErro } from '../erros';
 
 /**
  * Botão para trazer o arquivo de pesagem que a balança gera (CSV, TXT, Excel ou PDF).
@@ -15,7 +16,7 @@ export function BotaoRelatorioBalanca({ aoLer, aoErro, classe = 'btn sec largo' 
     if (!a) return;
     setLendo(true);
     try { aoLer(await lerRelatorioBalanca(new Uint8Array(await a.arrayBuffer()), a.name, hojeISO())); }
-    catch (e) { aoErro((e as Error).message); }
+    catch (e) { aoErro(mensagemDeErro(e)); }
     finally {
       setLendo(false);
       if (ref.current) ref.current.value = '';

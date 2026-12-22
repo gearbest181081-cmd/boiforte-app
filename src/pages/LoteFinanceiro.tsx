@@ -15,6 +15,7 @@ import type { DadosNota } from '../notaFiscal';
 import { nfDaVenda, notaJaUsada, precoNoModo, rendimentoDasArrobas, RENDIMENTO_OK, resumoVendaParaObs, vendaDaNota, type KgDaNota } from '../vendaNota';
 import { pesoDoLoteNaData } from '../entradas';
 import { rs } from './Nutricao';
+import { mensagemDeErro } from '../erros';
 
 /** Aba Dinheiro do lote. abrir: já mostra o formulário (quando a pessoa veio de "Vender" ou "Lançar compra" no Menu). */
 export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' | 'saida' }) {
@@ -109,7 +110,7 @@ function FormCompra({ lote, compra, cabecas, aoTerminar }: { lote: Lote; compra?
   const p = numReais(preco) ?? 0, c = (num(com) ?? 0) / 100, f = numReais(frete) ?? 0, n = numReais(nf) ?? 0;
   const salvar = async () => {
     try { await registrarCompraLote(lote.id!, { data, precoCab: p, comissaoPct: c, frete: f, nfGta: n }); aviso('Compra lançada.'); aoTerminar(); }
-    catch (e) { aviso((e as Error).message, true); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div className="cartao">
@@ -248,7 +249,7 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
         : { data, tipo, cabecas: dados.cabecas, pesoMedio: dados.pesoMedio || undefined });
       aviso(tipo === 'venda' ? 'Venda lançada.' : 'Baixa por morte lançada.');
       aoTerminar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div className="cartao">

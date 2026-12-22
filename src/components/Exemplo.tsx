@@ -12,6 +12,7 @@ import { useSessao } from '../nuvem/sessao';
 import { temDadosLocais } from '../nuvem/sinc';
 import { useEstadoNuvem } from '../nuvem/useNuvem';
 import { Topo, useAviso } from './ui';
+import { mensagemDeErro } from '../erros';
 
 /** Abre a fazenda de exemplo (banco separado: os dados de verdade não mudam). */
 export function BotaoExemplo({ className = 'btn sec largo', children = 'Abrir o exemplo' }: { className?: string; children?: string }) {
@@ -20,7 +21,7 @@ export function BotaoExemplo({ className = 'btn sec largo', children = 'Abrir o 
   const abrir = async () => {
     setIndo(true);
     try { await abrirExemplo(); } // recarrega o app já no exemplo
-    catch (e) { setIndo(false); aviso((e as Error).message, true); }
+    catch (e) { setIndo(false); aviso(mensagemDeErro(e), true); }
   };
   return <button type="button" className={className} disabled={indo} onClick={abrir} data-testid="abrirExemplo">{indo ? 'Abrindo o exemplo…' : children}</button>;
 }
@@ -58,7 +59,7 @@ export function PerguntarExemplo() {
   const sim = async () => {
     guardarRespostaExemplo(id);
     setIndo(true);
-    try { await abrirExemplo(); } catch (e) { setIndo(false); aviso((e as Error).message, true); }
+    try { await abrirExemplo(); } catch (e) { setIndo(false); aviso(mensagemDeErro(e), true); }
   };
   const agoraNao = () => { guardarRespostaExemplo(id); setMostrar(false); };
   return (

@@ -2,6 +2,7 @@
 // Lembrete: isto é só a porta da TELA. Quem protege os dados da nuvem é o servidor (ver SEGURANCA.md).
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { contaGuardada, entrouPorGoogleOuApple, erroDaVolta, nuvemConfigurada, sb, tenhoSenha, type Conta } from './cliente';
+import { limparRastros } from './rastros';
 
 const CHAVE_DONO = 'boiforte-conta-do-celular';
 const CHAVE_NOVA_SENHA = 'boiforte-cadastrar-senha';
@@ -100,6 +101,9 @@ export function donoDoCelular(): Conta | null {
   try { return JSON.parse(localStorage.getItem(CHAVE_DONO) ?? 'null'); } catch { return null; }
 }
 export function marcarDono(c: Conta | null) {
+  const antes = donoDoCelular();
+  // Mudou a pessoa: a conversa do Consultor, o WhatsApp, o nome e a assinatura de quem usava antes não ficam para a próxima.
+  if (antes && antes.id !== c?.id) void limparRastros();
   try { if (c) localStorage.setItem(CHAVE_DONO, JSON.stringify(c)); else localStorage.removeItem(CHAVE_DONO); } catch { /* sem armazenamento */ }
 }
 

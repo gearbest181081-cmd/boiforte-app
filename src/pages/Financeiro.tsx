@@ -12,6 +12,7 @@ import { rs } from './Nutricao';
 import { usePapel } from '../nuvem/useNuvem';
 import { useAbaNoEndereco } from '../navegacao';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
+import { mensagemDeErro } from '../erros';
 
 export type Periodo = 'mes' | 'ano' | 'safra' | 'tudo';
 export function periodoDatas(p: Periodo, hoje = hojeISO()): [string, string] {
@@ -149,7 +150,7 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
       await db.lancamentos.add({ data, tipo, categoria, valor: v, descricao: desc.trim() || undefined, loteId: loteId.startsWith('g') ? null : Number(loteId) || null, grupoId: loteId.startsWith('g') ? Number(loteId.slice(1)) : null, origem: 'manual', criadoEm: Date.now() });
       aviso('Lançamento salvo.');
       setValor(''); setDesc(''); setNovo(false);
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <>

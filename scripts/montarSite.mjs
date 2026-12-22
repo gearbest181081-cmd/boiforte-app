@@ -8,11 +8,13 @@
 //   - põe na Content-Security-Policy o hash de cada <script> escrito dentro da página (nada de 'unsafe-inline');
 //   - políticas (privacidade.html, termos.html...): se ainda não existirem, o link some do rodapé (nada de link quebrado);
 //   - gera o sitemap.xml só com as páginas que existem;
-//   - confere todos os links e imagens das páginas: se algum apontar para arquivo que não existe, o build falha.
+//   - confere todos os links e imagens das páginas: se algum apontar para arquivo que não existe, o build falha;
+//   - confere que nada sensível ficou à vista de quem inspeciona o site (scripts/conferirVazamento.mjs).
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { conferirPasta } from './conferirVazamento.mjs';
 
 /** Endereço oficial do site. Trocou o domínio? Troque só aqui. */
 export const SITE = 'https://boiforteapp.com.br/';
@@ -133,6 +135,8 @@ function montar() {
     }
   }
   if (faltando.length) throw new Error('Problema no site:\n  ' + faltando.join('\n  '));
+  const vazou = conferirPasta(DIST);
+  if (vazou.length) throw new Error('O site publicado mostraria o que não deve:\n  ' + vazou.join('\n  '));
   console.log(`site montado em dist/ (${paginas.length} página(s), ${urls.length} no sitemap); app em dist/app/`);
 }
 

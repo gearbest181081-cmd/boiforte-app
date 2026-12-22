@@ -4,6 +4,7 @@ import { db, MODO_EXEMPLO } from '../db';
 import { armazemNuvem, nuvemConfigurada, transporteNuvem, usuarioAtual } from './cliente';
 import { fazendaLigada, sincronizar, type FazendaNuvem } from './sinc';
 import { limparFotosAntigas, sincronizarFotos } from '../anotacoes';
+import { mensagemDeErro } from '../erros';
 
 export interface EstadoNuvem {
   fazenda?: FazendaNuvem; ultima?: number; pendentes: number; erros: { tabela: string; erro: string }[]; falha?: string; rodando: boolean;
@@ -44,7 +45,7 @@ export async function sincronizarAgora() {
     }
     return r;
   } catch (e) {
-    await db.sincEstado.put({ chave: 'falha', valor: (e as Error).message });
+    await db.sincEstado.put({ chave: 'falha', valor: mensagemDeErro(e) });
     throw e;
   } finally {
     await db.sincEstado.put({ chave: 'rodando', valor: false });

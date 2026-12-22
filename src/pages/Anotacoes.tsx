@@ -16,6 +16,7 @@ import { nomeParaMostrar, useSessao } from '../nuvem/sessao';
 import { idDaRota } from '../navegacao';
 import { BotaoPdf } from '../components/BotaoPdf';
 import { pdfAnotacao } from '../anotacaoPdf';
+import { mensagemDeErro } from '../erros';
 
 type Lugares = { modulos: Modulo[]; piquetes: Piquete[] };
 function useLugares(): Lugares | undefined {
@@ -293,7 +294,7 @@ export function AnotacaoForm() {
       aviso(editando ? 'Anotação salva.' : 'Anotado! A equipe vai ver quando o celular pegar sinal.');
       nav(editando ? `/anotacoes/${aid}` : '/anotacoes', { replace: true });
     } catch (e) {
-      aviso((e as Error).message, true);
+      aviso(mensagemDeErro(e), true);
       setSalvando(false);
     }
   };

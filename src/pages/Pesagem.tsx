@@ -10,6 +10,7 @@ import { BotaoFoto } from '../components/Foto';
 import { BotaoRelatorioBalanca } from '../components/RelatorioBalanca';
 import type { RelatorioLido } from '../relatorioBalanca';
 import type { LeituraBalanca, LeituraBalancaLote } from '../../supabase/functions/_shared/foto';
+import { mensagemDeErro } from '../erros';
 
 type Linha = { brinco: string; peso: string };
 
@@ -194,7 +195,7 @@ export function Pesagem() {
       // Logo depois de salvar, abre o relatório da pesagem para mandar no WhatsApp.
       nav(`/lotes/${lote.id}/relatorio?nova=${pesagemId}`, { replace: true });
     } catch (e) {
-      aviso((e as Error).message, true);
+      aviso(mensagemDeErro(e), true);
     } finally {
       setSalvando(false);
     }

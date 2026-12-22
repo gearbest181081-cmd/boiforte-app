@@ -11,6 +11,7 @@ import { CampoData, CampoEscolha, CampoNumero, num, Opcoes, Topo, useAviso } fro
 import { DIETA_DA_FASE, faseDaFormulaParaLote, GMD_SUGERIDO, mudarFase, nomeCurtoFase, PESO_ALVO_SUGERIDO, PROXIMA_FASE, trechosDeFase, usaPesoAlvo } from '../fases';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 const virgula = (n: number) => String(n).replace('.', ',');
 
@@ -107,7 +108,7 @@ export function MudarFase() {
       aviso(`Pronto! O lote agora está em ${nomePara}.`);
       nav(`/lotes/${loteId}`, { replace: true });
     } catch (e) {
-      aviso((e as Error).message, true);
+      aviso(mensagemDeErro(e), true);
       setSalvando(false);
     }
   };

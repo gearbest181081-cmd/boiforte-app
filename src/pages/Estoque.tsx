@@ -10,6 +10,7 @@ import { rs } from './Nutricao';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 import { podeVer } from '../menu';
 import { calcularFormula } from '../nutricao';
+import { mensagemDeErro } from '../erros';
 
 export function Estoque() {
   const apagarComDesfazer = useApagar();
@@ -120,7 +121,7 @@ function FormEntradaFormula({ aoTerminar }: { aoTerminar: () => void }) {
       const res = await entradaPelaFormula(f.id!, data, kgRacao, linhas.map((l) => ({ ingredienteId: l.i.ingredienteId, comprado: l.comprou, precoKg: l.precoKg })), maoDeObra);
       aviso(`Entraram ${fmtNum(kgRacao, 0)} kg de ${f.nome}. A ração ficou a ${rs(res.custoEstoque, 3)} o kg.${res.virouBatida ? ' O trato agora tira desta ração pronta.' : ''}`);
       aoTerminar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
     finally { setOcupado(false); }
   };
   return (
@@ -235,7 +236,7 @@ function FormCompra({ aoTerminar }: { aoTerminar: () => void }) {
       await comprarInsumo(id, data, k, total);
       aviso('Compra lançada no estoque.');
       aoTerminar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div className="cartao">
@@ -272,7 +273,7 @@ function FormBatida({ aoTerminar }: { aoTerminar: () => void }) {
       await registrarBatida(id, data, num(kg) ?? 0, valorMaoDeObra(mao, num(kg) ?? 0));
       aviso('Batida lançada: ingredientes saíram e a mistura entrou no estoque.');
       aoTerminar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   if (formulas && formulas.length === 0) {
     return <div className="cartao"><p>Nenhuma fórmula com ração pronta ainda. Use <b>Entrada pela fórmula</b>, ou marque “Bato antes” na fórmula em <Link to="/nutricao">Nutrição</Link>.</p></div>;

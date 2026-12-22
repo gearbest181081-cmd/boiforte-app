@@ -12,6 +12,7 @@ import { GMD_SUGERIDO, PESO_ALVO_SUGERIDO, usaPesoAlvo } from '../fases';
 import { entrarNoPiquete, quemEstaNoPiquete } from '../pasto';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 export { GMD_SUGERIDO, PESO_ALVO_SUGERIDO };
 
@@ -128,7 +129,7 @@ export function LoteForm() {
       if (f.piqueteId) {
         try {
           await entrarNoPiquete({ tipo: 'lote', ocupanteId: novo, piqueteId: f.piqueteId, data: f.data, cabecas: Math.round(qtd), pesoMedio: peso });
-        } catch (e) { aviso(`Lote salvo, mas sem piquete: ${(e as Error).message}`, true); }
+        } catch (e) { aviso(`Lote salvo, mas sem piquete: ${mensagemDeErro(e)}`, true); }
       }
       // compra do gado: lança no dinheiro do lote (preço por cabeça + comissão + frete + NF/GTA)
       const preco = numReais(compra.preco);
@@ -136,12 +137,12 @@ export function LoteForm() {
       if (f.controle === 'lote' && preco && preco > 0) {
         try {
           await registrarCompraLote(novo, { data: f.data, precoCab: preco, comissaoPct: (num(compra.com) ?? 0) / 100, frete: numReais(compra.frete) ?? 0, nfGta: numReais(compra.nfGta) ?? 0 });
-        } catch (e) { aviso(`Lote salvo, mas a compra não entrou: ${(e as Error).message}`, true); }
+        } catch (e) { aviso(`Lote salvo, mas a compra não entrou: ${mensagemDeErro(e)}`, true); }
       }
       aviso(f.controle === 'lote' && preco && preco > 0 ? 'Lote e compra salvos no celular.' : 'Lote salvo no celular.');
       nav(f.controle === 'individual' ? `/pesar/${novo}` : `/lotes/${novo}`, { replace: true });
     }
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
 
   return (

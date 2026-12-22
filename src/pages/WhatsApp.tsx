@@ -21,6 +21,7 @@ import {
   confirmarWhatsApp, mandarCodigoWhatsApp, meuWhatsApp, nuvemConfigurada, pararWhatsApp, salvarWhatsApp, testarWhatsApp, whatsAppLigado,
   type MeuWhatsApp,
 } from '../nuvem/cliente';
+import { mensagemDeErro } from '../erros';
 
 const CHAVE_NUMERO = 'boiforte-whats-dono';
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -138,7 +139,7 @@ function ReceberSozinho({ papel }: { papel: string | null | undefined }) {
 
   const fazer = async (fn: () => Promise<void>) => {
     setOcupado(true);
-    try { await fn(); } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    try { await fn(); } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const salvar = () => fazer(async () => {
     if (!telefoneWhatsApp(f.telefone)) throw new Error('Confira o número do WhatsApp: DDD e número.');

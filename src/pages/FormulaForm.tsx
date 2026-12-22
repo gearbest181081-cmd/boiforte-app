@@ -15,6 +15,7 @@ import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 import { BotaoPdf } from '../components/BotaoPdf';
 import { alertasDaFormula, relatorioFormula } from '../formulaPdf';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 type Linha = { ingredienteId: number; qtd: string };
 const br = (x: number, c = 2) => x.toLocaleString('pt-BR', { maximumFractionDigits: c });
@@ -139,7 +140,7 @@ export function FormulaForm() {
       await salvarFormulaComPrecos(editando ? Number(id) : null, dados, mudados.map((i) => ({ ingredienteId: i, preco: num(precos[i])! })));
       aviso(mudados.length ? `Fórmula salva. Preço de ${mudados.length} insumo${mudados.length === 1 ? '' : 's'} atualizado: vale também para as outras fórmulas com ${mudados.length === 1 ? 'ele' : 'eles'}.` : 'Fórmula salva na biblioteca.');
       nav('/nutricao', { replace: true });
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const duplicar = async () => {
     const mo = numReais(maoTon);

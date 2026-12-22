@@ -14,6 +14,7 @@ import { fmtData, fmtNum, hojeISO } from '../calc';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
 import { usePapel } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 export function FazendaDocs() {
   const { id } = useParams();
@@ -57,7 +58,7 @@ function Localizacao({ p }: { p: Propriedade }) {
       await salvar({ lat: ponto.lat, lon: ponto.lon });
       setLat(null); setLon(null);
       aviso(`Sede marcada (precisão de ${precisaoM} m).`);
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(''); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(''); }
   };
   const salvarDigitado = async () => {
     const la = num(vLat), lo0 = num(vLon);
@@ -77,7 +78,7 @@ function Localizacao({ p }: { p: Propriedade }) {
       if (ultimo && distanciaM(ultimo, ponto) < 3) return aviso('Você ainda está no mesmo lugar do último ponto. Ande pela divisa e marque de novo.', true);
       await salvar({ contorno: [...contorno, ponto] });
       aviso(`Ponto ${contorno.length + 1} marcado (precisão de ${precisaoM} m).`);
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(''); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(''); }
   };
   const desfazer = async () => { if (contorno.length) await salvar({ contorno: contorno.slice(0, -1) }); };
   const apagar = async () => { if (window.confirm('Apagar o contorno da fazenda?')) await salvar({ contorno: [] }); };

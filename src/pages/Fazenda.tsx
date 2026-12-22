@@ -11,6 +11,7 @@ import { ImportarMapa } from '../components/ImportarMapa';
 
 // Mudar os dados da fazenda: só dono e gerente (sem nuvem, quem usa o celular)
 import { usePapel } from '../nuvem/useNuvem';
+import { mensagemDeErro } from '../erros';
 
 const UFS: Record<string, string> = {
   acre: 'AC', alagoas: 'AL', amapa: 'AP', amazonas: 'AM', bahia: 'BA', ceara: 'CE', 'distrito federal': 'DF', 'espirito santo': 'ES', goias: 'GO',
@@ -61,7 +62,7 @@ function FormPropriedade({ p, aoSalvar, aoCancelar }: { p?: Propriedade; aoSalva
     try {
       if (p) await db.propriedades.update(p.id!, dados);
       else await db.propriedades.add({ ...dados, criadoEm: Date.now() });
-    } catch (e) { return aviso((e as Error).message, true); }
+    } catch (e) { return aviso(mensagemDeErro(e), true); }
     aviso(p ? 'Dados da fazenda salvos.' : 'Fazenda cadastrada.');
     aoSalvar();
   };
@@ -136,7 +137,7 @@ function BlocoModulo({ m }: { m: Modulo }) {
     try {
       await novoPiquete({ moduloId: m.id!, nome: nome.trim(), areaHa: num(area) ?? undefined, capim: capim.trim() || undefined });
       setNome(''); setArea(''); setCapim(''); setAberto(false);
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagarMod = async () => {
     if (!window.confirm(`Apagar o módulo "${m.nome}" e seus piquetes (com o histórico de entradas, saídas e satélite)? ${VAI_PARA_LIXEIRA}`)) return;
@@ -195,7 +196,7 @@ function FormModulo({ propriedadeId, fechar }: { propriedadeId: number; fechar: 
       await novoModulo({ propriedadeId, nome, areaHa: a });
       aviso('Módulo salvo. Agora cadastre os piquetes dele.');
       fechar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div data-testid="novoModulo">
@@ -230,7 +231,7 @@ function AjustesModulo({ m, piquetes, fechar }: { m: Modulo; piquetes: Piquete[]
       });
       aviso('Módulo salvo.');
       fechar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div style={{ marginTop: 10 }} data-testid="formEditarModulo">

@@ -6,6 +6,7 @@ import { db } from '../db';
 import { fmtNum } from '../calc';
 import { importarPlano, lerMapa, montarPlano, moduloQueContem, type AreaMapa, type TipoArea } from '../importarMapa';
 import { CampoEscolha, CampoTexto, Opcoes, useAviso } from './ui';
+import { mensagemDeErro } from '../erros';
 
 const CORES: Record<TipoArea, string> = { modulo: '#1d4ed8', piquete: '#16a34a', fora: '#9ca3af' };
 const TIPOS: { valor: TipoArea; rotulo: string }[] = [
@@ -31,7 +32,7 @@ export function ImportarMapa({ propriedadeId, fechar }: { propriedadeId: number;
     if (!f) return;
     try {
       setAreas(lerMapa(new Uint8Array(await f.arrayBuffer())));
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const mudar = (chave: number, mud: Partial<AreaMapa>) => setAreas((lista) => {
     if (!lista) return lista;
@@ -48,7 +49,7 @@ export function ImportarMapa({ propriedadeId, fechar }: { propriedadeId: number;
       const r = await importarPlano(propriedadeId, plano);
       aviso(`Pronto: ${r.modulos} módulo(s) e ${r.piquetes} piquete(s) criados, já com o contorno para o satélite.`);
       fechar();
-    } catch (e) { aviso((e as Error).message, true); } finally { setGravando(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setGravando(false); }
   };
 
   if (!areas) {

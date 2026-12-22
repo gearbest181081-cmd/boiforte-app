@@ -14,6 +14,7 @@ import { FotoTelaCheia, Miniatura } from './Anotacoes';
 import { SanidadeDe } from './Sanidade';
 import { useCria } from './Cria';
 import { usePapel } from '../nuvem/useNuvem';
+import { mensagemDeErro } from '../erros';
 
 export function AnimalCria() {
   const { id } = useParams();
@@ -194,7 +195,7 @@ function FormSaida({ a, fechar }: { a: Animal; fechar: () => void }) {
   const [obs, setObs] = useState('');
   const salvar = async () => {
     try { await darSaida(a.id!, data, motivo, obs.trim() || undefined); aviso('Saída registrada. O animal fica no histórico.'); fechar(); }
-    catch (e) { aviso((e as Error).message, true); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div className="cartao">

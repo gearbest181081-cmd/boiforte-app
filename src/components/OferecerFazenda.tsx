@@ -6,6 +6,7 @@ import { useSessao } from '../nuvem/sessao';
 import { ligarFazenda, temDadosLocais } from '../nuvem/sinc';
 import { sincronizarAgora, useEstadoNuvem } from '../nuvem/useNuvem';
 import { useAviso } from './ui';
+import { mensagemDeErro } from '../erros';
 
 /**
  * Depois de entrar, num celular (ou navegador) vazio e sem fazenda ligada: se a conta já tem fazenda na nuvem,
@@ -65,7 +66,7 @@ export function OferecerFazenda() {
       setLista([]);
       await sincronizarAgora();
       aviso(`Pronto: dados da fazenda ${f.nome} baixados.`);
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const agoraNao = () => { guardarRecusa(id); setLista([]); };
 

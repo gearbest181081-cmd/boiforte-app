@@ -11,6 +11,7 @@ import { compartilharArquivo, fmtCelula, gerarPdf, gerarXlsx, linkWhatsApp, type
 import { GraficoCrescimento, GraficoGmd } from '../components/Grafico';
 import { CampoEscolha, Indicador, Topo, useAviso } from '../components/ui';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 const MIME = { pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } as const;
 const fmt = (c: Celula) => (c == null || c === '' ? '—' : fmtCelula(c));
@@ -60,7 +61,7 @@ export function RelatorioPesagem() {
       const bytes = tipo === 'pdf' ? gerarPdf(rel.titulo, rel.subtitulo, rel.blocosPdf) : gerarXlsx(rel.tabelasXlsx);
       const r = await compartilharArquivo(bytes, `${rel.nomeArquivo}.${tipo}`, MIME[tipo], rel.titulo);
       if (r === 'baixado') aviso('Arquivo salvo em Downloads. Para mandar no WhatsApp, anexe pelo clipe 📎.');
-    } catch (e) { aviso('Não consegui gerar o arquivo: ' + (e as Error).message, true); }
+    } catch (e) { aviso('Não consegui gerar o arquivo: ' + mensagemDeErro(e), true); }
     finally { setOcupado(false); }
   };
 

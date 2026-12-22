@@ -11,6 +11,7 @@ import { LinksDocs } from '../components/Documento';
 import { Topo, useAviso, useOnline } from '../components/ui';
 import { EMPRESA } from '../legal/empresa';
 import { emAppDeLoja, semConviteParaAssinar } from '../loja';
+import { mensagemDeErro } from '../erros';
 
 export function Assinatura() {
   const { conta } = useSessao();
@@ -38,7 +39,7 @@ export function Assinatura() {
         ? (ligar ? 'Depois do contrato, continua mês a mês.' : 'Combinado: no fim do contrato a assinatura para.')
         : (ligar ? 'Renovação ligada de novo.' : 'Renovação cancelada. Nada mais será cobrado.'));
     }
-    catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const sairDoContrato = async () => {
     const quanto = custo > 0 ? `O custo para sair agora é ${reais(custo)} (parte do desconto que você já recebeu).` : 'Sair agora não tem custo.';
@@ -48,7 +49,7 @@ export function Assinatura() {
       const r = await fazerSolicitacao('cancelamento', 'Saída do contrato pelo app.');
       atualizar();
       aviso(`Pedido recebido. Protocolo ${r.protocolo}.${r.valor ? ` Custo de saída: ${reais(Number(r.valor))}.` : ''}`);
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const pedirReembolso = async () => {
     if (!window.confirm('Desistir da assinatura e receber de volta tudo o que pagou? A renovação para agora e pedimos o estorno em até 5 dias úteis.')) return;
@@ -57,7 +58,7 @@ export function Assinatura() {
       const r = await fazerSolicitacao('arrependimento', 'Desistência pelo app (CDC art. 49).');
       atualizar();
       aviso(`Pedido recebido. Protocolo ${r.protocolo}. A renovação foi cancelada.`);
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
 
   return (

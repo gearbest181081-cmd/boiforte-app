@@ -6,13 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Só a etapa "publicar" pode mexer no site (ver abaixo): a de testes roda código de bibliotecas de fora.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# Cada PR tem a sua fila: mandar algo num PR não cancela a publicação do main, nem os testes de outro PR.
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'pages' }}
   cancel-in-progress: true
 
 jobs:
@@ -46,6 +46,9 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: testar
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

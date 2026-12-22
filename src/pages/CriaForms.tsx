@@ -18,8 +18,9 @@ import { Miniatura } from './Anotacoes';
 import { SanidadeDe } from './Sanidade';
 import { LinhaAnimal, useCria } from './Cria';
 import { usePapel } from '../nuvem/useNuvem';
+import { mensagemDeErro } from '../erros';
 
-const erro = (e: unknown) => (e as Error).message;
+const erro = mensagemDeErro;
 
 /** Escolher um animal por brinco: lista + busca falada + leitura do brinco pela foto. */
 function EscolheAnimal({ rotulo, valor, aoMudar, animais, nome }: { rotulo: string; valor: number; aoMudar: (id: number) => void; animais: Animal[]; nome: string }) {

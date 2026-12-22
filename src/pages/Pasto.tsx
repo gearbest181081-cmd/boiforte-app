@@ -20,6 +20,7 @@ import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { atualizarNdvi, fotoSatelite, nuvemConfigurada } from '../nuvem/cliente';
 import { sincronizarAgora, useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 const SITUACAO: Record<EstadoPiquete['situacao'], { nome: string; classe: string }> = {
   ocupado: { nome: 'Com gado', classe: 'atencao' },
@@ -73,7 +74,7 @@ export function Pasto() {
       const r = await atualizarNdvi(est.fazenda.id);
       aviso(mensagemSatelite(r), !r.piquetes && !!r.falhas);
       if (r.leituras) sincronizarAgora().catch(() => {});
-    } catch (e) { aviso((e as Error).message, true); } finally { setBuscando(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setBuscando(false); }
   };
 
   return (
@@ -384,7 +385,7 @@ function FotoSatelite({ p, serie }: { p: Piquete; serie: Ndvi[] }) {
     setEstado('carregando'); setUrl(undefined);
     fotoSatelite(fazenda, p.gid, data, sentinel)
       .then((b) => { if (fim) return; u = URL.createObjectURL(b); setUrl(u); setEstado('ok'); })
-      .catch((e) => { if (!fim) { setErro((e as Error).message); setEstado('erro'); } });
+      .catch((e) => { if (!fim) { setErro(mensagemDeErro(e)); setEstado('erro'); } });
     return () => { fim = true; if (u) URL.revokeObjectURL(u); };
   }, [aberta, sentinel, fazenda, p.gid, data]);
   if (!enq) return null;
@@ -457,7 +458,7 @@ function Contorno({ p }: { p: Piquete }) {
         }
       } else await atualizarPiquete(p.id!, { contorno: c });
       aviso(`Contorno salvo: ${c.length} pontos, ${fmtNum(ha, 2)} ha.`);
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const comecar = () => {
     if (!navigator.geolocation) return aviso('Este celular não tem GPS disponível para o app.', true);
@@ -484,7 +485,7 @@ function Contorno({ p }: { p: Piquete }) {
     if (arquivo.current) arquivo.current.value = '';
     if (!f) return;
     let areas: AreaMapa[];
-    try { areas = lerMapa(new Uint8Array(await f.arrayBuffer())); } catch (e) { return aviso((e as Error).message, true); }
+    try { areas = lerMapa(new Uint8Array(await f.arrayBuffer())); } catch (e) { return aviso(mensagemDeErro(e), true); }
     // Arquivo com o mapa inteiro: usa a área com o mesmo nome do piquete ou pergunta qual é.
     const igual = areas.filter((a) => mesmoNome(a.nome, p.nome));
     if (areas.length === 1 || igual.length === 1) return salvar((igual[0] ?? areas[0]).contorno);
@@ -542,7 +543,7 @@ function EditarPiquete({ p, modulo, irmaos, fechar }: { p: Piquete; modulo?: Mod
       });
       aviso('Piquete salvo.');
       fechar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagar = async () => {
     if (!window.confirm(`Apagar o piquete "${p.nome}" com o histórico de entradas, saídas e satélite? ${VAI_PARA_LIXEIRA}`)) return;
@@ -640,7 +641,7 @@ export function MoverGado() {
       aviso(para ? `Animais no ${pqDestino?.nome}.` : `Animais fora do ${pqAtual?.nome}.`);
       nav(para ? `/pasto/piquete/${para}` : '/pasto', { replace: true });
     } catch (e) {
-      aviso((e as Error).message, true);
+      aviso(mensagemDeErro(e), true);
       setSalvando(false);
     }
   };

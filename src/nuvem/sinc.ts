@@ -51,9 +51,11 @@ export const fazendaLigada = () => lerEstado<FazendaNuvem>('fazenda');
 /** Recusa de ligar a nuvem dentro do exemplo. */
 export const NA_NUVEM_NAO_NO_EXEMPLO = 'Você está no exemplo. Saia do exemplo antes de usar a nuvem.';
 
-/** Há dados no celular? (para não misturar fazendas sem querer). O que está na lixeira também conta. */
+/** Tabelas que o app já preenche sozinho num celular vazio (ingredientes e lembretes prontos, configuração). */
+const COM_PADRAO = new Set<string>(['ingredientes', 'lembretes', 'config', 'ndvi']);
+/** Há dados no celular? (para não misturar fazendas nem contas sem querer). O que está na lixeira também conta. */
 export async function temDadosLocais(): Promise<boolean> {
-  for (const t of ['propriedades', 'lotes', 'pesagens', 'lancamentos'] as const) if ((await db.table(t).count()) > 0) return true;
+  for (const t of TABELAS) if (!COM_PADRAO.has(t) && (await db.table(t).count()) > 0) return true;
   return (await db.lixeira.count()) > 0;
 }
 
@@ -99,6 +101,11 @@ export async function desligarFazenda() {
     await db.sincEspera.clear();
     await db.sincEstado.clear();
   });
+}
+
+/** Quantas mudanças deste celular ainda não chegaram à nuvem (0 se não está ligado a uma fazenda). */
+export async function mudancasSemEnviar(): Promise<number> {
+  return (await fazendaLigada()) ? db.pendentes.count() : 0;
 }
 
 /** Apaga tudo deste celular (dados e ligação com a nuvem). Na nuvem nada muda. */

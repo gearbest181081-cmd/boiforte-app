@@ -8,6 +8,7 @@ import { fmtData, hojeISO } from '../calc';
 import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { rs } from './Nutricao';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
+import { mensagemDeErro } from '../erros';
 
 /** Aba "Saúde" dentro do lote. */
 export function LoteSanidade({ lote }: { lote: Lote }) {
@@ -91,7 +92,7 @@ function FormEvento({ alvo, qtd, aoTerminar }: { alvo: AlvoSanidade; qtd: number
       }
       aviso(feito === 'feito' ? 'Aplicação registrada.' : 'Agendado.');
       aoTerminar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div className="cartao">
@@ -128,7 +129,7 @@ export function Sanidade() {
   const addLembrete = async () => {
     if (!titulo.trim()) return aviso('Escreva o lembrete.', true);
     try { await db.lembretes.add({ titulo: titulo.trim(), mes: Number(mes), dia: Number(dia), antecedenciaDias: 15, criadoEm: Date.now() }); setTitulo(''); }
-    catch (e) { aviso((e as Error).message, true); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <>

@@ -18,6 +18,7 @@ import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { useSessao } from '../nuvem/sessao';
 import { linkWhatsApp } from '../exportar';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 export const FUNCOES = ['Vaqueiro', 'Gerente', 'Tratorista', 'Campeiro', 'Retireiro', 'Serviços gerais', 'Cozinheira'];
 /** 13º (1/12) + férias com 1/3 (1/12 × 4/3), por mês, sobre o salário. */
@@ -151,7 +152,7 @@ function Formulario({ f }: { f: Funcionario | null }) {
       else await db.funcionarios.add({ ...dados, criadoEm: Date.now() });
       aviso(f ? 'Funcionário salvo.' : 'Funcionário cadastrado. O salário já entra nos custos.');
       voltarLista();
-    } catch (err) { aviso((err as Error).message, true); }
+    } catch (err) { aviso(mensagemDeErro(err), true); }
   };
 
   const apagar = async () => {
@@ -238,12 +239,12 @@ function AcessoApp({ f, fazendaId, souDono, usuarioId, setUsuarioId, nome, telef
 
   const semVaga = !!plano && plano.pessoas + plano.convites_abertos >= plano.limite;
   const convidar = async () => {
-    try { setCodigo(await criarConvite(fazendaId, papelConv)); carregar(); } catch (e) { aviso((e as Error).message, true); }
+    try { setCodigo(await criarConvite(fazendaId, papelConv)); carregar(); } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const mudar = async (p: Papel) => {
     if (!ligado) return;
     try { await mudarPapel(fazendaId, ligado.usuario_id, p); carregar(); aviso(`Agora ${ligado.nome || 'ele'} é ${PAPEIS[p].nome.toLowerCase()} no app.`); }
-    catch (e) { aviso((e as Error).message, true); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const tirar = async () => {
     if (!ligado || !window.confirm(`Tirar o acesso de ${ligado.nome || 'esta pessoa'} ao app? Ela deixa de ver e lançar os dados da fazenda. O cadastro de funcionário continua.`)) return;
@@ -253,7 +254,7 @@ function AcessoApp({ f, fazendaId, souDono, usuarioId, setUsuarioId, nome, telef
       if (f) await db.funcionarios.update(f.id!, { usuarioId: null });
       carregar();
       aviso('Acesso tirado.');
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const fone = telefone.replace(/\D/g, '');
   const msg = (c: string) => mensagemConvite(papelConv, c);

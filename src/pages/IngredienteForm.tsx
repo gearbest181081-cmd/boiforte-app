@@ -8,6 +8,7 @@ import { useVeDinheiro } from '../nuvem/useNuvem';
 import { TIPOS, valorExtra, type CategoriaIngrediente, type TipoFormula } from '../nutricao';
 import type { LeituraRotulo } from '../../supabase/functions/_shared/foto';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 const CAMPOS = [
   ['ms', 'Matéria seca (MS)', '%'], ['pb', 'Proteína bruta (PB)', '%'], ['ndt', 'NDT (energia)', '%'],
@@ -104,7 +105,7 @@ export function IngredienteForm() {
       });
       aviso(!editando && pronto && criarFormula ? 'Produto salvo e já pronto para usar no trato.' : 'Ingrediente salvo.');
       nav(-1);
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagar = async () => {
     if (!window.confirm(`Apagar "${nome}" (com as compras e o estoque dele)? ${VAI_PARA_LIXEIRA}`)) return;

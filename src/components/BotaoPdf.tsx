@@ -7,6 +7,7 @@ import { hojeISO } from '../calc';
 import { compartilharArquivo, gerarPdf } from '../exportar';
 import { subtituloSimulacao, type RelatorioSimulacao } from '../simulacaoPdf';
 import { useAviso } from './ui';
+import { mensagemDeErro } from '../erros';
 
 /** Monta o PDF e manda para o compartilhar (ou baixa). Devolve como foi. */
 export async function enviarPdfSimulacao(rel: RelatorioSimulacao, fazenda: string | null | undefined, hoje = hojeISO()) {
@@ -41,7 +42,7 @@ export function BotaoPdf({ gerar, pronto = true, nome = 'gerarPdf', sobre = 'des
     try {
       const r = await enviarPdfSimulacao(rel, fazenda);
       if (r === 'baixado') aviso('PDF salvo em Downloads. Abra para imprimir, ou mande no WhatsApp pelo clipe 📎.');
-    } catch (e) { aviso('Não consegui gerar o PDF: ' + (e as Error).message, true); }
+    } catch (e) { aviso('Não consegui gerar o PDF: ' + mensagemDeErro(e), true); }
     finally { setOcupado(false); }
   };
   if (compacto) return (

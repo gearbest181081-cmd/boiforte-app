@@ -7,6 +7,7 @@ import { lerFoto, nuvemConfigurada } from '../nuvem/cliente';
 import { useEstadoNuvem } from '../nuvem/useNuvem';
 import { AvisoIA, useOnline } from './ui';
 import type { TipoFoto } from '../../supabase/functions/_shared/foto';
+import { mensagemDeErro } from '../erros';
 
 /** Diminui a foto para no máximo 1600 px e devolve JPEG em base64 (sem o prefixo data:). */
 export async function prepararFoto(arquivo: File, lado = 1600): Promise<string> {
@@ -86,7 +87,7 @@ export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre, lado = 1600,
     if (!a) return;
     setLendo(true);
     try { aoLer(await lerFoto<T>(est!.fazenda!.id, tipo, await prepararFoto(a, lado), 'image/jpeg')); }
-    catch (e) { aoErro((e as Error).message); }
+    catch (e) { aoErro(mensagemDeErro(e)); }
     finally {
       setLendo(false);
       if (ref.current) ref.current.value = '';

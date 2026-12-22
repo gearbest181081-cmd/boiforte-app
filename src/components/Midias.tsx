@@ -8,6 +8,7 @@ import type { ExtMidia, Midia } from '../db';
 import type { MidiaNova } from '../pasto';
 import { MAX_MIDIAS } from '../validar';
 import { useAviso, useOnline } from './ui';
+import { mensagemDeErro } from '../erros';
 
 /** Áudio até 60 s: com voz comprimida (~32 kbit/s) fica perto de 250 KB, abaixo do limite de 1 MB da nuvem. */
 export const SEGUNDOS_AUDIO = 60;
@@ -50,7 +51,7 @@ export function CapturaMidias({ rotulo, aoMudar }: { rotulo: string; aoMudar: (m
     try {
       const dados = await comprimirFoto(arqs[0]);
       mudar([...lista, { id: novaFotoId(), ext: 'jpg', dados, url: URL.createObjectURL(new Blob([dados], { type: 'image/jpeg' })) }]);
-    } catch (e) { aviso((e as Error).message || 'Não consegui abrir esta foto.', true); }
+    } catch (e) { aviso(mensagemDeErro(e, 'Não consegui abrir esta foto.'), true); }
     finally { setPreparando(false); if (camera.current) camera.current.value = ''; }
   };
 

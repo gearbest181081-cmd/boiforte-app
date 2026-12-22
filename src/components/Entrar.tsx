@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { confirmarCodigo, entrarComSenha, mandarLinkNovaSenha, mandarLinkPrimeiroAcesso, ultimoEmail } from '../nuvem/cliente';
 import { CampoSenha, CampoTexto, useAviso } from './ui';
+import { mensagemDeErro } from '../erros';
 
 type Modo = 'senha' | 'primeiro' | 'esqueci';
 
@@ -22,7 +23,7 @@ export function Entrar({ aoEntrar }: { aoEntrar?: () => void }) {
   const trocarModo = (m: Modo) => { setModo(m); setEnviado(false); setCodigo(''); setSenha(''); };
   const rodar = async (fn: () => Promise<void>) => {
     setOcupado(true);
-    try { await fn(); } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    try { await fn(); } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const entrar = () => rodar(async () => { await entrarComSenha(email, senha); setSenha(''); aoEntrar?.(); });
   const mandarLink = () => rodar(async () => {

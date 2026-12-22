@@ -15,6 +15,7 @@ import { BotaoFoto } from '../components/Foto';
 import { carregarTudo, custoCriaPeriodo } from '../hooks';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 import { rs } from './Nutricao';
+import { mensagemDeErro } from '../erros';
 
 /** Tudo da Cria de uma vez (as telas fazem as contas a partir daqui). */
 export async function carregarCria() {
@@ -195,7 +196,7 @@ function FormEstacao({ fechar, aviso }: { fechar: () => void; aviso: (m: string,
   const salvar = async () => {
     if (fim <= inicio) return aviso('O fim precisa ser depois do início.', true);
     try { await db.estacoes.add({ nome: nome.trim(), inicio, fim, metodo, criadoEm: Date.now() }); aviso('Estação salva.'); fechar(); }
-    catch (e) { aviso((e as Error).message, true); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div className="cartao">
@@ -222,7 +223,7 @@ function AbaDesmama({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
   const pode = papel !== 'vaqueiro' && papel !== 'consultor';
   const desfazer = async (id: number) => {
     if (!window.confirm('Desfazer esta desmama? Os bezerros voltam para a Cria e o lote criado é apagado.')) return;
-    try { await desfazerDesmama(id); aviso('Desmama desfeita.'); } catch (e) { aviso((e as Error).message, true); }
+    try { await desfazerDesmama(id); aviso('Desmama desfeita.'); } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <>

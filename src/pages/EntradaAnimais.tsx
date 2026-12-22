@@ -13,6 +13,7 @@ import { ResumoNota } from './LoteForm';
 import { rs } from './Nutricao';
 import { idDaRota } from '../navegacao';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
+import { mensagemDeErro } from '../erros';
 
 const br = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
 
@@ -92,7 +93,7 @@ export function EntradaAnimais() {
       aviso(`Pronto! ${cab} ${cab === 1 ? 'animal entrou' : 'animais entraram'} no lote${r.pesoJuntado != null ? ` (peso médio agora ${fmtKg(r.pesoJuntado)})` : ''}.`);
       nav(lote.controle === 'individual' ? `/pesar/${loteId}` : `/lotes/${loteId}`, { replace: true });
     } catch (e) {
-      aviso((e as Error).message, true);
+      aviso(mensagemDeErro(e), true);
       setSalvando(false);
     }
   };

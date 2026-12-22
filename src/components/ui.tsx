@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AVISO_PESO_EM_KG, escolherOpcaoFalada, explicarArroba, KG_POR_ARROBA_VIVA, melhorData, melhorNumero, melhorPeso, ouvir, textoFalado, vozDisponivel, type FormatoTexto } from '../voz';
 import { hojeISO } from '../calc';
+import { mensagemDeErro } from '../erros';
 import { telaDeCima } from '../navegacao';
 import { Perfil } from './Perfil';
 import { FaixaExemplo } from './Exemplo';
@@ -68,13 +69,7 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useAviso = () => useContext(AvisoCtx);
-
-/** Texto para a pessoa a partir de um erro: os erros do app (Error, ErroValidacao) já vêm em português simples. */
-export function mensagemDeErro(e: unknown): string {
-  const x = e as { name?: unknown; message?: unknown } | null | undefined;
-  if (x && typeof x.message === 'string' && x.message.trim() && (x.name === 'Error' || x.name === 'ErroValidacao')) return x.message;
-  return 'Não deu certo. Tente de novo.';
-}
+export { mensagemDeErro };
 
 // ---------- Topo ----------
 /**
@@ -217,7 +212,7 @@ export function BotaoMic({ aoOuvir, rotulo = 'Falar', tipo = 'texto', grande }: 
     parar.current = o.parar;
     voz.ouvindo(o.parar);
     try { aoOuvir(await o.promessa); }
-    catch (e) { aviso((e as Error).message, true); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
     finally { setOuvindo(false); voz.ouvindo(null); }
   };
   const clicar = () => {
