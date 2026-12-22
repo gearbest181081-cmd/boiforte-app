@@ -689,33 +689,8 @@ export async function sairamSemBrinco(loteId: number, animais: Pick<Animal, 'ati
   return Math.max(0, cabecas - animais.filter((a) => !estaNoLote(a)).length);
 }
 
-/**
- * Pontos da curva do lote (peso médio de cada pesagem). Com o lote, os animais acrescentados (lote.entradas) entram
- * como "salto" no peso médio: a mudança que veio dos animais novos, que não é ganho e sai do GMD (saltoDaEntrada).
- */
-export function pontosDoLote(pesagens: Pesagem[], lote?: Pick<Lote, 'entradas' | 'controle'> | null): PontoPeso[] {
-  const ord = [...pesagens].sort((a, b) => a.data.localeCompare(b.data) || (a.criadoEm ?? 0) - (b.criadoEm ?? 0));
-  const pts: PontoPeso[] = ord.map((p) => ({ data: p.data, peso: p.pesoMedio }));
-  for (const e of lote?.entradas ?? []) {
-    const s = saltoDaEntrada(e, lote!.controle);
-    if (!s) continue;
-    // a primeira pesagem com os animais novos: a do dia da entrada feita junto (ou depois) dela, ou a seguinte
-    const i = ord.findIndex((p) => p.data > e.data || (p.data === e.data && (p.criadoEm ?? 0) >= e.criadoEm));
-    if (i >= 0) pts[i].salto = (pts[i].salto ?? 0) + s;
-  }
-  return ordenar(pts);
-}
-
-/**
- * Quanto o peso médio do lote muda só por juntar os animais novos (kg). Ex.: 30 cab de 400 kg + 10 de 300 kg →
- * média 375 kg, salto de −25 kg. 0 sem os dois pesos ou no lote por brinco (lá cada animal tem a própria curva e a
- * pesagem pode ser de só uma parte do lote).
- */
-export function saltoDaEntrada(e: Pick<EntradaAnimais, 'cabecas' | 'cabecasAntes' | 'pesoMedio' | 'pesoLote'>, controle?: Controle): number {
-  if (controle === 'individual') return 0;
-  if (!(e.pesoMedio && e.pesoMedio > 0 && e.pesoLote && e.pesoLote > 0 && e.cabecasAntes > 0 && e.cabecas > 0)) return 0;
-  return (e.cabecas * (e.pesoMedio - e.pesoLote)) / (e.cabecasAntes + e.cabecas);
-}
+// os pontos da curva moram num arquivo sem banco, para o servidor (resumo do WhatsApp) fazer a mesma conta
+export { pontosDoLote, saltoDaEntrada } from './pontos';
 
 export function pontosDoAnimal(pesagens: Pesagem[], animalId: number): PontoPeso[] {
   const out: PontoPeso[] = [];
@@ -1026,7 +1001,7 @@ export async function desfazerBatida(batidaId: number) {
     if (b) await recalcularCustoMistura(b.formulaId);
   });
 }
-export interface DadosFornecimento { loteId: number; data: string; kgFornecido: number; kgPrevisto: number; cabecas: number; pesoRef: number }
+export interface DadosFornecimento { loteId: number; /** dieta do dia; sem ela, a do lote hoje */ formulaId?: number; data: string; kgFornecido: number; kgPrevisto: number; cabecas: number; pesoRef: number }
 
 export async function registrarFornecimento(dados: DadosFornecimento) {
   if (!(dados.kgFornecido >= 0)) throw new ErroValidacao('Quantidade fornecida inválida.');
@@ -1037,8 +1012,9 @@ export async function registrarFornecimento(dados: DadosFornecimento) {
 async function fornecer(dados: DadosFornecimento): Promise<number> {
   const lote = await db.lotes.get(dados.loteId);
   if (!lote) throw new ErroValidacao('Lote não encontrado.');
-  if (!lote.formulaId) throw new ErroValidacao('Este lote não tem dieta definida.');
-  const f = await db.formulas.get(lote.formulaId);
+  const formulaId = dados.formulaId ?? lote.formulaId; // a dieta do dia (antes de mudar de fase era outra)
+  if (!formulaId) throw new ErroValidacao('Este lote não tem dieta definida.');
+  const f = await db.formulas.get(formulaId);
   if (!f) throw new ErroValidacao('A dieta deste lote foi apagada.');
   const ja = await db.fornecimentos.where('[loteId+data]').equals([dados.loteId, dados.data]).first();
   if (ja) throw new ErroValidacao('O trato deste lote já foi marcado neste dia.');

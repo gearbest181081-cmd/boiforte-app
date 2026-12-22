@@ -55,6 +55,29 @@ describe('resumo do dia para o WhatsApp', () => {
     });
   });
 
+  it('bate também no confinamento (matéria seca), com animais acrescentados, venda e mudança de fase', () => {
+    const base = dados();
+    const formulas: Formula[] = [...base.formulas, { ...base.formulas[0], id: 11, nome: 'Confinamento', tipo: 'confinamento', consumoPctPV: 0.022 }];
+    const lotes: Lote[] = base.lotes.map((l) => l.id === 1 ? {
+      ...l, formulaId: 11, fase: 'confinamento', fases: [{ data: HOJE, de: 'tip', para: 'confinamento', dieta: 'TIP' }],
+      entradas: [{ data: '2026-11-20', cabecas: 10, cabecasAntes: 42, pesoMedio: 300, pesoLote: 465, criadoEm: 1 }],
+    } : l);
+    const vendas = [...base.vendas, { ...base.vendas[0], id: 2, loteId: 1, cabecas: 2, data: HOJE }];
+    const d = { ...base, formulas, lotes, vendas };
+    for (const dia of [HOJE, '2026-11-30', '2026-11-10']) {
+      const meu = tratoDoDia(d, dia);
+      const escala = montarEscala(d.lotes, d.pesagens, d.formulas, d.ingredientes, [], dia, d.vendas).filter((l) => l.formula);
+      expect(meu.map((l) => [l.lote.nome, l.formula.nome])).toEqual(escala.map((l) => [l.lote.nome, l.formula!.nome]));
+      expect(meu.map((l) => l.kgTotal)).toEqual(escala.map((l) => l.kgTotal));
+      expect(meu[0].kgTotal).toBeGreaterThan(0);
+    }
+    expect(tratoDoDia(d, HOJE)[0].formula.nome).toBe('Confinamento');
+    expect(tratoDoDia(d, '2026-11-30')[0].formula.nome).toBe('TIP');
+    // 2,2% do peso em matéria seca vira mais que 2,2% no cocho
+    const l = tratoDoDia(d, HOJE)[0];
+    expect(l.kgCab).toBeGreaterThan(470 * 0.022 * 1.05);
+  });
+
   it('monta o resumo do dia com rebanho, trato e avisos', () => {
     const r = montarResumo(dados(), 'diario');
     expect(r.titulo).toBe('Resumo do dia - Chácara Moriá - terça, 01/12');

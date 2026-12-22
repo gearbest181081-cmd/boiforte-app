@@ -6,9 +6,11 @@
 // Por isso aqui só entram funções puras: nada de Dexie, React ou navegador. O servidor recebe uma cópia
 // empacotada deste arquivo (supabase/functions/_shared/resumo.ts, gerada por `npm run gerar-funcoes`).
 // No servidor os ids são os gids (texto) da nuvem; as contas só comparam ids, então funciona igual.
-import { fmtData, fmtGmd, fmtNum, ordenar, pesoEstimado, projetar, resumo, somaDias, type PontoPeso } from './calc';
+import { fmtData, fmtGmd, fmtNum, projetar, resumo, somaDias, type PontoPeso } from './calc';
 import { alertasDoLote, ordenarAlertas, type Alerta } from './alertas';
-import { calcularFormula, custoKgDaFormula, kgCabDia } from './nutricao';
+import { calcularFormula, custoKgDaFormula } from './nutricao';
+import { pontosDoLote } from './pontos';
+import { cabecasDoTrato, contaTrato, dietaNoDia } from './trato';
 import { situacao } from './estoque';
 import { eventosSanidadeAtivos, pendenciasSanidade } from './sanidade';
 import { alertasCria, ativoCria, cabecas } from './cria';
@@ -54,7 +56,8 @@ const kg = (v: number) => `${fmtNum(v, 0)} kg`;
 const plural = (n: number, um: string, varios: string) => `${fmtNum(n, 0)} ${n === 1 ? um : varios}`;
 const porNome = <T extends { nome: string }>(a: T, b: T) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true });
 
-const pontosDe = (pesagens: Pesagem[]): PontoPeso[] => ordenar(pesagens.map((p) => ({ data: p.data, peso: p.pesoMedio })));
+/** Curva do lote, a mesma das telas: o peso dos animais acrescentados não conta como ganho. */
+const pontosDe = (pesagens: Pesagem[], lote: Lote): PontoPeso[] => pontosDoLote(pesagens.filter((p) => p.loteId === lote.id), lote);
 /** Igual a pesoAlvoDoLote (src/fases.ts): a Cria não tem peso alvo. */
 const pesoAlvo = (l: Lote) => (l.fase !== 'cria' && l.pesoAlvo ? l.pesoAlvo : null);
 
@@ -64,22 +67,20 @@ export interface LinhaTrato { lote: Lote; formula: Formula; kgCab: number; kgTot
 
 /**
  * Quanto cada lote recebe no dia. Mesma conta da escala do Trato (montarEscala, em src/hooks.ts):
- * peso estimado do dia × consumo (% do peso vivo) × cabeças. O teste resumoDia.test.ts confere que as duas batem.
+ * peso estimado do dia × consumo × cabeças, com a matéria seca convertida no confinamento. O teste resumoDia.test.ts confere que as duas batem.
  */
-export function tratoDoDia(d: Pick<DadosResumo, 'lotes' | 'pesagens' | 'formulas' | 'ingredientes'>, data: string): LinhaTrato[] {
-  const fmap = new Map(d.formulas.map((f) => [f.id, f]));
+export function tratoDoDia(d: Pick<DadosResumo, 'lotes' | 'pesagens' | 'formulas' | 'ingredientes' | 'vendas'>, data: string): LinhaTrato[] {
   const out: LinhaTrato[] = [];
   for (const lote of [...d.lotes].sort(porNome)) {
-    if (lote.encerrado || lote.dataEntrada > data || !lote.formulaId) continue;
-    const formula = fmap.get(lote.formulaId);
+    if (lote.encerrado || lote.dataEntrada > data) continue;
+    const { formula, consumoLote } = dietaNoDia(lote, data, d.formulas);
     if (!formula) continue;
     const resultado = calcularFormula(formula.itens, d.ingredientes);
-    const peso = pesoEstimado(pontosDe(d.pesagens.filter((p) => p.loteId === lote.id)), data, lote.gmdMeta);
-    const consumo = lote.consumoPctPV || formula.consumoPctPV || 0;
-    const kgCab = peso ? kgCabDia(peso, consumo) : 0;
-    const kgTotal = kgCab * lote.qtdCabecas;
-    const custoKg = custoKgDaFormula(formula, resultado);
-    out.push({ lote, formula, kgCab, kgTotal, custo: kgTotal * custoKg });
+    const { kgCab, kgTotal } = contaTrato({
+      pontos: pontosDe(d.pesagens, lote), data, gmdMeta: lote.gmdMeta, cabecas: cabecasDoTrato(lote, data, d.vendas),
+      consumoLote, consumoFormula: formula.consumoPctPV, tipo: formula.tipo, resultado,
+    });
+    out.push({ lote, formula, kgCab, kgTotal, custo: kgTotal * custoKgDaFormula(formula, resultado) });
   }
   return out;
 }
@@ -116,7 +117,7 @@ export function avisosDoDia(d: DadosResumo, trato = tratoDoDia(d, d.hoje)): Aler
   const out: Alerta[] = [];
   for (const l of d.lotes) {
     if (l.encerrado) continue;
-    out.push(...alertasDoLote({ ...l, pesoAlvo: pesoAlvo(l) }, pontosDe(d.pesagens.filter((p) => p.loteId === l.id)), d.hoje));
+    out.push(...alertasDoLote({ ...l, pesoAlvo: pesoAlvo(l) }, pontosDe(d.pesagens, l), d.hoje));
   }
   out.push(...avisosEstoque(d, trato));
   for (const p of pendenciasSanidade(eventosSanidadeAtivos(d.sanidade, d.lotes, d.grupos, d.animais), d.lembretes, d.hoje)) {
@@ -164,7 +165,7 @@ function linhaRebanho(d: DadosResumo): string {
   const cab = ativos.reduce((s, l) => s + (l.qtdCabecas || 0), 0);
   let somaPeso = 0, cabPeso = 0;
   for (const l of ativos) {
-    const r = resumo(pontosDe(d.pesagens.filter((p) => p.loteId === l.id)));
+    const r = resumo(pontosDe(d.pesagens, l));
     if (r.pesoAtual != null) { somaPeso += r.pesoAtual * l.qtdCabecas; cabPeso += l.qtdCabecas; }
   }
   const partes: string[] = [];
@@ -197,7 +198,7 @@ function linhasSemana(d: DadosResumo, o: OpcoesResumo): string[] {
   // pesagens da semana: peso e ganho de cada lote pesado
   const pesados = [...new Set(d.pesagens.filter((p) => na(p.data)).map((p) => p.loteId))].map((id) => lotes.get(id)).filter((l): l is Lote => !!l).sort(porNome);
   for (const l of pesados.slice(0, 6)) {
-    const pts = pontosDe(d.pesagens.filter((p) => p.loteId === l.id && p.data <= ate));
+    const pts = pontosDe(d.pesagens.filter((p) => p.data <= ate), l);
     const r = resumo(pts);
     const alvo = pesoAlvo(l);
     const p = alvo ? projetar(pts, alvo, l.gmdMeta) : null;

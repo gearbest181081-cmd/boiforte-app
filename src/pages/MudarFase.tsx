@@ -66,7 +66,8 @@ export function MudarFase() {
     const fimFase = f.data > hojeISO() ? hojeISO() : f.data;
     const pesoFim = (num(f.peso) ?? 0) > 0 ? num(f.peso)! : pesoEstimado(dados.pontos, fimFase, l.gmdMeta);
     const dias = diasEntre(inicio, fimFase);
-    const gmd = pesoIni != null && pesoFim != null && dias > 0 ? (pesoFim - pesoIni) / dias : null;
+    const salto = dados.pontos.reduce((s, x) => s + (x.data > inicio && x.data <= fimFase ? x.salto ?? 0 : 0), 0); // animais acrescentados não são ganho
+    const gmd = pesoIni != null && pesoFim != null && dias > 0 ? (pesoFim - pesoIni - salto) / dias : null;
     const c = custosDasFasesDoLote(tudo, loteId, ate, gmd);
     return c?.fases[c.fases.length - 1] ?? null;
   }, [veDinheiro, tudo, dados, f.data, f.peso, loteId]);

@@ -184,7 +184,10 @@ export function dreLote(p: {
   const fimLote = lote.dataSaida && lote.dataSaida < ate ? lote.dataSaida : ate;
   const dias = Math.max(0, diasEntre(lote.dataEntrada, fimLote));
   const minhas = p.saidas.filter((s) => s.loteId === lote.id);
-  const cabecasEntrada = lote.qtdCabecas + minhas.reduce((t, s) => t + s.cabecas, 0);
+  // olhando uma data passada, os animais acrescentados depois dela ainda não contam
+  const ents = (lote.entradas ?? []).filter((e) => e.data <= ate);
+  const aindaNao = (lote.entradas ?? []).reduce((t, e) => t + (e.data > ate ? e.cabecas : 0), 0);
+  const cabecasEntrada = Math.max(0, lote.qtdCabecas + minhas.reduce((t, s) => t + s.cabecas, 0) - aindaNao);
   const saidasAte = minhas.filter((s) => s.data <= ate);
   const cabecasAtuais = cabecasEntrada - saidasAte.reduce((t, s) => t + s.cabecas, 0);
   const custos: Record<string, number> = {};
@@ -211,7 +214,6 @@ export function dreLote(p: {
   // Com animais acrescentados, o peso de entrada é a média de todos os que entraram (os do começo pela primeira
   // pesagem; os novos pelo peso deles ou, sem ele, pelo peso do lote no dia). Assim as @ produzidas não contam o
   // peso que os novos já trouxeram.
-  const ents = lote.entradas ?? [];
   let pesoEntrada = pesoPrimeira;
   if (pesoPrimeira != null && ents.length) {
     const doComeco = Math.max(0, cabecasEntrada - ents.reduce((t, e) => t + e.cabecas, 0));
@@ -224,11 +226,15 @@ export function dreLote(p: {
     if (cab > 0) pesoEntrada = kg / cab;
   }
   const valorRebanho = cabecasAtuais > 0 && pesoAtual ? cabecasAtuais * arrobas(pesoAtual, p.rendimento) * p.precoArroba : 0;
-  // @ produzidas: ganho dos que ficaram + ganho dos vendidos (pelo peso de saída, se informado)
+  // @ produzidas: ganho dos que ficaram + ganho dos vendidos (pelo peso de saída; sem ele, o estimado no dia da venda)
   let arrobasProduzidas = 0;
   if (pesoEntrada != null) {
     if (pesoAtual) arrobasProduzidas += cabecasAtuais * arrobas(pesoAtual - pesoEntrada, p.rendimento);
-    for (const s of saidasAte) if (s.tipo === 'venda' && s.pesoMedio) arrobasProduzidas += s.cabecas * arrobas(s.pesoMedio - pesoEntrada, p.rendimento);
+    for (const s of saidasAte) {
+      if (s.tipo !== 'venda') continue;
+      const peso = s.pesoMedio || pesoEstimado(p.pontos.filter((x) => x.data <= s.data), s.data, p.gmdMeta);
+      if (peso) arrobasProduzidas += s.cabecas * arrobas(peso - pesoEntrada, p.rendimento);
+    }
   }
   const resultado = receitas + valorRebanho - custoTotal - oportunidade;
   return {
@@ -365,16 +371,17 @@ export function custosPorFase(p: {
   const fases: CustoFase[] = [];
   per.forEach((f, i) => {
     const prox = per[i + 1]?.inicio ?? null;
+    if (prox && prox <= f.inicio) return; // duas mudanças no mesmo dia: a fase do meio não durou nada
+    const primeira = !fases.length;
     // janela de datas dos gastos: [de, ateGasto]; a primeira pega o que veio antes da entrada, a última vai até `ate`
-    const de = i === 0 ? '0000-01-01' : f.inicio;
+    const de = primeira ? '0000-01-01' : f.inicio;
     const ateGasto = prox ? somaDias(prox, -1) : ate;
     const dentro = (d: string) => d >= de && d <= ateGasto;
     const rateioFim = prox ? p.rateioAte(ateGasto) : p.rateioAte(ate);
     const fixos = Math.max(0, rateioFim.fixos - rateioAntes.fixos), folha = Math.max(0, rateioFim.folha - rateioAntes.folha);
     const nutRateada = Math.max(0, (rateioFim.nutricao ?? 0) - (rateioAntes.nutricao ?? 0));
     rateioAntes = rateioFim;
-    if (prox && prox <= f.inicio) return; // duas mudanças no mesmo dia: a fase do meio não durou nada
-    const inicio = i === 0 ? lote.dataEntrada : f.inicio;
+    const inicio = primeira ? lote.dataEntrada : f.inicio;
     const fimCab = prox ? somaDias(prox, -1) : fimLote;
     const cd = fimCab >= inicio ? cabecaDias(lote, p.saidas, inicio, fimCab) : 0;
     const diasContados = fimCab >= inicio ? diasEntre(inicio, fimCab) + 1 : 0;
