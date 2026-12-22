@@ -7,6 +7,7 @@ import { useEstadoNuvem } from '../nuvem/useNuvem';
 import { useSouAdmin } from '../nuvem/useAdmin';
 import { useAviso } from './ui';
 import { MODO_EXEMPLO } from '../db';
+import { mensagemDeErro } from '../erros';
 
 const ABRIR_PERFIL = 'boiforte-abrir-perfil';
 /** Abre o quadro da conta de qualquer lugar (ex.: "Minha conta" no Menu). */
@@ -44,7 +45,7 @@ export function Perfil() {
   const trocarSenha = async () => {
     if (!window.confirm(`Vamos mandar um link para ${conta.email}. Abra o e-mail neste celular e toque no link para criar a senha nova.`)) return;
     try { await mandarLinkNovaSenha(conta.email); aviso('E-mail enviado. Olhe sua caixa de entrada.'); }
-    catch (e) { aviso((e as Error).message, true); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <>

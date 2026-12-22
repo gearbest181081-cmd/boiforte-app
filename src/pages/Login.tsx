@@ -8,7 +8,7 @@ import {
   type Conta, type Provedor,
 } from '../nuvem/cliente';
 import { donoDoCelular, marcarDono, pegarErroEntrada, useSessao } from '../nuvem/sessao';
-import { apagarDadosDoCelular, fazendaLigada, temDadosLocais } from '../nuvem/sinc';
+import { apagarDadosDoCelular, fazendaLigada, mudancasSemEnviar, temDadosLocais } from '../nuvem/sinc';
 import { CampoSenha, useAviso } from '../components/ui';
 import fundoEntrada from '../assets/fundo-entrada.webp';
 import { AceitarTermos } from '../components/AceitarTermos';
@@ -17,6 +17,7 @@ import { LinksDocs } from '../components/Documento';
 import { useAceite } from '../legal/aceite';
 import { MODO_EXEMPLO } from '../db';
 import { sairDoExemplo } from '../exemplo';
+import { mensagemDeErro } from '../erros';
 
 /**
  * Porta do app: sem entrar com o e-mail, só aparece a tela de entrada.
@@ -67,7 +68,7 @@ function TelaEntrada() {
   const entrar = async (p: Provedor) => {
     setIndo(p);
     try { await entrarCom(p); } // a página vai para o Google/Apple; se voltar aqui, deu erro
-    catch (e) { aviso((e as Error).message, true); setIndo(null); }
+    catch (e) { aviso(mensagemDeErro(e), true); setIndo(null); }
   };
   // No app do iPhone (App Store) a entrada pelo Google/Apple abriria outra página e não voltaria: fica só e-mail e senha.
   const temSocial = provedores.length > 0 && entradaSocialPermitida();
@@ -147,7 +148,7 @@ function CriarSenha({ conta, trocar }: { conta: Conta; trocar: boolean }) {
       await definirSenha(senha);
       senhaCadastrada();
       aviso('Senha salva! Da próxima vez, entre com seu e-mail e esta senha.');
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   return (
     <>
@@ -188,10 +189,12 @@ function OutraConta({ antes, agora, aoResolver }: { antes: Conta; agora: Conta; 
   }, [agora, aoResolver]);
   if (!temDados) return <Cabecalho />;
   const apagar = async () => {
-    if (!window.confirm(`Apagar do celular os dados de ${antes.email}? Os que já estão na nuvem continuam guardados lá.`)) return;
+    const falta = await mudancasSemEnviar().catch(() => 0);
+    const perde = falta ? ` ATENÇÃO: ${falta === 1 ? '1 mudança ainda não foi' : `${falta} mudanças ainda não foram`} para a nuvem e vai se perder. Para não perder, volte e entre com ${antes.email || 'a outra conta'} com internet.` : '';
+    if (!window.confirm(`Apagar do celular os dados de ${antes.email || 'quem usava antes'}? Os que já estão na nuvem continuam guardados lá.${perde}`)) return;
     setOcupado(true);
     try { await apagarDadosDoCelular(); marcarDono(agora); aviso('Pronto. O celular está limpo para você.'); aoResolver(); }
-    catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   return (
     <>

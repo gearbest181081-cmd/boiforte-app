@@ -12,6 +12,7 @@ import { Opcoes, Topo, useAviso, useOnline } from '../components/ui';
 import { atualizarNdvi, nuvemConfigurada } from '../nuvem/cliente';
 import { sincronizarAgora, useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { mensagemSatelite } from './Pasto';
+import { mensagemDeErro } from '../erros';
 
 type Cor = 'verde' | 'rotacao';
 
@@ -268,7 +269,7 @@ function BotaoSatelite() {
       const res = await atualizarNdvi(est.fazenda!.id);
       aviso(mensagemSatelite(res).replace('O gráfico aparece logo abaixo, em Satélite (NDVI).', 'O mapa já mostra o verde novo.'), !res.piquetes && !!res.falhas);
       if (res.leituras) sincronizarAgora().catch(() => {});
-    } catch (e) { aviso((e as Error).message, true); } finally { setBuscando(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setBuscando(false); }
   };
   return (
     <button className="btn sec largo" disabled={buscando || !online} onClick={satelite} title={semContorno ? `${semContorno} piquete(s) sem contorno` : undefined}>

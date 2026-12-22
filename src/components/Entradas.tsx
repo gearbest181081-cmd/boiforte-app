@@ -5,8 +5,9 @@ import { db, type EntradaAnimais, type Lancamento, type Lote } from '../db';
 import { fmtData, fmtGmd, fmtKg } from '../calc';
 import { compraDaEntrada, desfazerEntrada, lancarCompraEntrada, nomeGrupo, nomePeriodo, NOTA_ANTES_DEPOIS, valorCompraEntrada } from '../entradas';
 import type { AntesDepois, CustoFase } from '../financeiro';
-import { CampoNumero, num, numReais, paraCampo, useAviso } from './ui';
+import { BotaoGravar, CampoNumero, num, numReais, paraCampo, useAviso } from './ui';
 import { rs } from '../pages/Nutricao';
+import { mensagemDeErro } from '../erros';
 
 const cor = (v: number | null, preco: number) => (v != null && v > preco ? 'var(--alerta)' : undefined);
 
@@ -21,7 +22,7 @@ export function CartaoEntradas({ lote, veDinheiro, podeMexer }: { lote: Lote; ve
   const desfazer = async (e: EntradaAnimais) => {
     if (!window.confirm(`Desfazer a entrada de ${e.cabecas} animais em ${fmtData(e.data)}? As cabeças saem do lote${veDinheiro ? ' e a compra e a pesagem dessa entrada são apagadas' : ' e a pesagem dessa entrada é apagada'}.`)) return;
     try { await desfazerEntrada(lote.id!, e.criadoEm); aviso(`Entrada desfeita: ${e.cabecas} cabeças saíram do lote.`); }
-    catch (err) { aviso((err as Error).message, true); }
+    catch (err) { aviso(mensagemDeErro(err), true); }
   };
   return (
     <>
@@ -78,7 +79,7 @@ function FormCompraEntrada({ lote, e, compra, aoTerminar }: { lote: Lote; e: Ent
   const c = { precoCab: numReais(preco) ?? 0, comissaoPct: (num(com) ?? 0) / 100, frete: numReais(frete) ?? 0, nfGta: numReais(nf) ?? 0 };
   const salvar = async () => {
     try { await lancarCompraEntrada(lote.id!, e.criadoEm, c); aviso('Compra lançada.'); aoTerminar(); }
-    catch (err) { aviso((err as Error).message, true); }
+    catch (err) { aviso(mensagemDeErro(err), true); }
   };
   return (
     <div className="cartao" style={{ marginTop: 8 }}>
@@ -93,7 +94,7 @@ function FormCompraEntrada({ lote, e, compra, aoTerminar }: { lote: Lote; e: Ent
       <CampoNumero rotulo="Frete" valor={frete} aoMudar={setFrete} unidade="R$" nome="entradaCompraFrete" />
       <CampoNumero rotulo="NF + GTA" valor={nf} aoMudar={setNf} unidade="R$" nome="entradaCompraNf" />
       {c.precoCab > 0 && <p style={{ margin: 0 }}><b>Total: {rs(valorCompraEntrada(e.cabecas, c))}</b></p>}
-      <div className="botoes"><button className="btn pequeno" onClick={salvar}>Salvar compra</button><button className="btn sec pequeno" onClick={aoTerminar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar className="btn pequeno" aoGravar={salvar}>Salvar compra</BotaoGravar><button className="btn sec pequeno" onClick={aoTerminar}>Cancelar</button></div>
     </div>
   );
 }

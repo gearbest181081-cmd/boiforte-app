@@ -60,7 +60,7 @@ function resumo(pontos) {
 function projetar(pontos, pesoAlvo2, gmdMeta) {
   const r = resumo(pontos);
   if (r.pesoAtual == null || r.dataUltima == null || !(pesoAlvo2 > 0)) return null;
-  let gmdUsado = null;
+  let gmdUsado = 0;
   let origemGmd = "meta";
   if (r.gmdUltimo != null && r.gmdUltimo > 0) {
     gmdUsado = r.gmdUltimo;
@@ -72,10 +72,10 @@ function projetar(pontos, pesoAlvo2, gmdMeta) {
     gmdUsado = gmdMeta;
     origemGmd = "meta";
   }
-  if (gmdUsado == null) return null;
   if (r.pesoAtual >= pesoAlvo2) {
     return { gmdUsado, origemGmd, diasFaltando: 0, dataPrevista: r.dataUltima, jaAtingiu: true };
   }
+  if (!gmdUsado) return null;
   const diasFaltando = Math.ceil((pesoAlvo2 - r.pesoAtual) / gmdUsado);
   return { gmdUsado, origemGmd, diasFaltando, dataPrevista: somaDias(r.dataUltima, diasFaltando), jaAtingiu: false };
 }
@@ -91,14 +91,6 @@ function fmtData(iso) {
   if (!iso) return "\u2014";
   const [a, m, d] = iso.split("-");
   return `${d}/${m}/${a}`;
-}
-function pesoEstimado(pontos, data, gmdMeta) {
-  const r = resumo(pontos);
-  if (r.pesoAtual == null || r.dataUltima == null) return null;
-  const dias = diasEntre(r.dataUltima, data);
-  if (dias <= 0) return r.pesoAtual;
-  const g = r.gmdUltimo != null && r.gmdUltimo > 0 ? r.gmdUltimo : r.gmdTotal != null && r.gmdTotal > 0 ? r.gmdTotal : gmdMeta && gmdMeta > 0 ? gmdMeta : 0;
-  return r.pesoAtual + g * dias;
 }
 
 // src/alertas.ts
@@ -151,6 +143,16 @@ function ordenarAlertas(a) {
 // src/nutricao.ts
 var EXTRAS = ["fb", "cobre", "manganes", "sodio", "monensina"];
 var ADITIVOS = ["monensina"];
+var TIPOS = {
+  sal_mineral: { nome: "Sal mineral", descricao: "Mistura mineral, consumo ~0,05% PV", consumoPctPV: 5e-4, base: "mn", caP: { min: 1, max: 3 } },
+  proteinado: { nome: "Proteinado", descricao: "Proteico-mineral, consumo ~0,1% PV", consumoPctPV: 1e-3, base: "mn", pb: { min: 30, max: 50 }, ndt: { min: 35, max: 65 }, caP: { min: 1.2, max: 4 }, ureiaMax: 15 },
+  proteico_energetico: { nome: "Proteico energ\xE9tico", descricao: "Consumo ~0,3% a 0,5% PV", consumoPctPV: 3e-3, base: "mn", pb: { min: 18, max: 32 }, ndt: { min: 55, max: 75 }, caP: { min: 1.2, max: 4 }, ureiaMax: 8 },
+  rip: { nome: "RIP (recria intensiva a pasto)", descricao: "Ra\xE7\xE3o de recria, consumo ~0,5% a 1% PV", consumoPctPV: 7e-3, base: "mn", pb: { min: 16, max: 24 }, ndt: { min: 65, max: 80 }, caP: { min: 1.2, max: 3 }, ureiaMax: 3 },
+  tip: { nome: "TIP (termina\xE7\xE3o intensiva a pasto)", descricao: "Consumo ~1,5% a 2% PV", consumoPctPV: 0.015, base: "mn", pb: { min: 13, max: 18 }, ndt: { min: 70, max: 82 }, caP: { min: 1.2, max: 3 }, ureiaMax: 1.5 },
+  creep: { nome: "Creep feeding", descricao: "Bezerro ao p\xE9 da vaca, consumo ~0,5% a 1% PV", consumoPctPV: 7e-3, base: "mn", pb: { min: 18, max: 24 }, ndt: { min: 70, max: 82 }, caP: { min: 1.2, max: 3 }, ureiaMax: 0 },
+  confinamento: { nome: "Confinamento (dieta total)", descricao: "Volumoso + concentrado, consumo ~2,2% a 2,5% PV na MS", consumoPctPV: 0.023, base: "ms", pb: { min: 12, max: 15 }, ndt: { min: 68, max: 80 }, caP: { min: 1.5, max: 3 }, ureiaMax: 1.2 },
+  outro: { nome: "Outro", descricao: "Sem faixa de refer\xEAncia", consumoPctPV: 3e-3, base: "mn" }
+};
 var FASES_FORMULA = {
   cria: { nome: "Cria", curto: "Cria", descricao: "Vacas, bezerros ao p\xE9 e creep" },
   rip: { nome: "RIP (recria)", curto: "RIP", descricao: "Recria: da desmama at\xE9 ~13@" },
@@ -212,9 +214,6 @@ function calcularFormula(itens, ingredientes) {
     extras: ex
   };
 }
-function kgCabDia(pesoKg, consumoPctPV) {
-  return pesoKg * consumoPctPV;
-}
 function maoDeObraKg(maoDeObraTon) {
   return maoDeObraTon != null && Number.isFinite(maoDeObraTon) && maoDeObraTon > 0 ? maoDeObraTon / 1e3 : 0;
 }
@@ -235,6 +234,65 @@ var INGREDIENTES_PADRAO = [
   { nome: "Calc\xE1rio calc\xEDtico", ms: 100, pb: 0, ndt: 0, ca: 37, p: 0, preco: 0.4, fb: 0, cobre: 0, manganes: 0, sodio: 0.05, monensina: 0 },
   { nome: "Sal comum (cloreto de s\xF3dio)", ms: 100, pb: 0, ndt: 0, ca: 0, p: 0, preco: 1, fb: 0, cobre: 0, manganes: 0, sodio: 39, monensina: 0 }
 ];
+
+// src/pontos.ts
+function pontosDoLote(pesagens, lote) {
+  const ord = [...pesagens].sort((a, b) => a.data.localeCompare(b.data) || (a.criadoEm ?? 0) - (b.criadoEm ?? 0));
+  const pts = ord.map((p) => ({ data: p.data, peso: p.pesoMedio }));
+  for (const e of lote?.entradas ?? []) {
+    const s = saltoDaEntrada(e, lote.controle);
+    if (!s) continue;
+    const i = ord.findIndex((p) => p.data > e.data || p.data === e.data && (p.criadoEm ?? 0) >= e.criadoEm);
+    if (i >= 0) pts[i].salto = (pts[i].salto ?? 0) + s;
+  }
+  return ordenar(pts);
+}
+function saltoDaEntrada(e, controle) {
+  if (controle === "individual") return 0;
+  if (!(e.pesoMedio && e.pesoMedio > 0 && e.pesoLote && e.pesoLote > 0 && e.cabecasAntes > 0 && e.cabecas > 0)) return 0;
+  return e.cabecas * (e.pesoMedio - e.pesoLote) / (e.cabecasAntes + e.cabecas);
+}
+
+// src/trato.ts
+function cabecasDoTrato(lote, data, saidas = []) {
+  const entraram = (lote.entradas ?? []).filter((e) => e.data > data).reduce((t, e) => t + e.cabecas, 0);
+  const sairam = saidas.filter((v) => v.loteId === lote.id && v.data > data).reduce((t, v) => t + v.cabecas, 0);
+  return Math.max(0, lote.qtdCabecas - entraram + sairam);
+}
+function dietaNoDia(lote, data, formulas) {
+  const depois = [...lote.fases ?? []].sort((a, b) => a.data.localeCompare(b.data)).find((m) => m.data > data);
+  if (!depois) return { formula: formulas.find((f) => f.id === lote.formulaId) ?? null, consumoLote: lote.consumoPctPV ?? null };
+  return { formula: depois.dieta && formulas.find((f) => f.nome.slice(0, 80) === depois.dieta) || null, consumoLote: null };
+}
+function pesoDoDia(pontos, data, gmdMeta) {
+  const ate = pontos.filter((p) => p.data <= data);
+  const r = resumo(ate);
+  if (r.pesoAtual == null || r.dataUltima == null) return null;
+  const ultimaPesagem = { data: r.dataUltima, peso: r.pesoAtual };
+  const dias = diasEntre(r.dataUltima, data);
+  const [gmd2, origemGmd] = r.gmdUltimo != null && r.gmdUltimo > 0 ? [r.gmdUltimo, "ultimo"] : r.gmdTotal != null && r.gmdTotal > 0 ? [r.gmdTotal, "total"] : gmdMeta && gmdMeta > 0 ? [gmdMeta, "meta"] : [0, "nenhum"];
+  if (dias <= 0) return { peso: r.pesoAtual, origem: "pesagem", ultimaPesagem, dias: 0, gmd: gmd2, origemGmd };
+  return { peso: r.pesoAtual + gmd2 * dias, origem: "estimado", ultimaPesagem, dias, gmd: gmd2, origemGmd };
+}
+function contaTrato(opcoes) {
+  const peso = pesoDoDia(opcoes.pontos, opcoes.data, opcoes.gmdMeta);
+  const doLote = opcoes.consumoLote != null && opcoes.consumoLote > 0;
+  const consumoPctPV = doLote ? opcoes.consumoLote : opcoes.consumoFormula ?? 0;
+  const base = opcoes.tipo && TIPOS[opcoes.tipo]?.base || "mn";
+  const msMistura = base === "ms" && opcoes.resultado && opcoes.resultado.mn.ms > 0 ? opcoes.resultado.mn.ms : null;
+  const cabecas2 = Math.max(0, opcoes.cabecas || 0);
+  const consumoFormulaPctPV = opcoes.consumoFormula != null && opcoes.consumoFormula > 0 ? opcoes.consumoFormula : null;
+  const base0 = { peso, consumoPctPV, origemConsumo: doLote ? "lote" : "formula", consumoFormulaPctPV, base, msMistura, kgCabMs: null, kgCab: 0, cabecas: cabecas2, kgTotal: 0 };
+  let falta = null;
+  if (!peso) falta = "Pese o lote para o app saber quanto dar.";
+  else if (!(consumoPctPV > 0)) falta = "Falta o consumo em % do peso vivo (na f\xF3rmula ou no cart\xE3o Nutri\xE7\xE3o do lote).";
+  else if (base === "ms" && !msMistura) falta = "A f\xF3rmula n\xE3o tem a mat\xE9ria seca dos ingredientes: confira em Nutri\xE7\xE3o.";
+  else if (cabecas2 === 0) falta = "O lote est\xE1 sem cabe\xE7as.";
+  if (falta || !peso) return { ...base0, falta };
+  const kgBase = peso.peso * consumoPctPV;
+  const kgCab = base === "ms" ? kgBase / (msMistura / 100) : kgBase;
+  return { ...base0, kgCabMs: base === "ms" ? kgBase : null, kgCab, kgTotal: kgCab * cabecas2, falta: null };
+}
 
 // src/estoque.ts
 function saldo(movs) {
@@ -310,6 +368,7 @@ function eventosSanidadeAtivos(eventos, lotes, grupos, animais = []) {
     const a = e.animalId ? animal.get(e.animalId) : void 0;
     const g = grupo.get(e.grupoId ?? a?.grupoId ?? -1);
     if (g?.encerrado) continue;
+    if (a && (a.ativo === false || a.saida || a.loteId && lote.get(a.loteId)?.encerrado)) continue;
     if (a) out.push({ ...e, nomeLote: `animal ${a.brinco}` });
     else if (g) out.push({ ...e, nomeLote: g.nome });
   }
@@ -322,6 +381,7 @@ var IDADE_DESMAMA_DIAS = 210;
 var PESO_NASCER_PADRAO = 32;
 var VACAS_POR_TOURO = 25;
 var IEP_LONGO_DIAS = 450;
+var MESMO_PARTO_DIAS = 30;
 var CATEGORIAS_CRIA = { matriz: "Matriz", novilha: "Novilha", touro: "Touro", bezerro: "Bezerro(a)" };
 var METODOS_MONTA = {
   monta: "Monta natural (touro)",
@@ -379,15 +439,23 @@ function historicoMatriz(m, eventos, animais, desmamas, estacoes, hoje) {
   crias.sort((a, b) => a.data < b.data ? -1 : 1);
   const machos = crias.filter((c) => c.sexo === "macho").length, femeas = crias.filter((c) => c.sexo === "femea").length;
   const ieps = [];
-  for (let i = 1; i < crias.length; i++) ieps.push(diasEntre(crias[i - 1].data, crias[i].data));
+  let parto = crias[0]?.data;
+  for (const c of crias.slice(1)) {
+    const dias = diasEntre(parto, c.data);
+    if (dias <= MESMO_PARTO_DIAS) continue;
+    ieps.push(dias);
+    parto = c.data;
+  }
   const diagnosticos = ev.filter((e) => e.tipo === "diagnostico" && e.resultado).map((e) => ({ data: e.data, resultado: e.resultado }));
   const ultimoParto = crias.length ? crias[crias.length - 1].data : null;
+  const ultimoAborto = ev.filter((e) => e.tipo === "aborto").pop()?.data ?? null;
   const ultDiag = diagnosticos[diagnosticos.length - 1];
-  const prenhe = ultDiag && (!ultimoParto || ultDiag.data > ultimoParto) ? ultDiag.resultado === "prenhe" : null;
+  const perdeu = !!ultimoAborto && (!ultimoParto || ultimoAborto > ultimoParto) && (!ultDiag || ultimoAborto >= ultDiag.data);
+  const prenhe = perdeu ? false : ultDiag && (!ultimoParto || ultDiag.data > ultimoParto) ? ultDiag.resultado === "prenhe" : null;
   let partoPrevisto = null;
   if (prenhe) {
     const d = ev.filter((e) => e.tipo === "diagnostico" && e.data === ultDiag.data).pop();
-    const cob = ev.filter((e) => (e.tipo === "monta" || e.tipo === "ia") && e.data <= ultDiag.data && (!ultimoParto || e.data > ultimoParto)).pop();
+    const cob = ev.filter((e) => (e.tipo === "monta" || e.tipo === "ia") && e.data <= ultDiag.data && (!ultimoParto || e.data > ultimoParto) && (!ultimoAborto || e.data > ultimoAborto)).pop();
     if (d?.diasGestacao) partoPrevisto = somaDias(d.data, GESTACAO_DIAS - d.diasGestacao);
     else if (cob) partoPrevisto = somaDias(cob.data, GESTACAO_DIAS);
   }
@@ -526,7 +594,12 @@ function decisoesCria(d) {
   for (const e of d.estacoes) {
     const desde = diasEntre(e.fim, d.hoje);
     if (desde < 45 || desde > 200) continue;
-    const sem = matrizes.concat(novilhas).filter((m) => d.eventos.some((x) => x.matrizId === m.id && (x.tipo === "monta" || x.tipo === "ia") && x.data >= e.inicio && x.data <= e.fim) && !d.eventos.some((x) => x.matrizId === m.id && x.tipo === "diagnostico" && x.data >= e.inicio));
+    const sem = matrizes.concat(novilhas).filter((m) => {
+      const dela = d.eventos.filter((x) => x.matrizId === m.id && x.data >= e.inicio).sort((a, b) => a.data < b.data ? -1 : 1);
+      const cob = dela.filter((x) => (x.tipo === "monta" || x.tipo === "ia") && x.data <= e.fim).pop();
+      const ult = dela.filter((x) => x.tipo === "diagnostico" || x.tipo === "parto" || x.tipo === "aborto").pop();
+      return !!cob && !(ult && (ult.data > cob.data || ult.tipo === "diagnostico" && ult.resultado === "prenhe"));
+    });
     if (sem.length) out.push({ nivel: "atencao", titulo: `Fazer diagn\xF3stico de gesta\xE7\xE3o em ${sem.length} vaca(s)`, texto: `A ${e.nome} terminou em ${fmtData(e.fim)}. Toque para lan\xE7ar o resultado.`, ids: sem.map((m) => m.id) });
   }
   const idade = d.idadeDesmama ?? IDADE_DESMAMA_DIAS;
@@ -565,22 +638,26 @@ var moeda = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL
 var kg = (v) => `${fmtNum(v, 0)} kg`;
 var plural = (n, um, varios) => `${fmtNum(n, 0)} ${n === 1 ? um : varios}`;
 var porNome = (a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true });
-var pontosDe = (pesagens) => ordenar(pesagens.map((p) => ({ data: p.data, peso: p.pesoMedio })));
+var pontosDe = (pesagens, lote) => pontosDoLote(pesagens.filter((p) => p.loteId === lote.id), lote);
 var pesoAlvo = (l) => l.fase !== "cria" && l.pesoAlvo ? l.pesoAlvo : null;
 function tratoDoDia(d, data) {
-  const fmap = new Map(d.formulas.map((f) => [f.id, f]));
   const out = [];
   for (const lote of [...d.lotes].sort(porNome)) {
-    if (lote.encerrado || lote.dataEntrada > data || !lote.formulaId) continue;
-    const formula = fmap.get(lote.formulaId);
+    if (lote.encerrado || lote.dataEntrada > data) continue;
+    const { formula, consumoLote } = dietaNoDia(lote, data, d.formulas);
     if (!formula) continue;
     const resultado = calcularFormula(formula.itens, d.ingredientes);
-    const peso = pesoEstimado(pontosDe(d.pesagens.filter((p) => p.loteId === lote.id)), data, lote.gmdMeta);
-    const consumo = lote.consumoPctPV || formula.consumoPctPV || 0;
-    const kgCab = peso ? kgCabDia(peso, consumo) : 0;
-    const kgTotal = kgCab * lote.qtdCabecas;
-    const custoKg = custoKgDaFormula(formula, resultado);
-    out.push({ lote, formula, kgCab, kgTotal, custo: kgTotal * custoKg });
+    const { kgCab, kgTotal } = contaTrato({
+      pontos: pontosDe(d.pesagens, lote),
+      data,
+      gmdMeta: lote.gmdMeta,
+      cabecas: cabecasDoTrato(lote, data, d.vendas),
+      consumoLote,
+      consumoFormula: formula.consumoPctPV,
+      tipo: formula.tipo,
+      resultado
+    });
+    out.push({ lote, formula, kgCab, kgTotal, custo: kgTotal * custoKgDaFormula(formula, resultado) });
   }
   return out;
 }
@@ -614,7 +691,7 @@ function avisosDoDia(d, trato = tratoDoDia(d, d.hoje)) {
   const out = [];
   for (const l of d.lotes) {
     if (l.encerrado) continue;
-    out.push(...alertasDoLote({ ...l, pesoAlvo: pesoAlvo(l) }, pontosDe(d.pesagens.filter((p) => p.loteId === l.id)), d.hoje));
+    out.push(...alertasDoLote({ ...l, pesoAlvo: pesoAlvo(l) }, pontosDe(d.pesagens, l), d.hoje));
   }
   out.push(...avisosEstoque(d, trato));
   for (const p of pendenciasSanidade(eventosSanidadeAtivos(d.sanidade, d.lotes, d.grupos, d.animais), d.lembretes, d.hoje)) {
@@ -653,7 +730,7 @@ function linhaRebanho(d) {
   const cab = ativos.reduce((s, l) => s + (l.qtdCabecas || 0), 0);
   let somaPeso = 0, cabPeso = 0;
   for (const l of ativos) {
-    const r = resumo(pontosDe(d.pesagens.filter((p) => p.loteId === l.id)));
+    const r = resumo(pontosDe(d.pesagens, l));
     if (r.pesoAtual != null) {
       somaPeso += r.pesoAtual * l.qtdCabecas;
       cabPeso += l.qtdCabecas;
@@ -686,7 +763,7 @@ function linhasSemana(d, o) {
   const lotes = new Map(d.lotes.map((l) => [l.id, l]));
   const pesados = [...new Set(d.pesagens.filter((p) => na(p.data)).map((p) => p.loteId))].map((id) => lotes.get(id)).filter((l) => !!l).sort(porNome);
   for (const l of pesados.slice(0, 6)) {
-    const pts = pontosDe(d.pesagens.filter((p2) => p2.loteId === l.id && p2.data <= ate));
+    const pts = pontosDe(d.pesagens.filter((p2) => p2.data <= ate), l);
     const r = resumo(pts);
     const alvo = pesoAlvo(l);
     const p = alvo ? projetar(pts, alvo, l.gmdMeta) : null;

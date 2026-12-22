@@ -4,7 +4,8 @@
 // 3) monta a prévia linha a linha (o que entra e o que fica de fora, com o motivo);
 // 4) só grava depois que a pessoa confere, tudo de uma vez, e dá para desfazer (vai para a Lixeira).
 // Funções puras até montarPrevia; testadas em trazerDados.test.ts.
-import { db, naLixeira, FASES, type Animal, type CategoriaCria, type Fase, type Grupo, type Lote, type Sexo, type TipoGrupo } from './db';
+import { db, naLixeira, sairamSemBrinco, FASES, type Animal, type CategoriaCria, type Fase, type Grupo, type Lote, type Sexo, type TipoGrupo } from './db';
+import { cabecasComBrincosNovos, estaNoLote } from './cabecas';
 import { media } from './calc';
 import { custoCompra, type Categoria } from './financeiro';
 import { normalizar } from './menu';
@@ -113,6 +114,12 @@ export function lerNumero(c: Cel): number | null {
   }
   const n = Number(s);
   return Number.isFinite(n) ? (negativo ? -n : n) : null;
+}
+
+/** Peso por cabeça em kg. "352.500" (balança que escreve três casas) é 352,5 kg: como milhar daria 352 toneladas. */
+export function lerPeso(c: Cel): number | null {
+  const n = lerNumero(c);
+  return n != null && n > 2000 && typeof c === 'string' && /^\s*\d{1,3}\.\d{3}\s*(kg)?\s*$/i.test(c) ? n / 1000 : n;
 }
 
 const MESES: Record<string, number> = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
@@ -404,7 +411,7 @@ export interface Plano {
   animais: { lote: Ref; brinco: string; sexo?: Sexo; raca?: string; obs?: string }[];
   pesagensBrinco: { lote: Ref; data: string; itens: { brinco: string; peso: number; obs?: string }[] }[];
   grupos: { chave: string; nome: string; tipo: TipoGrupo }[];
-  cria: { grupo: Ref; brinco: string; categoria: CategoriaCria; sexo: 'macho' | 'femea'; raca?: string; nascimento?: string; mae?: string; paiTexto?: string; nome?: string; chip?: string; sisbov?: string; obs?: string }[];
+  cria: { grupo: Ref; brinco: string; categoria: CategoriaCria; sexo: 'macho' | 'femea'; raca?: string; nascimento?: string; mae?: string; /** Mãe que já estava cadastrada (a da própria planilha vai pelo brinco). */ maeId?: number; paiTexto?: string; nome?: string; chip?: string; sisbov?: string; obs?: string }[];
   lancamentos: { data: string; tipo: 'despesa' | 'receita'; categoria: Categoria; valor: number; descricao?: string; lote?: Ref }[];
 }
 export interface LinhaPrevia { n: number; ok: boolean; texto: string; motivo?: string }
@@ -419,6 +426,42 @@ const ehTotal = (cels: Cel[]) => {
   const t = cels.find((c) => typeof c === 'string' && c.trim());
   return typeof t === 'string' && /^(total|totais|soma|subtotal|media|médias?|saldo)\b/i.test(normalizar(t));
 };
+
+/** Animais que estão na fazenda hoje (sem os vendidos, mortos e os de lote encerrado), pelo brinco. */
+function porBrinco(ex: Existentes): Map<string, Existentes['animais']> {
+  const lotes = new Map(ex.lotes.map((l) => [l.id!, l]));
+  const m = new Map<string, Existentes['animais']>();
+  for (const a of ex.animais) {
+    if (!estaNoLote(a, a.loteId ? lotes.get(a.loteId) : null)) continue;
+    const k = chave(a.brinco);
+    m.set(k, [...(m.get(k) ?? []), a]);
+  }
+  return m;
+}
+
+/**
+ * A mãe já cadastrada, pelo brinco: a que está na Cria; senão a que já saiu dela ou está num lote (vaca vendida,
+ * morta ou em engorda continua sendo a mãe).
+ */
+function acharMae(ex: Existentes, brinco: string): number | null {
+  const iguais = ex.animais.filter((a) => a.sexo !== 'macho' && chave(a.brinco) === chave(brinco));
+  const nota = (a: Existentes['animais'][number]) => (a.grupoId ? 2 : 0) + (a.ativo !== false && !a.saida ? 1 : 0);
+  return iguais.sort((a, b) => nota(b) - nota(a))[0]?.id ?? null;
+}
+
+/** Observação da pesagem: de onde veio + a de cada animal ("1023: manca"), até onde cabe (300 letras). */
+export function obsDaPesagem(origem: string, itens: { brinco: string; obs?: string }[]): { texto: string; faltaram: number } {
+  const notas = itens.filter((i) => i.obs).map((i) => `${i.brinco}: ${i.obs}`);
+  if (!notas.length) return { texto: origem, faltaram: 0 };
+  let texto = `${origem}. Obs.: `, postas = 0;
+  for (const n of notas) {
+    const mais = (postas ? '; ' : '') + n;
+    if (texto.length + mais.length > MAX_OBS_PESAGEM) break;
+    texto += mais; postas++;
+  }
+  return postas ? { texto, faltaram: notas.length - postas } : { texto: cortar(`${origem}. Obs.: ${notas[0]}`, MAX_OBS_PESAGEM), faltaram: notas.length - 1 };
+}
+const MAX_OBS_PESAGEM = 300;
 
 export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: Existentes, op: Opcoes): Previa {
   const campos = TIPOS[tipo].campos;
@@ -473,8 +516,8 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       const cab = lerNumero(v(cels, 'cabecas'));
       const dataTxt = v(cels, 'dataEntrada');
       const data = dataTxt == null ? op.dataPadrao : lerData(dataTxt, op.hoje);
-      const peso = lerNumero(v(cels, 'pesoEntrada'));
-      const alvo = lerNumero(v(cels, 'pesoAlvo'));
+      const peso = lerPeso(v(cels, 'pesoEntrada'));
+      const alvo = lerPeso(v(cels, 'pesoAlvo'));
       let gmd = lerNumero(v(cels, 'gmdMeta'));
       if (gmd != null && gmd > 5 && gmd <= 5000) gmd = gmd / 1000; // GMD em gramas (850 g/dia)
       const preco = lerNumero(v(cels, 'precoCab'));
@@ -512,7 +555,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       if (ehTotal(cels)) { linhas.push({ n, ok: false, texto: textoLinha(cels), motivo: 'Linha de total' }); continue; }
       const nome = txt(cels, 'lote');
       const data = lerData(v(cels, 'data'), op.hoje);
-      const peso = lerNumero(v(cels, 'peso'));
+      const peso = lerPeso(v(cels, 'peso'));
       const cab = lerNumero(v(cels, 'cabecas'));
       const texto = `${nome || '?'}: ${data ? fmtD(data) : '?'}, ${peso != null ? fmtN(peso) + ' kg' : '?'}${cab ? `, ${fmtN(cab)} cab` : ''}`;
       let motivo = !nome ? 'Sem o nome do lote' : dataOk(data, 'Data')
@@ -553,8 +596,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
     const temPeso = col('peso') >= 0;
     if (temPeso && col('data') < 0 && !colsDia.length) avisos.push(`Sem coluna de data: os pesos entram com a data ${fmtD(op.dataPadrao)}.`);
     const vistos = new Map<string, number>(); // brinco (no lote) → linha
-    const ativosPorBrinco = new Map<string, (typeof ex.animais)[number]>();
-    for (const a of ex.animais) if (a.ativo && !a.saida) ativosPorBrinco.set(chave(a.brinco), a);
+    const presentes = porBrinco(ex);
     const pesag = new Map<string, { lote: Ref; data: string; itens: { brinco: string; peso: number; obs?: string }[] }>();
     const refKey = (r: Ref) => ('id' in r ? `i${r.id}` : `n${r.novo}`);
     const pesagensExistentes = new Set(ex.pesagens.map((p) => `i${p.loteId}|${p.data}`));
@@ -564,7 +606,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       const pesos: { data: string; peso: number }[] = [];
       let motivo: string | null = null;
       if (temPeso && v(cels, 'peso') != null) {
-        const p = lerNumero(v(cels, 'peso'));
+        const p = lerPeso(v(cels, 'peso'));
         const d = col('data') >= 0 && v(cels, 'data') != null ? lerData(v(cels, 'data'), op.hoje) : col('data') >= 0 ? null : op.dataPadrao;
         if (p == null || p < 1 || p > 2000) motivo = `Peso "${txt(cels, 'peso')}" fora do normal`;
         else motivo = dataOk(d, 'Data da pesagem');
@@ -573,7 +615,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       for (const cd of colsDia) {
         const c = cels[cd.i];
         if (c == null || c === '') continue;
-        const p = lerNumero(c);
+        const p = lerPeso(c);
         if (p == null || p < 1 || p > 2000) { motivo = `Peso "${textoCel(c)}" do dia ${fmtD(cd.data)} fora do normal`; break; }
         if (cd.data > op.hoje) { motivo = `Pesagem no futuro (${fmtD(cd.data)})`; break; }
         pesos.push({ data: cd.data, peso: p });
@@ -595,17 +637,19 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       if (!motivo) {
         const r = ref as Ref;
         const k = `${refKey(r)}|${chave(brinco)}`;
-        const outro = ativosPorBrinco.get(chave(brinco));
+        const iguais = presentes.get(chave(brinco)) ?? [];
+        const nesteLote = 'id' in r && iguais.some((a) => a.loteId === r.id);
+        const outro = nesteLote ? undefined : iguais[0];
         if (vistos.has(k)) motivo = `Brinco repetido (já está na linha ${vistos.get(k)})`;
         else if (outro && outro.grupoId) motivo = 'Esse brinco já é de um animal da Cria';
-        else if (outro && outro.loteId && !('id' in r && r.id === outro.loteId)) motivo = `Esse brinco já está no lote ${ex.lotes.find((l) => l.id === outro.loteId)?.nome ?? 'outro'}`;
+        else if (outro) motivo = `Esse brinco já está no lote ${ex.lotes.find((l) => l.id === outro.loteId)?.nome ?? 'outro'}`;
         else for (const p of pesos) if ('id' in r && pesagensExistentes.has(`i${r.id}|${p.data}`)) { motivo = `O lote já tem pesagem em ${fmtD(p.data)}`; break; }
         if (!motivo) vistos.set(k, n);
       }
       if (motivo) { linhas.push({ n, ok: false, texto, motivo }); continue; }
       const r = ref as Ref;
       const raca = txt(cels, 'raca') ? cortar(txt(cels, 'raca'), 40) : undefined;
-      const jaNoLote = 'id' in r && ativosPorBrinco.get(chave(brinco))?.loteId === r.id;
+      const jaNoLote = 'id' in r && (presentes.get(chave(brinco)) ?? []).some((a) => a.loteId === r.id);
       if (!jaNoLote) plano.animais.push({ lote: r, brinco, sexo: sexo && sexo !== 'misto' ? sexo : undefined, raca, obs });
       for (const p of pesos) {
         const k = `${refKey(r)}|${p.data}`;
@@ -617,6 +661,10 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       linhas.push({ n, ok: true, texto });
     }
     plano.pesagensBrinco = [...pesag.values()].sort((a, b) => a.data.localeCompare(b.data));
+    for (const p of plano.pesagensBrinco) {
+      const { faltaram } = obsDaPesagem(OBS_FICHA, p.itens);
+      if (faltaram) avisos.push(`Muitas observações na pesagem de ${fmtD(p.data)}: ${faltaram} não cabem nela${plano.animais.length ? ' (nos animais novos, cada um fica com a sua)' : ''}. Anote as importantes em Anotações.`);
+    }
     for (const ln of lotesNovos.values()) {
       const datas = plano.pesagensBrinco.filter((p) => 'novo' in p.lote && p.lote.novo === ln.chave).map((p) => p.data).sort();
       if (datas.length) ln.dataEntrada = datas[0];
@@ -626,8 +674,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
   }
 
   if (tipo === 'cria') {
-    const ativos = new Map<string, (typeof ex.animais)[number]>();
-    for (const a of ex.animais) if (a.ativo && !a.saida) ativos.set(chave(a.brinco), a);
+    const ativos = porBrinco(ex);
     const gruposAtivos = new Map(ex.grupos.filter((g) => !g.encerrado).map((g) => [chave(g.nome), g]));
     const gruposNovos = new Map<string, { chave: string; nome: string; tipo: TipoGrupo; cats: Set<CategoriaCria> }>();
     const vistos = new Map<string, number>();
@@ -685,8 +732,11 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       linhas.push({ n, ok: true, texto });
     }
     // A mãe precisa ser uma fêmea já cadastrada ou que vem na mesma planilha.
-    const femeas = new Set([...ex.animais.filter((a) => a.ativo && !a.saida && a.sexo !== 'macho').map((a) => chave(a.brinco)), ...plano.cria.filter((a) => a.sexo === 'femea').map((a) => chave(a.brinco))]);
-    for (const a of plano.cria) if (a.mae && !femeas.has(chave(a.mae))) {
+    const daPlanilha = new Set(plano.cria.filter((a) => a.sexo === 'femea').map((a) => chave(a.brinco)));
+    for (const a of plano.cria) {
+      if (!a.mae || (daPlanilha.has(chave(a.mae)) && chave(a.mae) !== chave(a.brinco))) continue;
+      a.maeId = acharMae(ex, a.mae) ?? undefined;
+      if (a.maeId) continue;
       avisos.push(`A mãe "${a.mae}" do brinco ${a.brinco} não está cadastrada: o bezerro entra sem a mãe.`);
       a.mae = undefined;
     }
@@ -784,20 +834,22 @@ export async function carregarExistentes(): Promise<Existentes> {
 export interface Importacao {
   /** O que foi criado (para o "Desfazer"). */
   criados: { tabela: 'lotes' | 'pesagens' | 'animais' | 'grupos' | 'lancamentos'; id: number }[];
-  /** Cabeças dos lotes que já existiam, antes de ganharem animais novos. */
-  cabecasAntes: { loteId: number; qtd: number }[];
+  /** Cabeças que a importação somou em cada lote que já existia (o "Desfazer" tira só elas). */
+  cabecasSomadas: { loteId: number; qtd: number }[];
   resumo: Resumo;
   lotes: number[];
 }
 
 const OBS_TRAZIDO = 'Trazida da planilha';
+/** Origem da ficha de papel (a tela usa ao gravar). */
+export const OBS_FICHA = 'Trazida da ficha de papel';
 
 /** Grava tudo de uma vez (se algo falhar, nada fica gravado). */
 export async function gravarPlano(plano: Plano, propriedadeId: number, origem = OBS_TRAZIDO): Promise<Importacao> {
   const agora = Date.now();
   const criados: Importacao['criados'] = [];
-  const cabecasAntes: Importacao['cabecasAntes'] = [];
-  await db.transaction('rw', [db.lotes, db.pesagens, db.animais, db.grupos, db.lancamentos], async () => {
+  const cabecasSomadas: Importacao['cabecasSomadas'] = [];
+  await db.transaction('rw', [db.lotes, db.pesagens, db.animais, db.grupos, db.lancamentos, db.vendas], async () => {
     const idLote = new Map<string, number>();
     const loteDe = (r: Ref) => ('id' in r ? r.id : idLote.get(r.novo)!);
     for (const l of plano.lotes) {
@@ -827,7 +879,7 @@ export async function gravarPlano(plano: Plano, propriedadeId: number, origem = 
     const animaisDoLote = async (loteId: number) => {
       let m = porLote.get(loteId);
       if (!m) {
-        m = new Map((await db.animais.where('loteId').equals(loteId).filter((a) => a.ativo).toArray()).map((a) => [a.brinco.trim().toUpperCase(), a.id!]));
+        m = new Map((await db.animais.where('loteId').equals(loteId).filter((a) => estaNoLote(a)).toArray()).map((a) => [chave(a.brinco), a.id!]));
         porLote.set(loteId, m);
       }
       return m;
@@ -835,7 +887,7 @@ export async function gravarPlano(plano: Plano, propriedadeId: number, origem = 
     for (const a of plano.animais) {
       const loteId = loteDe(a.lote);
       const m = await animaisDoLote(loteId);
-      const k = a.brinco.trim().toUpperCase();
+      const k = chave(a.brinco);
       if (m.has(k)) continue;
       const id = await db.animais.add({ loteId, brinco: a.brinco.trim(), sexo: a.sexo, raca: a.raca, obs: a.obs, ativo: true, criadoEm: agora });
       m.set(k, id);
@@ -844,21 +896,25 @@ export async function gravarPlano(plano: Plano, propriedadeId: number, origem = 
     for (const p of plano.pesagensBrinco) {
       const loteId = loteDe(p.lote);
       const m = await animaisDoLote(loteId);
-      const pesos = p.itens.map((i) => ({ animalId: m.get(i.brinco.trim().toUpperCase())!, peso: i.peso })).filter((x) => x.animalId);
+      const pesos = p.itens.map((i) => ({ animalId: m.get(chave(i.brinco))!, peso: i.peso })).filter((x) => x.animalId);
       if (!pesos.length) continue;
       // Observação de cada animal (ex.: "1023: manca") fica na pesagem, que aparece na ficha do lote.
-      const notas = p.itens.filter((i) => i.obs).map((i) => `${i.brinco}: ${i.obs}`);
-      const obs = notas.length ? cortar(`${origem}. Obs.: ${notas.join('; ')}`, 1000) : origem;
+      const obs = obsDaPesagem(origem, p.itens).texto;
       criados.push({ tabela: 'pesagens', id: await db.pesagens.add({ loteId, data: p.data, tipo: 'individual', pesoMedio: media(pesos.map((x) => x.peso))!, qtdPesada: pesos.length, pesos, obs, criadoEm: agora }) });
     }
     const novos = new Set(idLote.values());
     // Lote que já existia e ganhou animais: as cabeças acompanham (como na pesagem por brinco).
-    for (const [loteId, m] of porLote) {
+    const trazidos = new Set(criados.filter((c) => c.tabela === 'animais').map((c) => c.id));
+    for (const loteId of porLote.keys()) {
       if (novos.has(loteId)) continue;
       const lote = await db.lotes.get(loteId);
-      if (lote && lote.controle === 'individual' && m.size > lote.qtdCabecas) {
-        cabecasAntes.push({ loteId, qtd: lote.qtdCabecas });
-        await db.lotes.update(loteId, { qtdCabecas: m.size });
+      if (lote?.controle !== 'individual') continue;
+      const todos = await db.animais.where('loteId').equals(loteId).toArray();
+      const antes = todos.filter((a) => estaNoLote(a) && !trazidos.has(a.id!));
+      const qtd = cabecasComBrincosNovos(lote, antes.map((a) => a.criadoEm), todos.filter((a) => trazidos.has(a.id!)).length, await sairamSemBrinco(loteId, todos));
+      if (qtd > lote.qtdCabecas) {
+        cabecasSomadas.push({ loteId, qtd: qtd - lote.qtdCabecas });
+        await db.lotes.update(loteId, { qtdCabecas: qtd });
       }
     }
     // Cria: grupos novos, depois os animais, depois a mãe de cada um (pode estar mais abaixo na planilha).
@@ -874,15 +930,14 @@ export async function gravarPlano(plano: Plano, propriedadeId: number, origem = 
         grupoId: 'id' in a.grupo ? a.grupo.id : idGrupo.get(a.grupo.novo)!, loteId: null, brinco: a.brinco.trim(), categoria: a.categoria, sexo: a.sexo, raca: a.raca,
         nascimento: a.nascimento ?? null, paiTexto: a.paiTexto, nome: a.nome, chip: a.chip, sisbov: a.sisbov, obs: a.obs, ativo: true, criadoEm: agora,
       });
-      idCria.set(a.brinco.trim().toUpperCase(), id);
+      idCria.set(chave(a.brinco), id);
       criados.push({ tabela: 'animais', id });
     }
     const maes = plano.cria.filter((a) => a.mae);
     if (maes.length) {
-      const femeas = new Map((await db.animais.filter((x) => x.ativo && !x.saida && x.sexo !== 'macho' && !!x.grupoId).toArray()).map((x) => [x.brinco.trim().toUpperCase(), x.id!]));
       for (const a of maes) {
-        const maeId = femeas.get(a.mae!.trim().toUpperCase());
-        const id = idCria.get(a.brinco.trim().toUpperCase());
+        const maeId = a.maeId ?? idCria.get(chave(a.mae!));
+        const id = idCria.get(chave(a.brinco));
         if (maeId && id && maeId !== id) await db.animais.update(id, { maeId });
       }
     }
@@ -890,13 +945,16 @@ export async function gravarPlano(plano: Plano, propriedadeId: number, origem = 
       criados.push({ tabela: 'lancamentos', id: await db.lancamentos.add({ data: l.data, tipo: l.tipo, categoria: l.categoria, valor: l.valor, descricao: l.descricao, loteId: l.lote ? loteDe(l.lote) : null, origem: 'manual', criadoEm: agora }) });
     }
   });
-  return { criados, cabecasAntes, resumo: resumoDe(plano), lotes: criados.filter((c) => c.tabela === 'lotes').map((c) => c.id) };
+  return { criados, cabecasSomadas, resumo: resumoDe(plano), lotes: criados.filter((c) => c.tabela === 'lotes').map((c) => c.id) };
 }
 
 /** Desfaz a importação: tudo o que entrou vai para a Lixeira (um pacote só) e as cabeças dos lotes voltam. */
 export async function desfazerImportacao(imp: Importacao): Promise<string | null> {
   return naLixeira(async () => {
-    for (const c of imp.cabecasAntes) if (await db.lotes.get(c.loteId)) await db.lotes.update(c.loteId, { qtdCabecas: c.qtd });
+    for (const c of imp.cabecasSomadas) {
+      const lote = await db.lotes.get(c.loteId);
+      if (lote) await db.lotes.update(c.loteId, { qtdCabecas: Math.max(0, lote.qtdCabecas - c.qtd) });
+    }
     // Ordem inversa: pesagens e lançamentos antes dos animais, animais antes dos lotes e grupos.
     const ordem: Importacao['criados'][number]['tabela'][] = ['lancamentos', 'pesagens', 'animais', 'grupos', 'lotes'];
     for (const t of ordem) {

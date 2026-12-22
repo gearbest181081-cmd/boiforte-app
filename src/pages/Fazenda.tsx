@@ -5,12 +5,13 @@ import { db, excluirModulo, excluirPropriedade, type Modulo, type Piquete, type 
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { atualizarModulo, dicaAreaPiquete, FOLGA_AREA_HA, lotacaoModulo, novoModulo, novoPiquete, ocupantesAtuais, usoDaArea } from '../pasto';
 import { fmtNum } from '../calc';
-import { CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { AreaDoModulo, PassouDaArea } from '../components/AreaModulo';
 import { ImportarMapa } from '../components/ImportarMapa';
 
 // Mudar os dados da fazenda: só dono e gerente (sem nuvem, quem usa o celular)
 import { usePapel } from '../nuvem/useNuvem';
+import { mensagemDeErro } from '../erros';
 
 const UFS: Record<string, string> = {
   acre: 'AC', alagoas: 'AL', amapa: 'AP', amazonas: 'AM', bahia: 'BA', ceara: 'CE', 'distrito federal': 'DF', 'espirito santo': 'ES', goias: 'GO',
@@ -61,7 +62,7 @@ function FormPropriedade({ p, aoSalvar, aoCancelar }: { p?: Propriedade; aoSalva
     try {
       if (p) await db.propriedades.update(p.id!, dados);
       else await db.propriedades.add({ ...dados, criadoEm: Date.now() });
-    } catch (e) { return aviso((e as Error).message, true); }
+    } catch (e) { return aviso(mensagemDeErro(e), true); }
     aviso(p ? 'Dados da fazenda salvos.' : 'Fazenda cadastrada.');
     aoSalvar();
   };
@@ -75,7 +76,7 @@ function FormPropriedade({ p, aoSalvar, aoCancelar }: { p?: Propriedade; aoSalva
       </div>
       <CampoNumero rotulo="Área total" valor={area} aoMudar={setArea} unidade="ha" />
       <div className="botoes">
-        <button className="btn" onClick={salvar}>Salvar fazenda</button>
+        <BotaoGravar aoGravar={salvar}>Salvar fazenda</BotaoGravar>
         {aoCancelar && <button className="btn sec" onClick={aoCancelar}>Cancelar</button>}
       </div>
     </div>
@@ -88,6 +89,7 @@ function CartaoPropriedade({ p, editar }: { p: Propriedade; editar?: () => void 
   const nLotes = useLiveQuery(() => db.lotes.where('propriedadeId').equals(p.id!).count(), [p.id]);
   const [novoMod, setNovoMod] = useState(false);
   const [mapa, setMapa] = useState(false);
+  const podeMudar = !!editar;
   const apagar = async () => {
     if (!window.confirm(`Apagar a fazenda "${p.nome}" com todos os lotes, pesagens, módulos e piquetes? ${VAI_PARA_LIXEIRA}`)) return;
     await apagarComDesfazer(() => excluirPropriedade(p.id!), `Fazenda "${p.nome}" apagada.`);
@@ -99,23 +101,23 @@ function CartaoPropriedade({ p, editar }: { p: Propriedade; editar?: () => void 
       <Link to={`/fazenda/${p.id}/documentos`} className="btn sec largo" style={{ marginBottom: 8 }}>
         {p.lat != null || (p.contorno?.length ?? 0) >= 3 ? '📍 ' : ''}Documentos e localização (CAR, ITR, GPS)
       </Link>
-      {modulos?.map((m) => <BlocoModulo key={m.id} m={m} />)}
-      <hr />
+      {modulos?.map((m) => <BlocoModulo key={m.id} m={m} podeMudar={podeMudar} />)}
+      {podeMudar && <hr />}
       {mapa ? <ImportarMapa propriedadeId={p.id!} fechar={() => setMapa(false)} />
         : novoMod
           ? <FormModulo propriedadeId={p.id!} fechar={() => setNovoMod(false)} />
-          : (
+          : podeMudar && (
             <div className="botoes">
               <button className="btn sec pequeno" onClick={() => setNovoMod(true)}>+ Módulo</button>
-              {editar && <button className="btn sec pequeno" data-testid="abrirImportarMapa" onClick={() => setMapa(true)}>🗺️ Importar mapa do Google Earth</button>}
+              <button className="btn sec pequeno" data-testid="abrirImportarMapa" onClick={() => setMapa(true)}>🗺️ Importar mapa do Google Earth</button>
             </div>
           )}
-      <div className="botoes"><button className="btn perigo pequeno" onClick={apagar}>Apagar fazenda</button></div>
+      {podeMudar && <div className="botoes"><button className="btn perigo pequeno" onClick={apagar}>Apagar fazenda</button></div>}
     </div>
   );
 }
 
-function BlocoModulo({ m }: { m: Modulo }) {
+function BlocoModulo({ m, podeMudar }: { m: Modulo; podeMudar: boolean }) {
   const aviso = useAviso();
   const apagarComDesfazer = useApagar();
   const piquetes = useLiveQuery(() => db.piquetes.where('moduloId').equals(m.id!).toArray(), [m.id]);
@@ -126,7 +128,7 @@ function BlocoModulo({ m }: { m: Modulo }) {
   const [aberto, setAberto] = useState(false);
   // Vindo do Pasto por "Informar a área" (/fazenda?modulo=ID): já abre o manejo deste módulo.
   const [busca] = useSearchParams();
-  const pedido = Number(busca.get('modulo')) === m.id;
+  const pedido = podeMudar && Number(busca.get('modulo')) === m.id;
   const [ajustes, setAjustes] = useState(pedido);
   const caixa = useRef<HTMLDivElement>(null);
   useEffect(() => { if (pedido) caixa.current?.scrollIntoView({ block: 'start' }); }, [pedido]);
@@ -136,7 +138,7 @@ function BlocoModulo({ m }: { m: Modulo }) {
     try {
       await novoPiquete({ moduloId: m.id!, nome: nome.trim(), areaHa: num(area) ?? undefined, capim: capim.trim() || undefined });
       setNome(''); setArea(''); setCapim(''); setAberto(false);
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagarMod = async () => {
     if (!window.confirm(`Apagar o módulo "${m.nome}" e seus piquetes (com o histórico de entradas, saídas e satélite)? ${VAI_PARA_LIXEIRA}`)) return;
@@ -145,13 +147,13 @@ function BlocoModulo({ m }: { m: Modulo }) {
   const lot = lotacaoModulo(piquetes ?? [], ocupantes ?? [], m.areaHa);
   return (
     <div ref={caixa} style={{ borderLeft: '4px solid var(--verde-claro)', paddingLeft: 12, margin: '12px 0' }} data-testid="blocoModulo">
-      <div className="linha-lote"><b>{m.nome}</b><button className="remover" aria-label="Apagar módulo" onClick={apagarMod}>×</button></div>
+      <div className="linha-lote"><b>{m.nome}</b>{podeMudar && <button className="remover" aria-label="Apagar módulo" onClick={apagarMod}>×</button>}</div>
       <p className="mudo" style={{ margin: '2px 0 6px' }}>
         {m.sistema === 'continuo' ? 'Contínuo' : 'Rotacionado'}
         {m.diasOcupacao ? ` · ${m.diasOcupacao} dias ocupado` : ''}{m.diasDescanso ? ` · ${m.diasDescanso} de descanso` : ''}
         {lot.uaHa != null ? ` · ${fmtNum(lot.uaHa, 2)} UA/ha` : ''}{m.capacidadeUA ? ` (aguenta ${fmtNum(m.capacidadeUA, 2)})` : ''}
       </p>
-      {piquetes && <AreaDoModulo uso={uso} informar={ajustes ? undefined : () => { setAberto(false); setAjustes(true); }} />}
+      {piquetes && <AreaDoModulo uso={uso} informar={ajustes || !podeMudar ? undefined : () => { setAberto(false); setAjustes(true); }} />}
       {piquetes?.length === 0 && <p className="mudo">Sem piquetes.</p>}
       {piquetes?.map((p) => {
         const quem = ocupantes?.find((o) => o.piqueteId === p.id);
@@ -170,9 +172,9 @@ function BlocoModulo({ m }: { m: Modulo }) {
             <CampoTexto rotulo="Capim" valor={capim} aoMudar={setCapim} />
           </div>
           <PassouDaArea uso={uso} area={num(area)} />
-          <div className="botoes"><button className="btn pequeno" onClick={add}>Salvar piquete</button><button className="btn sec pequeno" onClick={() => setAberto(false)}>Cancelar</button></div>
+          <div className="botoes"><BotaoGravar className="btn pequeno" aoGravar={add}>Salvar piquete</BotaoGravar><button className="btn sec pequeno" onClick={() => setAberto(false)}>Cancelar</button></div>
         </div>
-      ) : (
+      ) : podeMudar && (
         <div className="botoes" style={{ marginTop: 8 }}>
           <button className="btn sec pequeno" onClick={() => setAberto(true)}>+ Piquete</button>
           <button className="btn sec pequeno" onClick={() => setAjustes(true)} data-testid="editarModulo">✏️ Editar módulo</button>
@@ -195,7 +197,7 @@ function FormModulo({ propriedadeId, fechar }: { propriedadeId: number; fechar: 
       await novoModulo({ propriedadeId, nome, areaHa: a });
       aviso('Módulo salvo. Agora cadastre os piquetes dele.');
       fechar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div data-testid="novoModulo">
@@ -203,7 +205,7 @@ function FormModulo({ propriedadeId, fechar }: { propriedadeId: number; fechar: 
       <CampoTexto rotulo="Nome do módulo" valor={nome} aoMudar={setNome} nome="moduloNome" placeholder="Ex.: Retiro de cima" />
       <CampoNumero rotulo="Área do módulo" valor={area} aoMudar={setArea} unidade="ha" nome="moduloArea"
         dica="A área total do módulo. A soma das áreas dos piquetes não vai poder passar disso." />
-      <div className="botoes"><button className="btn pequeno" onClick={salvar}>Salvar módulo</button><button className="btn sec pequeno" onClick={fechar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar className="btn pequeno" aoGravar={salvar}>Salvar módulo</BotaoGravar><button className="btn sec pequeno" onClick={fechar}>Cancelar</button></div>
     </div>
   );
 }
@@ -230,7 +232,7 @@ function AjustesModulo({ m, piquetes, fechar }: { m: Modulo; piquetes: Piquete[]
       });
       aviso('Módulo salvo.');
       fechar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div style={{ marginTop: 10 }} data-testid="formEditarModulo">
@@ -259,7 +261,7 @@ function AjustesModulo({ m, piquetes, fechar }: { m: Modulo; piquetes: Piquete[]
       )}
       <CampoNumero rotulo="Capacidade de suporte" valor={cap} aoMudar={setCap} unidade="UA/ha" nome="modCap"
         dica="Quantas UA (450 kg) por hectare este pasto aguenta. O app avisa quando a lotação passar disso." />
-      <div className="botoes"><button className="btn pequeno" onClick={salvar}>Salvar</button><button className="btn sec pequeno" onClick={fechar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar className="btn pequeno" aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec pequeno" onClick={fechar}>Cancelar</button></div>
     </div>
   );
 }

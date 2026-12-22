@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { db, excluirIngrediente } from '../db';
-import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
+import { AvisoNutricao, BotaoGravar, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { BotaoFoto } from '../components/Foto';
 import { useVeDinheiro } from '../nuvem/useNuvem';
 import { TIPOS, valorExtra, type CategoriaIngrediente, type TipoFormula } from '../nutricao';
 import type { LeituraRotulo } from '../../supabase/functions/_shared/foto';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 const CAMPOS = [
   ['ms', 'Matéria seca (MS)', '%'], ['pb', 'Proteína bruta (PB)', '%'], ['ndt', 'NDT (energia)', '%'],
@@ -63,9 +64,11 @@ export function IngredienteForm() {
     setLida(['Lido da foto' + (tipo ? `: ${tipo.toLowerCase()}` : '') + '.', r.observacao].filter(Boolean).join(' '));
   };
 
+  const [sumiu, setSumiu] = useState(false);
   useEffect(() => {
     if (!editando) return;
     db.ingredientes.get(idDaRota(id)).then((i) => {
+      setSumiu(!i);
       if (!i) return;
       setNome(i.nome); setUreia(!!i.ureia); setCategoria(i.categoria ?? 'ingrediente'); setConsumo(i.consumo ?? '');
       setV({ ms: br(i.ms), pb: br(i.pb), ndt: br(i.ndt), ca: br(i.ca), p: br(i.p), fb: br(valorExtra(i, 'fb')), cobre: br(valorExtra(i, 'cobre')), manganes: br(valorExtra(i, 'manganes')), sodio: br(valorExtra(i, 'sodio')), monensina: br(i.monensina), preco: br(i.preco), diasAlerta: br(i.diasAlerta ?? 7), ureiaTeor: br(i.ureiaTeor), consumoPct: '' });
@@ -91,7 +94,7 @@ export function IngredienteForm() {
     const pct = num(v.consumoPct);
     if (pct != null && (pct <= 0 || pct > 5)) return aviso('O consumo fica entre 0,01% e 5% do peso vivo.', true);
     try {
-      if (editando) await db.ingredientes.update(Number(id), dados);
+      if (editando) { if (!(await db.ingredientes.update(Number(id), dados)) && !(await db.ingredientes.get(Number(id)))) return setSumiu(true); }
       else await db.transaction('rw', db.ingredientes, db.formulas, async () => {
         const novo = (await db.ingredientes.add({ ...dados, criadoEm: Date.now() })) as number;
         if (pronto && criarFormula) {
@@ -104,13 +107,14 @@ export function IngredienteForm() {
       });
       aviso(!editando && pronto && criarFormula ? 'Produto salvo e já pronto para usar no trato.' : 'Ingrediente salvo.');
       nav(-1);
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagar = async () => {
     if (!window.confirm(`Apagar "${nome}" (com as compras e o estoque dele)? ${VAI_PARA_LIXEIRA}`)) return;
     if (await apagarComDesfazer(() => excluirIngrediente(Number(id)), `"${nome}" apagado.`)) nav(-1);
   };
 
+  if (sumiu) return (<><Topo titulo="Ingrediente" voltar /><main><p>Ingrediente não encontrado. Se foi apagado, veja na <Link to="/lixeira">Lixeira</Link>.</p></main></>);
   return (
     <>
       <Topo titulo={editando ? 'Ingrediente' : 'Novo ingrediente'} voltar />
@@ -153,7 +157,7 @@ export function IngredienteForm() {
           </>
         )}
         <CampoNumero rotulo="Avisar quando o estoque der para menos de" valor={v.diasAlerta} aoMudar={(x) => setV((s) => ({ ...s, diasAlerta: x }))} unidade="dias" />
-        <button className="btn largo" onClick={salvar}>Salvar ingrediente</button>
+        <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar ingrediente</BotaoGravar>
         {editando && <div className="botoes"><button className="btn perigo pequeno" onClick={apagar}>Apagar ingrediente</button></div>}
       </main>
     </>

@@ -16,6 +16,7 @@ import { esquecerPlanoDasFazendas, faltaPro, OfertaPro, usePlanoDaFazenda } from
 import { ArquivoBloqueado, BYTES_ASSINATURA, conferirXmlNota, EH_IMAGEM, tipoReal } from '../tipoArquivo';
 import { MAX_PDF } from '../pdfSeguro';
 import type { LeituraNota } from '../../supabase/functions/_shared/foto';
+import { mensagemDeErro } from '../erros';
 
 export type ViaNota = 'pdf' | 'xml' | 'ia';
 /** Foto da nota: o app redesenha a imagem (o que estiver escondido nela fica para trás); isto só evita travar. */
@@ -51,7 +52,7 @@ export function ImportarNota({ aoLer, para = 'compra' }: { aoLer: (d: DadosNota,
       setParaIA(null); setUsouIA(true); setOferta(false);
       aoLer(interpretarNota(notaDaIA(r)), 'ia');
     } catch (e) {
-      const m = (e as Error).message;
+      const m = mensagemDeErro(e);
       if (faltaPro(m)) { esquecerPlanoDasFazendas(); setParaIA({ imagem, motivo }); setOferta(true); }
       else setErro({ msg: m, bloqueado: false });
     }
@@ -98,7 +99,7 @@ export function ImportarNota({ aoLer, para = 'compra' }: { aoLer: (d: DadosNota,
       } else {
         throw new Error('Escolha o PDF da nota fiscal (ou o XML que veio junto no e-mail).');
       }
-    } catch (e) { setErro({ msg: (e as Error).message, bloqueado: e instanceof ArquivoBloqueado && e.perigo }); }
+    } catch (e) { setErro({ msg: mensagemDeErro(e), bloqueado: e instanceof ArquivoBloqueado && e.perigo }); }
     finally { setLendo(null); if (ref.current) ref.current.value = ''; }
   };
 

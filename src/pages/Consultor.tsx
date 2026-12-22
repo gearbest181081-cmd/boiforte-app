@@ -14,6 +14,7 @@ import {
 } from '../consultor';
 import type { TrocaConsultor } from '../../supabase/functions/_shared/consultor';
 import { acharPasso } from '../suporte';
+import { mensagemDeErro } from '../erros';
 
 /** Troca guardada no celular: com o ponto do vídeo de ajuda que a IA indicou (se indicou). */
 type Troca = TrocaConsultor & { video?: string | null };
@@ -76,7 +77,7 @@ export function Consultor() {
       if (!lerEmVozAlta(r.resposta, () => setLendo((x) => (x === i ? null : x)))) setLendo(null);
       setTimeout(() => resposta.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
     } catch (e) {
-      const m = (e as Error).message;
+      const m = mensagemDeErro(e);
       if (faltaPro(m)) { esquecerPlanoDasFazendas(); setSemPro(true); } else setErro(m);
     } finally {
       setPensando(false);

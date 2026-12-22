@@ -28,6 +28,13 @@ describe('datas faladas', () => {
     ['', null],
   ];
   for (const [t, e] of casos) it(`"${t}" → ${e}`, () => expect(lerDataFalada(t, HOJE)).toBe(e));
+  it('sem o ano, na virada: vale o dezembro que passou e o janeiro que vem', () => {
+    expect(lerDataFalada('20 de dezembro', '2027-01-05')).toBe('2026-12-20');
+    expect(lerDataFalada('28/12', '2027-01-05')).toBe('2026-12-28');
+    expect(lerDataFalada('15 do 1', '2026-12-22')).toBe('2027-01-15');
+    expect(lerDataFalada('15 de março', '2026-12-22')).toBe('2026-03-15');
+    expect(lerDataFalada('20 de dezembro de 2027', '2027-01-05')).toBe('2027-12-20');
+  });
   it('usa a primeira alternativa que é data', () => expect(melhorData('bom dia|ontem', HOJE)).toBe('2026-11-22'));
 });
 
@@ -38,6 +45,8 @@ describe('texto falado', () => {
   it('só dígitos', () => {
     expect(textoFalado('1 2 3 4 5 6', 'digitos')).toBe('123456');
     expect(textoFalado('um dois três quatro cinco seis', 'digitos')).toBe('123456');
+    expect(textoFalado('nove meia meia um', 'digitos')).toBe('9661');
+    expect(textoFalado('ab meia dois', 'codigo')).toBe('AB62');
   });
 });
 

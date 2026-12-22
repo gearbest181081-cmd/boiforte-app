@@ -10,6 +10,7 @@ import { aceiteLocal } from '../legal/aceite';
 import { EMPRESA, FORNECEDORES } from '../legal/empresa';
 import { compartilharArquivo } from '../exportar';
 import { LinksDocs } from '../components/Documento';
+import { mensagemDeErro } from '../erros';
 
 /** Pedidos da LGPD (art. 18), em palavras simples. O servidor aceita só estes tipos. */
 export const TIPOS_LGPD: { id: string; nome: string; dica: string }[] = [
@@ -66,12 +67,12 @@ export function MeusDados() {
       setTexto('');
       aviso(`Pedido recebido. Protocolo ${r.protocolo}.`);
       carregar();
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
 
   const verDados = async () => {
     setOcupado(true);
-    try { setDados(await meusDados()); } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    try { setDados(await meusDados()); } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const baixarDados = async () => {
     if (!dados) return;

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { BoiForteDB, usarBanco, db, criarLote, registrarCompraLote, registrarSaida, desfazerSaida, salvarEventoSanitario, concluirEventoSanitario, excluirEventoSanitario, garantirLembretesPadrao, excluirLote, exportarBackup, importarBackup } from './db';
+import { BoiForteDB, usarBanco, db, criarLote, registrarCompraLote, registrarSaida, desfazerSaida, salvarEventoSanitario, concluirEventoSanitario, lancarAplicacao, excluirEventoSanitario, garantirLembretesPadrao, excluirLote, exportarBackup, importarBackup } from './db';
 
 let n = 0;
 beforeEach(async () => { usarBanco(new BoiForteDB('t3-' + n++)); });
@@ -45,6 +45,8 @@ describe('sanidade no banco', () => {
     const ag = await salvarEventoSanitario({ loteId: id, data: '2026-11-20', feito: false, tipo: 'vermifugo', produto: 'Ivermectina', custo: 300, carenciaDias: 35, repetirDias: 90 });
     expect(await db.lancamentos.count()).toBe(0);
     await concluirEventoSanitario(ag, '2026-11-21');
+    // toque duplo (ou outro celular): não conclui de novo nem agenda outra dose
+    await expect(concluirEventoSanitario(ag, '2026-11-21')).rejects.toThrow('já foi marcada');
     const ls = await db.lancamentos.toArray();
     expect(ls).toHaveLength(1);
     expect(ls[0]).toMatchObject({ categoria: 'sanidade', valor: 300, loteId: id });
@@ -55,6 +57,17 @@ describe('sanidade no banco', () => {
     await excluirEventoSanitario(ag);
     expect(await db.lancamentos.count()).toBe(0);
   });
+  it('aplicação lançada com repetição agenda a próxima junto; data futura só como agendamento', async () => {
+    const id = await lote();
+    const ev = { loteId: id, data: '2026-11-20', feito: true, tipo: 'vermifugo' as const, produto: 'Doramectina', custo: 200, repetirDias: 90 };
+    await lancarAplicacao(ev, '2026-11-20');
+    expect((await db.sanidade.toArray()).map((e) => [e.data, e.feito])).toEqual([['2026-11-20', true], ['2027-02-18', false]]);
+    expect((await db.lancamentos.where('origem').equals('sanidade').toArray()).map((l) => l.valor)).toEqual([200]);
+    await expect(lancarAplicacao(ev, '2026-11-19')).rejects.toThrow('ainda não chegou');
+    await lancarAplicacao({ ...ev, feito: false, data: '2027-03-01' }, '2026-11-20'); // agendar no futuro pode
+    expect(await db.sanidade.count()).toBe(3);
+  });
+
   it('lembretes padrão uma vez só', async () => {
     await garantirLembretesPadrao();
     await garantirLembretesPadrao();

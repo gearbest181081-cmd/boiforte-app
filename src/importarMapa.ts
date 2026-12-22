@@ -49,7 +49,7 @@ function texto(xml: string): string {
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/<[^>]+>/g, '')
     .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e: string) => {
-      if (e[0] === '#') { const c = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return Number.isFinite(c) ? String.fromCodePoint(c) : m; }
+      if (e[0] === '#') { const c = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : m; }
       return ENTIDADES[e.toLowerCase()] ?? m;
     })
     .trim();
@@ -108,7 +108,8 @@ export function textoDoArquivo(bytes: Uint8Array): string {
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     let arqs: Record<string, Uint8Array>;
     try {
-      arqs = unzipSync(bytes, { filter: (f) => /\.kml$/i.test(f.name) && f.originalSize <= MAX_ARQUIVO_MAPA });
+      let total = 0; // muitos KML dentro de um KMZ pequeno não podem encher a memória do celular
+      arqs = unzipSync(bytes, { filter: (f) => /\.kml$/i.test(f.name) && f.originalSize <= MAX_ARQUIVO_MAPA && (total += f.originalSize) <= 2 * MAX_ARQUIVO_MAPA });
     } catch { throw new ErroMapa('Não consegui abrir este KMZ.'); }
     const nomes = Object.keys(arqs);
     const kml = nomes.find((n) => /(^|\/)doc\.kml$/i.test(n)) ?? nomes[0];

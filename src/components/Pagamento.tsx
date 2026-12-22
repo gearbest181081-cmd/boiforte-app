@@ -17,6 +17,7 @@ import {
   numeroLimpo, orcamento, PRECO_PESSOA, telefoneLimpo, validadeCartao, valorMes, type Escolha, type FormaId, type PlanoId, type PrazoId,
 } from '../../supabase/functions/_shared/cobranca';
 import { Opcoes, useAviso } from './ui';
+import { mensagemDeErro } from '../erros';
 
 // ---------- campos ----------
 function Campo({ rotulo, valor, aoMudar, dica, ...resto }: {
@@ -180,7 +181,7 @@ export function EscolherPlano({ a, inicial, usarJaInicial = false, botao, aoConc
       aviso(r.mensagem);
       aoConcluir(r);
     } catch (e) {
-      setErro((e as Error).message);
+      setErro(mensagemDeErro(e));
     } finally { setOcupado(false); }
   };
 
@@ -337,7 +338,7 @@ export function TrocarCartao({ aoConcluir }: { aoConcluir: (r: RespostaPagamento
       setCartao(CARTAO_VAZIO);
       aviso(r.mensagem);
       aoConcluir(r);
-    } catch (e) { setErro((e as Error).message); } finally { setOcupado(false); }
+    } catch (e) { setErro(mensagemDeErro(e)); } finally { setOcupado(false); }
   };
   return (
     <div className="cartao" data-testid="trocarCartao">

@@ -9,10 +9,13 @@ import { documentoPassaporte, fmtSisbov, listaUe, montarPassaporte, situacaoUe, 
 import { numeroGta, outroLadoGta, sisbovValido, type AnimalId } from '../rastreabilidade';
 import { TIPOS_SANIDADE } from '../sanidade';
 import { compartilharArquivo, gerarPdf, linkWhatsApp } from '../exportar';
-import { CampoData, CampoEscolha, CampoTexto, Indicador, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoTexto, Indicador, Topo, useAviso } from '../components/ui';
 import { idadeDias, idadeTexto } from '../cria';
 import { usePapel } from '../nuvem/useNuvem';
 import { ErroValidacao } from '../validar';
+import { mensagemDeErro } from '../erros';
+import { idDaRota } from '../navegacao';
+import { estaNoLote } from '../cabecas';
 
 const ICONE = { bom: '✅', atencao: '⚠️', ruim: '⛔' } as const;
 const MAX_LISTA = 150;
@@ -44,17 +47,22 @@ export function Passaportes() {
   const onde = busca.get('lote') ? `l${busca.get('lote')}` : busca.get('grupo') ? `g${busca.get('grupo')}` : '';
   const verSaidos = busca.get('saidos') === '1';
 
-  const linhas = useMemo(() => {
+  // as contas de cada animal são feitas uma vez; digitar na busca só filtra (com muitos animais a tela travava)
+  const todas = useMemo(() => {
     if (!dados) return [];
-    const t = texto.trim().toLowerCase().replace(/\s/g, '');
+    const lotes = new Map(dados.lotes.map((l) => [l.id, l]));
     return dados.animais
       .filter((a) => (a.qtd ?? 1) === 1)
-      .filter((a) => verSaidos || (a.ativo && !a.saida))
+      .filter((a) => verSaidos || estaNoLote(a, a.loteId != null ? lotes.get(a.loteId) : null))
       .filter((a) => !onde || (onde[0] === 'l' ? a.loteId === Number(onde.slice(1)) : a.grupoId === Number(onde.slice(1))))
-      .filter((a) => !t || a.brinco.toLowerCase().replace(/\s/g, '').includes(t) || (a.sisbov ?? '').includes(t) || (a.chip ?? '').toLowerCase().includes(t) || (a.nome ?? '').toLowerCase().includes(t))
       .map((a) => montarPassaporte({ ...dados, animal: a }, { comPesos: false }))
       .sort((x, y) => x.animal.brinco.localeCompare(y.animal.brinco, 'pt-BR', { numeric: true }));
-  }, [dados, texto, onde, verSaidos]);
+  }, [dados, onde, verSaidos]);
+  const linhas = useMemo(() => {
+    const t = texto.trim().toLowerCase().replace(/\s/g, '');
+    const tem = (v?: string) => !!v && v.toLowerCase().replace(/\s/g, '').includes(t);
+    return t ? todas.filter(({ animal: a }) => tem(a.brinco) || tem(a.sisbov) || tem(a.chip) || tem(a.nome)) : todas;
+  }, [todas, texto]);
 
   if (!dados) return <Topo titulo="Passaporte do boi" />;
   const mudarOnde = (v: string) => {
@@ -74,7 +82,7 @@ export function Passaportes() {
       const prop = linhas.find((p) => p.prop)?.prop ?? null;
       const l = listaUe(nomeOnde, linhas, prop, hojeISO());
       await baixarPdf(l.titulo, l.subtitulo, l.blocos, l.nomeArquivo, aviso);
-    } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
 
   return (
@@ -117,7 +125,7 @@ export function Passaportes() {
               <p className="mudo" style={{ margin: 0 }}>
                 {p.animal.sisbov ? `SISBOV ${fmtSisbov(p.animal.sisbov)}` : 'Sem SISBOV'}
                 {p.lote ? ` · lote ${p.lote.nome}` : p.grupo ? ` · grupo ${p.grupo.nome}` : ''}
-                {p.saiu ? ` · saiu ${fmtData(p.animal.saida)}` : ''}
+                {p.saiu ? ` · saiu${p.saida ? ` ${fmtData(p.saida)}` : ''}` : ''}
               </p>
             </Link>
           );
@@ -135,18 +143,19 @@ export function PassaporteAnimal() {
   const dados = useDados();
   const aviso = useAviso();
   const [ocupado, setOcupado] = useState(false);
-  const animal = dados?.animais.find((a) => a.id === Number(id));
+  const animal = dados?.animais.find((a) => a.id === idDaRota(id));
   const p = useMemo(() => (dados && animal ? montarPassaporte({ ...dados, animal }) : null), [dados, animal]);
   if (!dados) return <Topo titulo="Passaporte do boi" />;
   if (!animal || !p) return (<><Topo titulo="Passaporte do boi" /><main><p>Animal não encontrado.</p><Link to="/passaporte" className="btn sec largo">Ver os animais</Link></main></>);
   const s = situacaoUe(p);
   const hoje = hojeISO();
-  const idade = idadeDias(animal, hoje);
+  const idade = idadeDias(animal, p.saida ?? hoje);
   const ultimo = p.pesos[p.pesos.length - 1];
 
   const pdf = async () => {
     setOcupado(true);
-    try { const d = documentoPassaporte(p, hoje); await baixarPdf(d.titulo, d.subtitulo, d.blocos, d.nomeArquivo, aviso); } finally { setOcupado(false); }
+    try { const d = documentoPassaporte(p, hoje); await baixarPdf(d.titulo, d.subtitulo, d.blocos, d.nomeArquivo, aviso); }
+    catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const whats = () => window.open(linkWhatsApp(documentoPassaporte(p, hoje).resumo), '_blank', 'noopener');
 
@@ -157,8 +166,8 @@ export function PassaporteAnimal() {
         <div className={`alerta ${s.nivel}`} data-testid="situacaoUe">
           <span className="ic">🛂</span>
           <div>
-            <b>{p.saiu ? `Saiu do rebanho em ${fmtData(animal.saida)}` : s.nivel === 'bom' ? 'Apto para o abate da União Europeia' : s.nivel === 'atencao' ? `Fica apto em ${fmtData(p.aptoEm)}` : `Ainda não apto: ${s.texto}`}</b>
-            {s.nivel === 'bom' ? 'Pela conferência do app. O frigorífico e a certificadora fazem a conferência oficial.' : s.nivel === 'atencao' ? 'Só falta completar os prazos marcados abaixo.' : 'Resolva os itens com ⛔ abaixo. Toque no item para ir aonde se resolve.'}
+            <b>{p.saiu ? `Saiu do rebanho${p.saida ? ` em ${fmtData(p.saida)}` : ''}` : s.nivel === 'bom' ? 'Apto para o abate da União Europeia' : s.nivel === 'atencao' ? `Fica apto em ${fmtData(p.aptoEm)}` : `Ainda não apto: ${s.texto}`}</b>
+            {p.saiu ? 'Abaixo, a conferência do dia da saída.' : s.nivel === 'bom' ? 'Pela conferência do app. O frigorífico e a certificadora fazem a conferência oficial.' : s.nivel === 'atencao' ? 'Só falta completar os prazos marcados abaixo.' : 'Resolva os itens com ⛔ abaixo. Toque no item para ir aonde se resolve.'}
           </div>
         </div>
         <div className="botoes">
@@ -233,7 +242,7 @@ export function PassaporteAnimal() {
 function LinhaUe({ i, p }: { i: ItemUe; p: P }) {
   const propId = p.prop?.id;
   const destino = i.onde === 'documentos' ? (propId ? `/fazenda/${propId}/documentos` : '/fazenda')
-    : i.onde === 'gta' ? `/rastreabilidade/gta/nova${propId ? `?fazenda=${propId}` : ''}`
+    : i.onde === 'gta' ? (p.gtaEntrada ? `/rastreabilidade/gta/${p.gtaEntrada.id}` : `/rastreabilidade/gta/nova${propId ? `?fazenda=${propId}` : ''}`)
       : i.onde === 'sanidade' ? (p.lote ? `/lotes/${p.lote.id}?aba=saude` : p.animal.grupoId != null ? `/cria/animal/${p.animal.id}` : '/sanidade')
         : '#identificacao';
   const conteudo = (
@@ -244,7 +253,7 @@ function LinhaUe({ i, p }: { i: ItemUe; p: P }) {
   );
   const estilo = { display: 'flex', gap: 10, padding: '12px 14px', borderBottom: '1px solid var(--borda)', textDecoration: 'none', color: 'inherit' } as const;
   // Já em dia e sem nada a ver: não precisa levar a lugar nenhum.
-  if (i.nivel === 'bom' && i.onde !== 'gta') return <div style={estilo} data-testid={`ue-${i.chave}`} data-nivel={i.nivel}>{conteudo}</div>;
+  if (i.nivel === 'bom' && !(i.onde === 'gta' && p.gtaEntrada)) return <div style={estilo} data-testid={`ue-${i.chave}`} data-nivel={i.nivel}>{conteudo}</div>;
   if (destino === '#identificacao') return <a href="#identificacao" onClick={(e) => { e.preventDefault(); document.getElementById('identificacao')?.scrollIntoView({ behavior: 'smooth' }); }} style={estilo} data-testid={`ue-${i.chave}`} data-nivel={i.nivel}>{conteudo}</a>;
   return <Link to={destino} style={estilo} data-testid={`ue-${i.chave}`} data-nivel={i.nivel}>{conteudo}</Link>;
 }
@@ -282,7 +291,7 @@ function Identificacao({ a }: { a: AnimalId }) {
       });
       aviso('Identificação salva.');
       setAbrir(false);
-    } catch (e) { aviso(e instanceof ErroValidacao ? e.message : 'Não consegui salvar.', true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
 
   return (
@@ -309,7 +318,7 @@ function Identificacao({ a }: { a: AnimalId }) {
             <CampoData rotulo="Chegou na fazenda" valor={f.entrada} aoMudar={m('entrada')} nome="entradaPassaporte" dica="Só para animal comprado." />
           </div>
           <div className="botoes">
-            <button className="btn" onClick={salvar}>Salvar</button>
+            <BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar>
             <button className="btn sec" onClick={() => setAbrir(false)}>Cancelar</button>
           </div>
         </>}

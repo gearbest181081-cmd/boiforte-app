@@ -3,7 +3,7 @@
 // e o aceite feito sem sinal, que sobe quando a internet voltar.
 import { useEffect, useState } from 'react';
 import { VERSAO_LEGAL } from './documentos';
-import { aceitarTermosNoServidor, faltaNoServidor, meuAceite, registrarAcesso, type Conta } from '../nuvem/cliente';
+import { aceitarTermosNoServidor, meuAceite, registrarAcesso, type Conta } from '../nuvem/cliente';
 
 const CHAVE = 'boiforte-termos-aceitos';
 const CHAVE_ACESSO = 'boiforte-acesso-registrado';
@@ -51,13 +51,8 @@ export async function aceitarAgora(usuario: string): Promise<'enviado' | 'guarda
     await aceitarTermosNoServidor(VERSAO_LEGAL, em);
     guardarAceite(usuario, true, em);
     return 'enviado';
-  } catch (e) {
-    if (!faltaNoServidor(e) && !/Sem internet|Failed to fetch|network/i.test((e as Error)?.message ?? '')) {
-      // O servidor recusou (ex.: versão que ele não conhece). Fica guardado para tentar de novo depois.
-      // eslint-disable-next-line no-console
-      console.warn('aceite', (e as Error)?.message);
-    }
-    return 'guardado';
+  } catch {
+    return 'guardado'; // sem sinal ou o servidor recusou: tenta de novo depois
   }
 }
 

@@ -17,6 +17,21 @@ describe('relatório da balança', () => {
     expect(r.pesos).toEqual([{ brinco: 'A1', peso: 330 }, { brinco: 'A2', peso: 321.4 }]);
   });
 
+  it('título "Relatório de peso" em cima não vira cabeçalho (o brinco entrava como peso)', () => {
+    const r = lerRelatorioLinhas([['Relatório de peso'], ['Fazenda Boa Vista', 'Lista de peso dos animais'], ['Brinco', 'Peso', 'Data'], [101, 352, null], [102, 318, null], [103, 401.5, null]], HOJE);
+    expect(r.pesos).toEqual([{ brinco: '101', peso: 352 }, { brinco: '102', peso: 318 }, { brinco: '103', peso: 401.5 }]);
+  });
+
+  it('coluna com a unidade "kg" e sem cabeçalho: não perde o primeiro animal', () => {
+    const r = lerRelatorioLinhas([['101', '352,5', 'kg'], ['102', '318,0', 'kg']], HOJE);
+    expect(r.pesos).toEqual([{ brinco: '101', peso: 352.5 }, { brinco: '102', peso: 318 }]);
+  });
+
+  it('peso com três casas e ponto ("352.500") é 352,5 kg', () => {
+    expect(lerRelatorioLinhas([['Brinco', 'Peso'], ['1', '352.500'], ['2', '98.250']], HOJE).pesos).toEqual([{ brinco: '1', peso: 352.5 }, { brinco: '2', peso: 98.3 }]);
+    expect(lerRelatorioLinhas([['A1', '352.500'], ['A2', '401.000']], HOJE).pesos).toEqual([{ brinco: 'A1', peso: 352.5 }, { brinco: 'A2', peso: 401 }]);
+  });
+
   it('só o EID, sem brinco visual', () => {
     const r = lerRelatorioLinhas([['EID', 'Weight'], ['982000123456789', '410.5']], HOJE);
     expect(r.pesos).toEqual([{ brinco: '982000123456789', peso: 410.5 }]);

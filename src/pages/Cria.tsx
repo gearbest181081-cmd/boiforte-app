@@ -10,11 +10,12 @@ import {
 } from '../cria';
 import { desfazerDesmama, lotacaoDaCria } from '../criaDb';
 import { fmtData, fmtKg, fmtNum, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoTexto, Entrada, Indicador, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoTexto, Entrada, Indicador, Opcoes, Topo, useAviso } from '../components/ui';
 import { BotaoFoto } from '../components/Foto';
 import { carregarTudo, custoCriaPeriodo } from '../hooks';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 import { rs } from './Nutricao';
+import { mensagemDeErro } from '../erros';
 
 /** Tudo da Cria de uma vez (as telas fazem as contas a partir daqui). */
 export async function carregarCria() {
@@ -30,6 +31,7 @@ type Aba = 'rebanho' | 'reproducao' | 'desmama' | 'indices' | 'decisoes';
 
 export function Cria() {
   const d = useCria();
+  const papel = usePapel();
   const [aba, setAba] = useState<Aba>(() => (sessionStorage.getItem('cria-aba') as Aba) || 'rebanho');
   const mudar = (a: Aba) => { setAba(a); try { sessionStorage.setItem('cria-aba', a); } catch { /* sem armazenamento */ } };
   if (!d) return <Topo titulo="Cria" />;
@@ -47,10 +49,12 @@ export function Cria() {
           <Indicador rotulo="Touros" valor={conta('touro')} />
           <Indicador rotulo="Bezerros" valor={conta('bezerro')} />
         </div>
-        <div className="botoes">
-          <Link to="/cria/evento/parto" className="btn">Lançar parto</Link>
-          <Link to="/cria/pesar" className="btn sec">Pesar</Link>
-        </div>
+        {papel !== 'consultor' && (
+          <div className="botoes">
+            <Link to="/cria/evento/parto" className="btn">Lançar parto</Link>
+            <Link to="/cria/pesar" className="btn sec">Pesar</Link>
+          </div>
+        )}
         <div className="abas-rolagem">
           <Opcoes valor={aba} aoMudar={mudar} opcoes={[
             { valor: 'rebanho', rotulo: 'Rebanho' }, { valor: 'reproducao', rotulo: 'Reprodução' }, { valor: 'desmama', rotulo: 'Desmama' },
@@ -100,7 +104,7 @@ function Rebanho({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
       })}
       <div className="botoes">
         {podeGrupo && <Link to="/cria/grupo/novo" className="btn sec">+ Grupo de manejo</Link>}
-        <Link to="/cria/animal/novo" className="btn sec">+ Animal</Link>
+        {papel !== 'consultor' && <Link to="/cria/animal/novo" className="btn sec">+ Animal</Link>}
       </div>
 
       <h2>Animais</h2>
@@ -162,12 +166,14 @@ function Reproducao({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
         <Indicador rotulo="Vazias" valor={vazias.length} />
         <Indicador rotulo="Cobertas na estação" valor={cobertas} sub={est ? est.nome : 'sem estação'} />
       </div>
-      <div className="grade" style={{ marginBottom: 12 }}>
-        <Link to="/cria/evento/cobertura" className="btn sec">Monta ou IA</Link>
-        <Link to="/cria/evento/diagnostico" className="btn sec">Diagnóstico</Link>
-        <Link to="/cria/evento/parto" className="btn sec">Parto</Link>
-        <Link to="/cria/evento/aborto" className="btn sec">Aborto</Link>
-      </div>
+      {papel !== 'consultor' && (
+        <div className="grade" style={{ marginBottom: 12 }}>
+          <Link to="/cria/evento/cobertura" className="btn sec">Monta ou IA</Link>
+          <Link to="/cria/evento/diagnostico" className="btn sec">Diagnóstico</Link>
+          <Link to="/cria/evento/parto" className="btn sec">Parto</Link>
+          <Link to="/cria/evento/aborto" className="btn sec">Aborto</Link>
+        </div>
+      )}
 
       <h2>Estação de monta</h2>
       {d.estacoes.length === 0 && <p className="mudo">Nenhuma estação cadastrada. Com ela o app sabe se a vaca pariu na época certa.</p>}
@@ -195,7 +201,7 @@ function FormEstacao({ fechar, aviso }: { fechar: () => void; aviso: (m: string,
   const salvar = async () => {
     if (fim <= inicio) return aviso('O fim precisa ser depois do início.', true);
     try { await db.estacoes.add({ nome: nome.trim(), inicio, fim, metodo, criadoEm: Date.now() }); aviso('Estação salva.'); fechar(); }
-    catch (e) { aviso((e as Error).message, true); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div className="cartao">
@@ -207,7 +213,7 @@ function FormEstacao({ fechar, aviso }: { fechar: () => void; aviso: (m: string,
       <CampoEscolha rotulo="Como vai ser" nome="estMetodo" valor={metodo} aoMudar={(v) => setMetodo(v as typeof metodo)}>
         {Object.entries(METODOS_MONTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </CampoEscolha>
-      <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={fechar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec" onClick={fechar}>Cancelar</button></div>
     </div>
   );
 }
@@ -222,7 +228,7 @@ function AbaDesmama({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
   const pode = papel !== 'vaqueiro' && papel !== 'consultor';
   const desfazer = async (id: number) => {
     if (!window.confirm('Desfazer esta desmama? Os bezerros voltam para a Cria e o lote criado é apagado.')) return;
-    try { await desfazerDesmama(id); aviso('Desmama desfeita.'); } catch (e) { aviso((e as Error).message, true); }
+    try { await desfazerDesmama(id); aviso('Desmama desfeita.'); } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <>

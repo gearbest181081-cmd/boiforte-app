@@ -7,10 +7,12 @@ import { MenuFuncoes, useRolarAoAbrir } from '../components/MenuFuncoes';
 import { BotaoExemplo, BotaoSairDoExemplo } from '../components/Exemplo';
 import { useParada } from '../components/AvisoAssinatura';
 import { apagarTodosOsDados, trocarPeloArquivo } from '../lixeira';
-import { desligarFazenda, fazendaLigada } from '../nuvem/sinc';
+import { desligarFazenda, fazendaLigada, mudancasSemEnviar } from '../nuvem/sinc';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { useSouAdmin } from '../nuvem/useAdmin';
-import { CampoNumero, mostrarDicaMicDeNovo, num, numReais, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoNumero, mostrarDicaMicDeNovo, num, numReais, Topo, useAviso } from '../components/ui';
+import { limparRastros, RASTROS_DA_FAZENDA } from '../nuvem/rastros';
+import { ERRO_SEM_ESPACO, semEspaco } from '../erros';
 
 export function Mais() {
   const parada = useParada(); // assinatura parada: sem o cartão do exemplo
@@ -54,16 +56,19 @@ export function Mais() {
       aviso('Cópia restaurada. O que estava antes ficou na Lixeira.');
       nav('/');
     } catch (e) {
-      aviso((e as Error).name === 'ErroValidacao' ? (e as Error).message : 'Não consegui ler este arquivo.', true);
+      aviso((e as Error).name === 'ErroValidacao' ? (e as Error).message : semEspaco(e) ? ERRO_SEM_ESPACO : 'Não consegui ler este arquivo.', true);
     }
   };
 
   const apagarTudo = async () => {
     const ligada = await fazendaLigada();
     const copia = 'Fica uma cópia de tudo na Lixeira (aqui no Menu), para voltar se foi sem querer.';
-    if (!window.confirm(ligada ? `Apagar os dados SÓ deste celular? Na nuvem continuam guardados, e o celular é desligado da fazenda. ${copia}` : `Apagar TODOS os dados do BoiForteApp deste celular? ${copia}`)) return;
+    const falta = await mudancasSemEnviar();
+    const semNuvem = falta ? ` ATENÇÃO: ${falta === 1 ? '1 mudança ainda não foi' : `${falta} mudanças ainda não foram`} para a nuvem (só ficam nessa cópia).` : '';
+    if (!window.confirm(ligada ? `Apagar os dados SÓ deste celular? Na nuvem continuam guardados, e o celular é desligado da fazenda.${semNuvem} ${copia}` : `Apagar TODOS os dados do BoiForteApp deste celular? ${copia}`)) return;
     await desligarFazenda();
     await apagarTodosOsDados();
+    await limparRastros(RASTROS_DA_FAZENDA);
     aviso('Dados apagados. A cópia está na Lixeira.');
     nav('/');
   };
@@ -179,7 +184,7 @@ function Mercado() {
         <CampoNumero rotulo="Preço da @" valor={vA} aoMudar={setArroba} unidade="R$" nome="precoArroba" />
         <CampoNumero rotulo="Rendimento de carcaça" valor={vR} aoMudar={setRend} unidade="%" nome="rendimento" />
       </div>
-      <button className="btn sec pequeno" onClick={salvar}>Salvar</button>
+      <BotaoGravar className="btn sec pequeno" aoGravar={salvar}>Salvar</BotaoGravar>
     </div>
   );
 }
@@ -208,7 +213,7 @@ function ConfigFinanceira() {
         <CampoNumero rotulo="Juros do dinheiro" valor={vO} aoMudar={setOp} unidade="% ao mês" nome="oportunidadeMes" />
         <CampoNumero rotulo="Comissão de venda" valor={vC} aoMudar={setCom} unidade="%" nome="comissaoVenda" />
       </div>
-      <button className="btn sec pequeno" onClick={salvar}>Salvar</button>
+      <BotaoGravar className="btn sec pequeno" aoGravar={salvar}>Salvar</BotaoGravar>
     </div>
   );
 }

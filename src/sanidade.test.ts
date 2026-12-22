@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emCarencia, liberacaoAbate, pendenciasSanidade, proximaData } from './sanidade';
+import { emCarencia, eventosSanidadeAtivos, liberacaoAbate, pendenciasSanidade, proximaData } from './sanidade';
 
 const ev = [
   { loteId: 1, data: '2026-11-01', feito: true, produto: 'Ivermectina 3,15%', tipo: 'vermifugo' as const, carenciaDias: 122 },
@@ -25,5 +25,14 @@ describe('sanidade', () => {
   it('próxima data do lembrete anual', () => {
     expect(proximaData({ titulo: '', mes: 5, dia: 31, antecedenciaDias: 0 }, '2026-11-19')).toBe('2027-05-31');
     expect(proximaData({ titulo: '', mes: 2, dia: 30, antecedenciaDias: 0 }, '2026-11-19')).toBe('2027-02-28');
+  });
+  it('dose marcada de animal: vale na Cria e no lote; vendido, morto ou de lote encerrado não cobra mais', () => {
+    const dose = (animalId: number) => ({ animalId, data: '2026-11-20', feito: false, produto: 'Vacina', tipo: 'vacina' as const });
+    const animais = [
+      { id: 1, brinco: 'A1', grupoId: 5, ativo: true }, { id: 2, brinco: 'A2', grupoId: 5, ativo: false, saida: '2026-11-10' },
+      { id: 3, brinco: 'A3', grupoId: null, loteId: 7, ativo: true }, { id: 4, brinco: 'A4', grupoId: null, loteId: 8, ativo: true },
+    ];
+    const r = eventosSanidadeAtivos([1, 2, 3, 4].map(dose), [{ id: 7, nome: 'L' }, { id: 8, nome: 'V', encerrado: true }], [{ id: 5, nome: 'Vacas' }], animais);
+    expect(r.map((e) => e.nomeLote)).toEqual(['animal A1', 'animal A3']);
   });
 });

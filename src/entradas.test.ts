@@ -5,7 +5,8 @@ import { restaurar } from './lixeira';
 import { acrescentarAnimais, desfazerEntrada, lancarCompraEntrada, cabecasNaData, pesoJuntado } from './entradas';
 import { periodos, resumo, somaDias } from './calc';
 import { cabecasNoDia, custosAntesDepois, dreLote, gmdNoPeriodo } from './financeiro';
-import { montarInfo, cabecasDoTrato } from './hooks';
+import { montarInfo } from './hooks';
+import { cabecasDoTrato } from './trato';
 import { trechosDeFase } from './fases';
 
 let n = 0;

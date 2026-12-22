@@ -135,3 +135,14 @@ export const VAQUEIRO_LE = ['propriedades', 'modulos', 'piquetes', 'lotes', 'ani
 export const VAQUEIRO_GRAVA = ['animais', 'pesagens', 'fornecimentos', 'movimentos', 'sanidade', 'lotes', 'lancamentos', 'anotacoes', 'ocupacoes', 'reproducao', 'pesosCria'] as const;
 // Cria: o vaqueiro lança nascimento (animais), cobertura/diagnóstico/parto (reproducao) e pesagem dos bezerros (pesosCria).
 // Grupos, estação de monta e desmama (que cria lote) ficam com dono e gerente.
+
+/**
+ * O papel pode gravar nesta tabela? null = pode; texto = o motivo, para a pessoa.
+ * Quem decide é o servidor (enviar_alteracoes). No celular isto evita que uma mudança que ele recusaria fique só neste
+ * aparelho, parada na fila para sempre e segurando a versão certa que vem da nuvem.
+ */
+export function recusaDoPapel(papel: string | null | undefined, tabela: string): string | null {
+  if (papel === 'consultor') return 'Seu acesso é só para ver. Peça ao dono ou ao gerente para mudar.';
+  if (papel === 'vaqueiro' && !(VAQUEIRO_GRAVA as readonly string[]).includes(tabela)) return 'Seu acesso não muda isto. Peça ao dono ou ao gerente.';
+  return null;
+}

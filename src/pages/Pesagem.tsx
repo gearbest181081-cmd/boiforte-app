@@ -10,8 +10,11 @@ import { BotaoFoto } from '../components/Foto';
 import { BotaoRelatorioBalanca } from '../components/RelatorioBalanca';
 import type { RelatorioLido } from '../relatorioBalanca';
 import type { LeituraBalanca, LeituraBalancaLote } from '../../supabase/functions/_shared/foto';
+import { estaNoLote } from '../cabecas';
+import { juntarBrincos, PESO_MAX, PESO_MIN, type LinhaPeso } from '../pesagem';
+import { mensagemDeErro } from '../erros';
 
-type Linha = { brinco: string; peso: string };
+type Linha = LinhaPeso;
 
 export function Pesagem() {
   const { loteId } = useParams();
@@ -32,6 +35,7 @@ export function Pesagem() {
   const [linhas, setLinhas] = useState<Linha[]>([{ brinco: '', peso: '' }]);
   const [obs, setObs] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const loteDasLinhas = useRef<number>(); // de qual lote é a lista na tela
 
   useEffect(() => { if (loteId) setSel(Number(loteId)); }, [loteId]);
   useEffect(() => {
@@ -43,11 +47,15 @@ export function Pesagem() {
   // Lote por cabeça: já traz os brincos cadastrados para só preencher o peso.
   useEffect(() => {
     if (lote?.controle === 'individual' && animais && animais.length) {
-      setLinhas(animais.filter((a) => a.ativo).sort((a, b) => a.brinco.localeCompare(b.brinco, 'pt-BR', { numeric: true })).map((a) => ({ brinco: a.brinco, peso: '' })));
-    } else if (lote) {
+      const brincos = animais.filter((a) => a.loteId === lote.id && estaNoLote(a)).map((a) => a.brinco);
+      const mesmoLote = loteDasLinhas.current === lote.id;
+      loteDasLinhas.current = lote.id;
+      setLinhas((ls) => juntarBrincos(mesmoLote ? ls : [], brincos));
+    } else if (lote && loteDasLinhas.current !== lote.id) {
+      loteDasLinhas.current = lote.id;
       setLinhas([{ brinco: '', peso: '' }]);
     }
-  }, [lote?.id, animais?.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lote?.id, animais]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const anterior = useMemo(() => (pesagens ? resumo(pontosDoLote(pesagens, lote)) : null), [pesagens, lote]);
   const pesosValidos = linhas.map((l) => num(l.peso)).filter((x): x is number => x != null && x > 0);
@@ -161,6 +169,9 @@ export function Pesagem() {
   const salvar = async () => {
     if (!lote) return aviso('Escolha o lote.', true);
     if (lote.dataEntrada && data < lote.dataEntrada) return aviso('A data da pesagem é antes da entrada do lote.', true);
+    if (data > hojeISO()) return aviso('A data da pesagem ainda não chegou. Confira a data.', true);
+    const fora = modo === 'um_a_um' || individual ? linhas.find((l) => { const p = num(l.peso); return p != null && p > 0 && (p < PESO_MIN || p > PESO_MAX); }) : undefined;
+    if (fora) return aviso(`Confira o peso ${fora.peso} kg${fora.brinco.trim() ? ` (${individual ? 'brinco' : 'nº'} ${fora.brinco.trim()})` : ''}: por cabeça vai de ${PESO_MIN} a ${PESO_MAX} kg.`, true);
     setSalvando(true);
     let pesagemId: number;
     try {
@@ -172,7 +183,8 @@ export function Pesagem() {
         const p = num(pesoMedio);
         const q = num(qtd);
         if (!p || p <= 0) { aviso('Informe o peso médio.', true); return; }
-        if (p > 1500) { aviso('Peso muito alto. Confira o valor (em kg por cabeça).', true); return; }
+        if (p > PESO_MAX) { aviso('Peso muito alto. Confira o valor (em kg por cabeça).', true); return; }
+        if (p < PESO_MIN) { aviso('Peso muito baixo. Confira o valor (em kg por cabeça).', true); return; }
         if (q && limite != null && q > limite) { aviso(`Este lote tem ${limite} cabeças. Confira as cabeças pesadas.`, true); return; }
         pesagemId = await db.pesagens.add({ loteId: lote.id!, data, tipo: 'media', pesoMedio: p, qtdPesada: Math.round(q || lote.qtdCabecas), obs: obs.trim() || undefined, criadoEm: Date.now() });
       } else if (modo === 'total') {
@@ -182,7 +194,7 @@ export function Pesagem() {
         if (!q || q <= 0 || !Number.isInteger(q)) { aviso('Informe quantas cabeças subiram na balança.', true); return; }
         if (limite != null && q > limite) { aviso(`Este lote tem ${limite} cabeças. Confira quantas subiram na balança.`, true); return; }
         const p = t / q;
-        if (p < 20 || p > 1500) { aviso(`Deu ${fmtKg(p)} por cabeça. Confira o peso total e o número de cabeças.`, true); return; }
+        if (p < PESO_MIN || p > PESO_MAX) { aviso(`Deu ${fmtKg(p)} por cabeça. Confira o peso total e o número de cabeças.`, true); return; }
         const nota = `peso total ${fmtKg(t, 0)} ÷ ${q} cab`;
         pesagemId = await db.pesagens.add({ loteId: lote.id!, data, tipo: 'media', pesoMedio: p, qtdPesada: q, obs: (obs.trim() ? `${obs.trim()} · ${nota}` : nota).slice(0, 300), criadoEm: Date.now() });
       } else {
@@ -194,7 +206,7 @@ export function Pesagem() {
       // Logo depois de salvar, abre o relatório da pesagem para mandar no WhatsApp.
       nav(`/lotes/${lote.id}/relatorio?nova=${pesagemId}`, { replace: true });
     } catch (e) {
-      aviso((e as Error).message, true);
+      aviso(mensagemDeErro(e), true);
     } finally {
       setSalvando(false);
     }

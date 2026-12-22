@@ -74,6 +74,16 @@ describe('DRE do lote', () => {
     expect(d.receitas).toBe(115000);
     expect(d.arrobasProduzidas).toBeCloseTo(30 * 50 * 0.5 / 15, 6);
   });
+  it('venda por cabeça sem o peso: a @ produzida usa o peso estimado no dia da venda', () => {
+    const d = dreLote({ ...base, lote: { ...base.lote, qtdCabecas: 20 }, saidas: [{ loteId: 1, data: '2026-11-27', tipo: 'venda', cabecas: 10, valorLiquido: 40000 }] });
+    expect(d.arrobasProduzidas).toBeCloseTo(30 * 45 * 0.5 / 15, 6); // antes os 10 vendidos sumiam e a @ ficava mais cara
+  });
+  it('numa data passada, os animais acrescentados depois ainda não contam', () => {
+    const lote = { ...base.lote, qtdCabecas: 40, entradas: [{ data: '2026-12-10', cabecas: 10, pesoMedio: 180 }] };
+    const d = dreLote({ ...base, lote });
+    expect([d.cabecasEntrada, d.cabecasAtuais, d.pesoEntrada]).toEqual([30, 30, 200]);
+    expect(dreLote({ ...base, lote, ate: '2026-12-10' }).cabecasEntrada).toBe(40);
+  });
 });
 
 describe('preço mínimo de venda', () => {
@@ -312,6 +322,10 @@ describe('quanto custou cada fase (RIP e TIP separadas)', () => {
     const x = custosPorFase({ lote, periodos: [periodos[0], { fase: 'confinamento', inicio: '2026-10-01', gmd: null }, periodos[1]], saidas: [], lancamentos: lanc, fornecimentos: forn, rateioAte, rendimento: 0.5, ate: '2026-10-30' });
     expect(x.fases.map((f) => f.fase)).toEqual(['rip', 'tip']);
     expect(x.total.geral).toBeCloseTo(c.total.geral, 6);
+    // mudou de fase no dia da entrada: o que veio antes (e o rateio) fica na primeira fase que durou
+    const y = custosPorFase({ lote, periodos: [periodos[0], { fase: 'tip', inicio: '2026-09-01', gmd: 1 }], saidas: [], lancamentos: [...lanc, { data: '2026-08-20', tipo: 'despesa', categoria: 'frete', valor: 100, loteId: 1 }], fornecimentos: forn, rateioAte, rendimento: 0.5, ate: '2026-10-30' });
+    expect(y.fases.map((f) => [f.fase, f.inicio])).toEqual([['tip', '2026-09-01']]);
+    expect(y.total.geral).toBeCloseTo(c.total.geral + 100, 6);
   });
   it('lote encerrado: a última fase vai até a saída', () => {
     const x = custosPorFase({ lote: { ...lote, encerrado: true, dataSaida: '2026-10-20' }, periodos, saidas: [], lancamentos: lanc, fornecimentos: forn, rateioAte, rendimento: 0.5, ate: '2026-10-30' });

@@ -1,6 +1,6 @@
 // Suporte e ajuda: vídeos, dúvidas, ajuda de cada tela, contato e o "VIDEO:" da IA.
 import { describe, it, expect } from 'vitest';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { codigosDosPassos, manualParaIA, VIDEOS_AJUDA } from '../supabase/functions/_shared/ajuda';
 import { ITENS_MENU } from './menu';
 import {
@@ -9,6 +9,15 @@ import {
   telefoneTexto, tempoTexto, videosProntos,
 } from './suporte';
 import { TEMPOS_VIDEOS } from './suporteTempos';
+import { assinaturaDaVoz, falasDoVideo, FALA_FINAL, VOZ_DOS_VIDEOS } from './suporteVoz';
+
+/** O MP4 tem trilha de som? (caixa "hdlr" com o tipo "soun": 'hdlr', 4 bytes de versão, 4 de pre_defined, 'soun') */
+function temTrilhaDeSom(mp4: Buffer): boolean {
+  for (let i = mp4.indexOf('hdlr'); i >= 0; i = mp4.indexOf('hdlr', i + 4)) {
+    if (mp4.toString('latin1', i + 12, i + 16) === 'soun') return true;
+  }
+  return false;
+}
 
 const codigos = new Set(codigosDosPassos());
 const idsMenu = new Set(ITENS_MENU.map((i) => i.id));
@@ -33,7 +42,7 @@ describe('vídeos e dúvidas combinam entre si', () => {
     for (const id of DUVIDAS_COMUNS) expect(duvidaPorId(id), id).toBeTruthy();
   });
 
-  it('a fala de cada passo é curta (o celular lê em voz alta enquanto o vídeo roda)', () => {
+  it('a fala de cada passo é curta (a voz do vídeo fala enquanto a tela mostra o passo)', () => {
     for (const v of VIDEOS_AJUDA) for (const p of v.passos) {
       expect(p.fala.split(/\s+/).length, `${v.id}.${p.id}`).toBeLessThanOrEqual(32);
     }
@@ -58,6 +67,30 @@ describe('vídeos e dúvidas combinam entre si', () => {
       // a ordem do vídeo é a ordem do roteiro
       expect(v.passos.map((p) => p.id)).toEqual(VIDEOS_AJUDA.find((x) => x.id === v.id)!.passos.map((p) => p.id));
     }
+  });
+
+  it('todo vídeo tem a narração com a voz pt-BR-AntonioNeural, falando o texto de hoje', () => {
+    expect(VOZ_DOS_VIDEOS).toBe('pt-BR-AntonioNeural');
+    for (const v of VIDEOS_AJUDA) {
+      const t = TEMPOS_VIDEOS[v.id];
+      expect(t.voz, v.id).toBe(VOZ_DOS_VIDEOS);
+      // mudou uma fala (ou a voz) em ajuda.ts? Grave o vídeo de novo: node scripts/videos-suporte/gravar.ts <id>
+      expect(t.falas, `${v.id}: a voz gravada não fala o texto de hoje, grave o vídeo de novo`).toBe(assinaturaDaVoz(v));
+      const mp4 = readFileSync(new URL(`../public/suporte/${v.id}.mp4`, import.meta.url));
+      expect(temTrilhaDeSom(mp4), `${v.id}.mp4 com som`).toBe(true);
+    }
+  });
+
+  it('a voz fala a abertura, cada passo e o final; mudar uma fala muda a assinatura', () => {
+    const v = VIDEOS_AJUDA.find((x) => x.id === 'pesar')!;
+    const falas = falasDoVideo(v);
+    expect(falas[0]).toBe('Pesar o gado. Passo a passo.');
+    expect(falas.slice(1, -1)).toEqual(v.passos.map((p) => p.fala));
+    expect(falas[falas.length - 1]).toBe(FALA_FINAL);
+    const mudado = { ...v, passos: v.passos.map((p, i) => (i === 2 ? { ...p, fala: p.fala + ' De novo.' } : p)) };
+    expect(assinaturaDaVoz(mudado)).not.toBe(assinaturaDaVoz(v));
+    expect(assinaturaDaVoz(v, 'pt-BR-FranciscaNeural')).not.toBe(assinaturaDaVoz(v));
+    expect(assinaturaDaVoz(v)).toMatch(/^[0-9a-f]{8}$/);
   });
 
   it('vídeo sem gravação (ou faltando um passo) não aparece', () => {

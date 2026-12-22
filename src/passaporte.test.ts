@@ -86,6 +86,27 @@ describe('passaporte do boi', () => {
     expect(p.fatos.map((f) => f.data)).toEqual(['2026-01-10', '2026-09-01']);
   });
 
+  it('bezerro comprado e desmamado aqui não vira "nasceu na fazenda"; a novilha de reposição continua', () => {
+    const desmama: Desmama = { id: 1, data: '2026-10-12', loteId: 10, itens: [{ animalId: 100, peso: 180, grupoId: 3 }], criadoEm: 0 } as unknown as Desmama;
+    const bez = { ...boi, nascimento: '2026-02-01', entrada: '2026-06-01' };
+    const comprado = montarPassaporte(base({ animal: bez, desmamas: [desmama] }));
+    expect([comprado.nascidoAqui, comprado.chegada, comprado.passagens[0].de]).toEqual([false, '2026-06-01', '2026-06-01']);
+    expect(montarPassaporte(base({ animal: { ...bez, entrada: '2026-10-12' }, desmamas: [desmama] })).nascidoAqui).toBe(true); // reposição: entrada = desmama
+    expect(montarPassaporte(base({ animal: { ...bez, entrada: undefined }, desmamas: [desmama] })).nascidoAqui).toBe(true);
+    expect(montarPassaporte(base({ animal: { ...bez, maeId: 7 }, desmamas: [desmama] })).nascidoAqui).toBe(true);
+  });
+
+  it('quem já saiu: a conferência é a do dia da saída', () => {
+    const sanidade = [vac({ loteId: 10, data: '2026-11-01' }), vac({ loteId: 10, data: '2026-11-20', produto: 'Depois' })];
+    const p = montarPassaporte(base({ animal: { ...boi, ativo: false, saida: '2026-11-15' }, sanidade }));
+    expect([p.saiu, p.saida, p.diasNaFazenda]).toEqual([true, '2026-11-15', 34]);
+    expect(p.aplicacoes.map((x) => x.e.produto)).toEqual(['Oxitetraciclina']); // o remédio dado ao lote depois não é dele
+    expect(p.carencia?.data).toBe('2026-11-29'); // no dia da saída ainda estava em carência
+    // lote encerrado: os animais dele saíram com o lote
+    const e = montarPassaporte(base({ lotes: [{ ...lote, encerrado: true, dataSaida: '2026-11-10' }] }));
+    expect([e.saiu, e.saida, e.diasNaFazenda]).toEqual([true, '2026-11-10', 29]);
+  });
+
   it('pesos do animal na Cria e nas pesagens por brinco do lote', () => {
     const p = montarPassaporte(base({
       animal: { ...boi, pesoNascer: 32, nascimento: '2024-09-01' },

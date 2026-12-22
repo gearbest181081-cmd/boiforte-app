@@ -1,11 +1,15 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { BoiForteDB, usarBanco, db, excluirPropriedade, type Animal, type EventoReprodutivo, type Estacao } from './db';
+import { BoiForteDB, criarLote, encerrarLote, usarBanco, db, excluirPropriedade, type Animal, type EventoReprodutivo, type Estacao } from './db';
 import {
   calcularIpm, cabecasGrupo, custoBezerro, decisoesCria, historicoMatriz, p205, partoNaEpoca, projecaoDesmama, projetarRebanho,
   reterNovilhas, resumoPacote, saidaPrevista, alertaPermanencia, sugestoesDescarte, tourosNecessarios, venderOuRecriar, proximaVersao,
 } from './cria';
-import { coberturaEmMassa, desfazerDesmama, desmamar, lotacaoDaCria, pesarCria, piqueteOcupado, registrarParto, salvarAnimalCria, salvarEvento, salvarGrupo } from './criaDb';
+import {
+  coberturaEmMassa, darSaida, desfazerDesmama, desmamar, encerrarGrupo, lotacaoDaCria, pesarCria, piqueteOcupado, reabrirGrupo, registrarParto, salvarAnimalCria,
+  salvarEvento, salvarGrupo, voltarSaida,
+} from './criaDb';
+import { ocupantesAtuais, resumoPasto } from './pasto';
 import { custoCriaPeriodo, carregarTudo, analisarLotes } from './hooks';
 
 const A = (x: Partial<Animal> & { id: number }): Animal => ({ brinco: String(x.id), ativo: true, criadoEm: 0, grupoId: 1, sexo: 'femea', categoria: 'matriz', ...x });
@@ -46,6 +50,20 @@ describe('contas da Cria', () => {
     expect(h.partoPrevisto).toBe('2026-09-17');
     expect(h.idadePrimeiroParto).toBe(1714);
     expect(h.crias[1].foraEpoca).toBe(false); // 10/10/2025 cai em 01/11/24 + 270 até 31/01/25 + 310
+  });
+  it('aborto depois do diagnóstico: não está mais prenhe nem tem parto previsto', () => {
+    const v = A({ id: 1 });
+    const ev = [E({ tipo: 'monta', data: '2025-12-01' }), E({ tipo: 'diagnostico', data: '2026-02-01', resultado: 'prenhe' }), E({ tipo: 'aborto', data: '2026-03-01' })];
+    expect(historicoMatriz(v, ev, [v], [], EST, '2026-03-10')).toMatchObject({ prenhe: false, partoPrevisto: null, abortos: 1 });
+    // coberta de novo e prenhe de novo: conta pela cobertura nova, não pela da cria perdida
+    const h = historicoMatriz(v, [...ev, E({ tipo: 'monta', data: '2026-04-01' }), E({ tipo: 'diagnostico', data: '2026-06-01', resultado: 'prenhe' })], [v], [], EST, '2026-06-10');
+    expect(h).toMatchObject({ prenhe: true, partoPrevisto: '2027-01-16' });
+  });
+  it('gêmeos são um parto só no intervalo entre partos', () => {
+    const v = A({ id: 1 });
+    const h = historicoMatriz(v, [E({ data: '2024-09-10' }), E({ data: '2024-09-10' }), E({ data: '2025-10-10' })], [v], [], EST, '2026-01-01');
+    expect(h.nCrias).toBe(3);
+    expect(h.ieps).toEqual([395]);
   });
   it('parto fora da estação', () => {
     expect(partoNaEpoca('2025-09-01', EST)).toBe(true);
@@ -219,6 +237,18 @@ describe('Cria no banco', () => {
     expect(d.find((x) => x.titulo.startsWith('Comprar 1 touro'))).toBeTruthy();
     expect(d.find((x) => x.titulo.startsWith('Fazer diagnóstico de gestação em 30'))).toBeTruthy();
   });
+  it('decisões: diagnóstico pedido de quem foi coberta de novo; quem abortou, pariu ou já está prenhe não precisa', async () => {
+    const vs = [1, 2, 3, 4].map((id) => A({ id }));
+    const est: Estacao[] = [{ id: 1, nome: 'Estação', inicio: '2025-11-01', fim: '2026-01-31', metodo: 'ia_repasse', criadoEm: 0 }];
+    const eventos = [
+      ...vs.map((v) => E({ matrizId: v.id, tipo: 'ia', data: '2025-11-05' })),
+      E({ matrizId: 1, tipo: 'diagnostico', data: '2025-12-10', resultado: 'vazia' }), E({ matrizId: 1, tipo: 'monta', data: '2026-01-10' }), // coberta de novo: falta
+      E({ matrizId: 2, tipo: 'diagnostico', data: '2025-12-10', resultado: 'prenhe' }), E({ matrizId: 2, tipo: 'monta', data: '2026-01-10' }), // já prenhe
+      E({ matrizId: 3, tipo: 'aborto', data: '2026-02-10' }),
+    ];
+    const d = decisoesCria({ animais: vs, eventos, pesos: [], desmamas: [], estacoes: est, hoje: '2026-04-01' }).find((x) => x.titulo.startsWith('Fazer diagnóstico'))!;
+    expect(d.ids).toEqual([1, 4]);
+  });
   it('decisões: lotação alta no módulo onde está o grupo (contas do Pasto)', async () => {
     const { g, pq } = await base();
     const p = (await db.piquetes.get(pq))!;
@@ -243,5 +273,119 @@ describe('Cria no banco', () => {
     expect(await db.grupos.count()).toBe(0);
     expect(await db.animais.count()).toBe(0);
     expect(await db.reproducao.count()).toBe(0);
+  });
+});
+
+describe('Cria: gravações que se perdiam', () => {
+  const vaca = (g: number, brinco: string, x: Partial<Animal> = {}) => salvarAnimalCria({ grupoId: g, brinco, sexo: 'femea', categoria: 'matriz', ativo: true, ...x });
+
+  it('brinco de lote vendido ou encerrado pode voltar a ser usado; de lote que está aqui, não', async () => {
+    const { pid, g } = await base();
+    const l = await criarLote({ propriedadeId: pid, nome: 'L', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01' });
+    await db.animais.add({ loteId: l, brinco: '55', chip: '982', ativo: true, criadoEm: 0 });
+    await expect(vaca(g, '55')).rejects.toThrow('já é de outro animal (no lote L)');
+    await expect(vaca(g, '56', { chip: '982' })).rejects.toThrow('chip 982');
+    await encerrarLote(l, '2026-02-01');
+    await vaca(g, '55', { chip: '982' });
+  });
+
+  it('corrigir a ficha do bezerro já desmamado não tira ele do lote', async () => {
+    const { pid, g } = await base();
+    const b = await salvarAnimalCria({ grupoId: g, brinco: 'B', sexo: 'macho', categoria: 'bezerro', ativo: true, nascimento: '2026-01-01' });
+    const r = await desmamar({ data: '2026-08-01', grupoId: g, propriedadeId: pid, separarSexos: false, nomeLote: 'D', itens: [{ animalId: b, peso: 200, sexo: 'macho', idadeDias: 212, destino: 'lote' }] });
+    const a = (await db.animais.get(b))!;
+    await salvarAnimalCria({ ...a, chip: '9820', grupoId: null }, b);
+    expect(await db.animais.get(b)).toMatchObject({ loteId: r.lotes[0], grupoId: null, chip: '9820' });
+    await expect(darSaida(b, '2026-09-01', 'venda')).rejects.toThrow('está num lote');
+  });
+
+  it('gravar em animal ou grupo que já não existe avisa, em vez de dizer que salvou', async () => {
+    const { pid, g } = await base();
+    await expect(salvarAnimalCria({ grupoId: g, brinco: 'x', ativo: true }, 999)).rejects.toThrow('não existe mais');
+    await expect(salvarGrupo({ propriedadeId: pid, nome: 'x', tipo: 'misto' }, 999)).rejects.toThrow('não existe mais');
+    await expect(darSaida(999, '2026-01-01', 'venda')).rejects.toThrow('não existe mais');
+  });
+
+  it('saída: guarda a observação antiga, recusa data impossível e pode ser desfeita', async () => {
+    const { g } = await base();
+    const v = await vaca(g, '1', { obs: 'mansa', entrada: '2026-01-10' });
+    await expect(darSaida(v, '2099-01-01', 'venda')).rejects.toThrow('futuro');
+    await expect(darSaida(v, '2026-01-01', 'venda')).rejects.toThrow('antes');
+    await darSaida(v, '2026-05-01', 'venda', 'vendida ao vizinho');
+    expect(await db.animais.get(v)).toMatchObject({ ativo: false, saida: '2026-05-01', obs: 'mansa · vendida ao vizinho' });
+    await vaca(g, '1'); // comprou outra com o mesmo brinco
+    await expect(voltarSaida(v)).rejects.toThrow('já é de outro animal');
+    await db.animais.where('brinco').equals('1').filter((a) => a.id !== v).delete();
+    await voltarSaida(v);
+    const a = (await db.animais.get(v))!;
+    expect([a.ativo, a.saida, a.motivoSaida, a.grupoId]).toEqual([true, null, undefined, g]);
+  });
+
+  it('observação que não cabe na ficha é recusada, não cortada', async () => {
+    const { g } = await base();
+    const v = await vaca(g, '1', { obs: 'x'.repeat(280) });
+    await expect(darSaida(v, '2026-05-01', 'venda', 'y'.repeat(30))).rejects.toThrow('mais 17 letras');
+    expect((await db.animais.get(v))!.ativo).toBe(true);
+  });
+
+  it('inseminação em massa: data futura recusada, e a vaca marcada duas vezes conta uma', async () => {
+    const { g } = await base();
+    const v = await vaca(g, '1');
+    await expect(coberturaEmMassa([v], { data: '2099-01-01', tipo: 'ia' })).rejects.toThrow('futuro');
+    await coberturaEmMassa([v, v], { data: '2026-01-01', tipo: 'ia' });
+    expect(await db.reproducao.count()).toBe(1);
+  });
+
+  it('piquete escolhido no cadastro do grupo: conta os dias, e trocar ou tirar fecha a entrada', async () => {
+    const { pid, pq, g } = await base();
+    const mod = (await db.piquetes.get(pq))!.moduloId;
+    const pq2 = await db.piquetes.add({ moduloId: mod, nome: 'P2', areaHa: 5, criadoEm: 0 });
+    expect(await db.ocupacoes.toArray()).toHaveLength(1);
+    await db.ocupacoes.toCollection().modify({ entrada: '2026-03-01' });
+    const grupo = { propriedadeId: pid, nome: 'Vacas', tipo: 'matrizes' as const };
+    await salvarGrupo({ ...grupo, piqueteId: pq, obs: 'só a observação' }, g, '2026-03-05');
+    expect(await db.ocupacoes.count()).toBe(1);
+    await salvarGrupo({ ...grupo, piqueteId: pq2 }, g, '2026-03-10');
+    const estados = (await resumoPasto('2026-03-15'))[0].estados;
+    expect(estados.find((e) => e.piquete.id === pq)).toMatchObject({ diasDescanso: 5 });
+    expect(estados.find((e) => e.piquete.id === pq2)).toMatchObject({ situacao: 'ocupado', diasOcupado: 5 });
+    await salvarGrupo({ ...grupo, piqueteId: null }, g, '2026-03-20');
+    expect((await db.grupos.get(g))!.piqueteId).toBeNull();
+    expect(await db.ocupacoes.filter((o) => !o.saida).count()).toBe(0);
+  });
+
+  it('grupo no pasto conta pelos animais da Cria que estão nele hoje', async () => {
+    const { g } = await base();
+    for (let i = 0; i < 4; i++) await vaca(g, `V${i}`);
+    const [o] = await ocupantesAtuais();
+    expect(o).toMatchObject({ tipo: 'grupo', cabecas: 4, pesoMedio: 450 });
+  });
+
+  it('encerrar o grupo libera o piquete; reabrir volta se ele ainda está vazio', async () => {
+    const { pid, pq, g } = await base();
+    await encerrarGrupo(g);
+    expect(await piqueteOcupado(pq)).toBeNull();
+    expect(await db.ocupacoes.filter((o) => !o.saida).count()).toBe(0);
+    expect(await reabrirGrupo(g)).toBe(true);
+    await encerrarGrupo(g);
+    await salvarGrupo({ propriedadeId: pid, nome: 'Touros', tipo: 'touros', piqueteId: pq });
+    expect(await reabrirGrupo(g)).toBe(false);
+    expect((await db.grupos.get(g))!.piqueteId).toBeNull();
+  });
+
+  it('desmama no piquete: a entrada fica registrada, e desfazer recusa se já houve vacina no lote', async () => {
+    const { pid, pq, g } = await base();
+    const mod = (await db.piquetes.get(pq))!.moduloId;
+    const pq2 = await db.piquetes.add({ moduloId: mod, nome: 'P2', areaHa: 5, criadoEm: 0 });
+    const b = await salvarAnimalCria({ grupoId: g, brinco: 'B', sexo: 'macho', categoria: 'bezerro', ativo: true, nascimento: '2026-01-01' });
+    const r = await desmamar({ data: '2026-08-01', grupoId: g, propriedadeId: pid, piqueteId: pq2, separarSexos: false, nomeLote: 'D', itens: [{ animalId: b, peso: 200, sexo: 'macho', idadeDias: 212, destino: 'lote' }] });
+    expect((await db.lotes.get(r.lotes[0]))!.piqueteId).toBe(pq2);
+    expect(await db.ocupacoes.where('piqueteId').equals(pq2).first()).toMatchObject({ tipo: 'lote', ocupanteId: r.lotes[0], entrada: '2026-08-01', cabecas: 1, pesoMedio: 200 });
+    const vacina = await db.sanidade.add({ loteId: r.lotes[0], data: '2026-08-02', feito: true, tipo: 'vacina', produto: 'Aftosa', criadoEm: 0 });
+    await expect(desfazerDesmama(r.desmamaId)).rejects.toThrow('vacina ou remédio no lote D');
+    await db.sanidade.delete(vacina);
+    await desfazerDesmama(r.desmamaId);
+    expect(await db.ocupacoes.where('piqueteId').equals(pq2).count()).toBe(0);
+    expect(await db.animais.get(b)).toMatchObject({ grupoId: g, loteId: null, categoria: 'bezerro' });
   });
 });

@@ -1,45 +1,21 @@
 // Botão "ler pela foto": tira/escolhe a foto, diminui no próprio celular e manda para o servidor ler.
 // A leitura acontece no servidor: precisa da nuvem ligada e de internet. Com "sempre", o botão aparece
 // mesmo sem nuvem e explica o que falta.
-import { useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { lerFoto, nuvemConfigurada } from '../nuvem/cliente';
 import { useEstadoNuvem } from '../nuvem/useNuvem';
 import { AvisoIA, useOnline } from './ui';
 import { esquecerPlanoDasFazendas, faltaPro, OfertaPro, usePlanoDaFazenda } from './OfertaPro';
 import type { TipoFoto } from '../../supabase/functions/_shared/foto';
+import { fotoReduzida } from '../imagem';
+import { mensagemDeErro } from '../erros';
 
 /** Diminui a foto para no máximo 1600 px e devolve JPEG em base64 (sem o prefixo data:). */
 export async function prepararFoto(arquivo: File, lado = 1600): Promise<string> {
-  const img = await abrirImagem(arquivo);
-  const f = Math.min(1, lado / Math.max(img.largura, img.altura));
-  const c = document.createElement('canvas');
-  c.width = Math.round(img.largura * f); c.height = Math.round(img.altura * f);
-  c.getContext('2d')!.drawImage(img.fonte, 0, 0, c.width, c.height);
-  img.fechar();
-  return c.toDataURL('image/jpeg', 0.85).split(',')[1];
-}
-
-/**
- * Abre a foto escolhida. Algumas fotos da galeria (HEIC do iPhone, por exemplo) o createImageBitmap não abre,
- * mas o navegador mostra num <img>: então tenta o segundo jeito antes de desistir.
- */
-async function abrirImagem(arquivo: File): Promise<{ fonte: CanvasImageSource; largura: number; altura: number; fechar: () => void }> {
-  try {
-    const bmp = await createImageBitmap(arquivo);
-    return { fonte: bmp, largura: bmp.width, altura: bmp.height, fechar: () => bmp.close?.() };
-  } catch {
-    const url = URL.createObjectURL(arquivo);
-    try {
-      const el = new Image();
-      el.src = url;
-      await el.decode();
-      return { fonte: el, largura: el.naturalWidth, altura: el.naturalHeight, fechar: () => URL.revokeObjectURL(url) };
-    } catch {
-      URL.revokeObjectURL(url);
-      throw new Error('Não consegui abrir esta foto. Tire uma foto nova pela câmera ou escolha outra.');
-    }
-  }
+  const b64 = (await fotoReduzida(arquivo, lado)).toDataURL('image/jpeg', 0.85).split(',')[1];
+  if (!b64) throw new Error('Não consegui preparar esta foto. Tente tirar outra.');
+  return b64;
 }
 
 // Licença do produtor para abrir as fotos do celular: pedida uma vez, na primeira vez que ele toca em "galeria".
@@ -66,6 +42,12 @@ export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre, lado = 1600,
   const [lendo, setLendo] = useState(false);
   const [oferta, setOferta] = useState(false);
   const plano = usePlanoDaFazenda(est?.fazenda?.id);
+  // A leitura demora alguns segundos: quando chega, usa a tela como está agora, não como estava ao tirar a foto
+  // (senão o que a pessoa digitou enquanto esperava se perdia).
+  const aoLerAtual = useRef(aoLer);
+  aoLerAtual.current = aoLer;
+  const naTela = useRef(true);
+  useEffect(() => { naTela.current = true; return () => { naTela.current = false; }; }, []);
   const rotuloGaleria = galeria === true ? '🖼️ Escolher foto da galeria' : galeria || null;
   const ligada = nuvemConfigurada() && !!est?.fazenda;
   // No teste grátis e no Básico, oferece o Pro antes de abrir a câmera (a IA é do Pro pago; quem confere é o servidor).
@@ -93,9 +75,12 @@ export function BotaoFoto<T>({ tipo, rotulo, aoLer, aoErro, sempre, lado = 1600,
   const escolheu = async (a?: File) => {
     if (!a) return;
     setLendo(true);
-    try { aoLer(await lerFoto<T>(est!.fazenda!.id, tipo, await prepararFoto(a, lado), 'image/jpeg')); }
-    catch (e) {
-      const m = (e as Error).message;
+    try {
+      const r = await lerFoto<T>(est!.fazenda!.id, tipo, await prepararFoto(a, lado), 'image/jpeg');
+      if (naTela.current) aoLerAtual.current(r);
+    } catch (e) {
+      if (!naTela.current) return;
+      const m = mensagemDeErro(e);
       if (faltaPro(m)) { esquecerPlanoDasFazendas(); setOferta(true); } else aoErro(m);
     }
     finally {

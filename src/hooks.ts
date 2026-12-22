@@ -39,9 +39,9 @@ export function useLotesInfo(incluirEncerrados = false): LoteInfo[] | undefined 
 
 // ---------- Escala de fornecimento ----------
 import { calcularFormula, custoKgDaFormula, type ResultadoFormula } from './nutricao';
-import { contaTrato, type ContaTrato } from './trato';
+import { cabecasDoTrato, contaTrato, dietaNoDia, type ContaTrato } from './trato';
 import { situacao, type SituacaoEstoque } from './estoque';
-import type { Formula, Fornecimento, Ingrediente } from './db';
+import type { Formula, Fornecimento, Ingrediente, Venda } from './db';
 
 export interface LinhaEscala {
   lote: Lote;
@@ -58,18 +58,17 @@ export interface LinhaEscala {
 }
 
 /** Monta a escala de um dia: quanto cada lote deve receber, já ajustado pelo peso estimado. */
-export function montarEscala(lotes: Lote[], pesagens: Pesagem[], formulas: Formula[], ingredientes: Ingrediente[], fornecimentos: Fornecimento[], data: string): LinhaEscala[] {
-  const fmap = new Map(formulas.map((f) => [f.id!, f]));
+export function montarEscala(lotes: Lote[], pesagens: Pesagem[], formulas: Formula[], ingredientes: Ingrediente[], fornecimentos: Fornecimento[], data: string, vendas: Venda[] = []): LinhaEscala[] {
   return lotes
     .filter((l) => !l.encerrado && l.dataEntrada <= data)
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }))
     .map((lote) => {
-      const formula = lote.formulaId ? fmap.get(lote.formulaId) ?? null : null;
+      const { formula, consumoLote } = dietaNoDia(lote, data, formulas);
       const resultado = formula ? calcularFormula(formula.itens, ingredientes) : null;
       const conta = contaTrato({
-        // num dia passado, os animais acrescentados depois desse dia ainda não estavam no lote
-        pontos: pontosDoLote(pesagens.filter((p) => p.loteId === lote.id), lote), data, gmdMeta: lote.gmdMeta, cabecas: cabecasDoTrato(lote, data),
-        consumoLote: lote.consumoPctPV, consumoFormula: formula?.consumoPctPV, tipo: formula?.tipo, resultado,
+        // num dia passado: sem os animais acrescentados depois dele e com os que só saíram depois
+        pontos: pontosDoLote(pesagens.filter((p) => p.loteId === lote.id), lote), data, gmdMeta: lote.gmdMeta, cabecas: cabecasDoTrato(lote, data, vendas),
+        consumoLote, consumoFormula: formula?.consumoPctPV, tipo: formula?.tipo, resultado,
       });
       const { kgCab, kgTotal, consumoPctPV } = conta;
       const custoKg = formula ? custoKgDaFormula(formula, resultado) : 0;
@@ -80,17 +79,12 @@ export function montarEscala(lotes: Lote[], pesagens: Pesagem[], formulas: Formu
     });
 }
 
-/** Cabeças para o trato de um dia: as de hoje, menos as que foram acrescentadas depois desse dia. */
-export function cabecasDoTrato(lote: Pick<Lote, 'qtdCabecas' | 'entradas'>, data: string): number {
-  return Math.max(0, lote.qtdCabecas - (lote.entradas ?? []).filter((e) => e.data > data).reduce((t, e) => t + e.cabecas, 0));
-}
-
 export function useEscala(data: string): LinhaEscala[] | undefined {
   return useLiveQuery(async () => {
-    const [lotes, pesagens, formulas, ingredientes, fornecimentos] = await Promise.all([
-      db.lotes.toArray(), db.pesagens.toArray(), db.formulas.toArray(), db.ingredientes.toArray(), db.fornecimentos.where('data').equals(data).toArray(),
+    const [lotes, pesagens, formulas, ingredientes, fornecimentos, vendas] = await Promise.all([
+      db.lotes.toArray(), db.pesagens.toArray(), db.formulas.toArray(), db.ingredientes.toArray(), db.fornecimentos.where('data').equals(data).toArray(), db.vendas.toArray(),
     ]);
-    return montarEscala(lotes, pesagens, formulas, ingredientes, fornecimentos, data);
+    return montarEscala(lotes, pesagens, formulas, ingredientes, fornecimentos, data, vendas);
   }, [data]);
 }
 
@@ -114,13 +108,13 @@ export const DIAS_BUSCA_ABERTOS = [7, 15, 30] as const;
  * Dias com trato em aberto, do mais novo para o mais antigo, olhando `dias` dias até `ate` (inclusive).
  * Mesma conta da tela do dia (montarEscala): peso estimado no dia × consumo × cabeças.
  */
-export function diasEmAberto(lotes: Lote[], pesagens: Pesagem[], formulas: Formula[], ingredientes: Ingrediente[], fornecimentos: Fornecimento[], ate: string, dias: number): DiaEmAberto[] {
+export function diasEmAberto(lotes: Lote[], pesagens: Pesagem[], formulas: Formula[], ingredientes: Ingrediente[], fornecimentos: Fornecimento[], ate: string, dias: number, vendas: Venda[] = []): DiaEmAberto[] {
   const porDia = new Map<string, Fornecimento[]>();
   for (const f of fornecimentos) porDia.set(f.data, [...(porDia.get(f.data) ?? []), f]);
   const out: DiaEmAberto[] = [];
   for (let i = 0; i < dias; i++) {
     const data = somaDias(ate, -i);
-    const comDieta = montarEscala(lotes, pesagens, formulas, ingredientes, porDia.get(data) ?? [], data).filter((l) => l.formula);
+    const comDieta = montarEscala(lotes, pesagens, formulas, ingredientes, porDia.get(data) ?? [], data, vendas).filter((l) => l.formula);
     const emAberto = comDieta.filter((l) => !l.fornecimento);
     if (!emAberto.length) continue;
     const abertos = emAberto.filter((l) => !l.conta.falta && l.pesoRef);
@@ -155,10 +149,10 @@ export function abertosDoLote(dias: DiaEmAberto[], loteId: number | null): DiaEm
 export function useDiasEmAberto(dias: number, hoje = hojeISO()): DiaEmAberto[] | undefined {
   return useLiveQuery(async () => {
     const desde = somaDias(hoje, -(dias - 1));
-    const [lotes, pesagens, formulas, ingredientes, fornecimentos] = await Promise.all([
-      db.lotes.toArray(), db.pesagens.toArray(), db.formulas.toArray(), db.ingredientes.toArray(), db.fornecimentos.where('data').between(desde, hoje, true, true).toArray(),
+    const [lotes, pesagens, formulas, ingredientes, fornecimentos, vendas] = await Promise.all([
+      db.lotes.toArray(), db.pesagens.toArray(), db.formulas.toArray(), db.ingredientes.toArray(), db.fornecimentos.where('data').between(desde, hoje, true, true).toArray(), db.vendas.toArray(),
     ]);
-    return diasEmAberto(lotes, pesagens, formulas, ingredientes, fornecimentos, hoje, dias);
+    return diasEmAberto(lotes, pesagens, formulas, ingredientes, fornecimentos, hoje, dias, vendas);
   }, [dias, hoje]);
 }
 
@@ -168,7 +162,7 @@ export function useDiasEmAberto(dias: number, hoje = hojeISO()): DiaEmAberto[] |
  */
 export function fornecimentoDaConta(l: LinhaEscala, data: string, kgFornecido?: number) {
   const kg = kgFornecido ?? Math.round(l.kgTotal * 10) / 10;
-  return { loteId: l.lote.id!, data, kgFornecido: kg, kgPrevisto: Math.round(l.kgTotal * 100) / 100, cabecas: l.conta.cabecas, pesoRef: Math.round((l.pesoRef ?? 0) * 10) / 10 };
+  return { loteId: l.lote.id!, formulaId: l.formula?.id, data, kgFornecido: kg, kgPrevisto: Math.round(l.kgTotal * 100) / 100, cabecas: l.conta.cabecas, pesoRef: Math.round((l.pesoRef ?? 0) * 10) / 10 };
 }
 
 export interface ItemEstoque { tipo: 'insumo' | 'mistura'; id: number; nome: string; precoKg: number; situacao: SituacaoEstoque; consumoPlanejado: number }
@@ -208,7 +202,7 @@ export function useEstoque(hoje = hojeISO()): ItemEstoque[] | undefined {
 import { custosAntesDepois, custosPorFase, dreLote, ehNutricao, folhaComoFixos, ratear, variacao, type AntesDepois, type CustosDasFases, type DreLote, type LoteFin, type PeriodoFase } from './financeiro';
 import { emCarencia, pendenciasSanidade, liberacaoAbate } from './sanidade';
 import { lerConfigFin, lerConfig as lerConfigMercado } from './db';
-import type { Lancamento, CustoFixo, Venda, EventoSanitario, Lembrete, Animal, Funcionario, Grupo } from './db';
+import type { Lancamento, CustoFixo, EventoSanitario, Lembrete, Animal, Funcionario, Grupo } from './db';
 import { eventosSanidadeAtivos } from './sanidade';
 import { ativoCria, cabecas } from './cria';
 
@@ -264,7 +258,8 @@ export function analisarLotes(t: Tudo, ate = hojeISO()): AnaliseLote[] {
   const rateioNutricao = ratear(todos, t.vendas, nutricao, [], ate);
   const rateioFolha = ratear(todos, t.vendas, [], folhaComoFixos(t.funcionarios), ate);
   return t.lotes.map((l, i) => {
-    const pes = t.pesagens.filter((p) => p.loteId === l.id);
+    // olhando um mês passado, a pesagem de depois ainda não existia
+    const pes = t.pesagens.filter((p) => p.loteId === l.id && p.data <= ate);
     const dre = dreLote({
       lote: loteFin[i], pontos: pontosDoLote(pes, l), gmdMeta: l.gmdMeta, saidas: t.vendas, lancamentos: t.lancamentos,
       fornecimentos: t.fornecimentos, rateio: rateio.get(l.id!) ?? 0, rateioFolha: rateioFolha.get(l.id!) ?? 0,

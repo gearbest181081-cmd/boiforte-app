@@ -5,13 +5,14 @@ import { db, excluirRegistro } from '../db';
 import { saidasComRacao, useTudo } from '../hooks';
 import { CATEGORIAS_DESPESA, CATEGORIAS_RECEITA, drePeriodo, fluxoCaixa, folhaComoFixos, mesNome, NOMES_CATEGORIA, type Categoria } from '../financeiro';
 import { fmtData, hojeISO, somaDias } from '../calc';
-import { FASES, type Lote } from '../db';
+import { FASES, type CustoFixo, type Lote } from '../db';
 import { faseNaData, nomeCurtoFase, periodosDoLote } from '../fases';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, numReais, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { rs } from './Nutricao';
-import { usePapel } from '../nuvem/useNuvem';
+import { usePodeCadastrar, usePodeLancar } from '../nuvem/useNuvem';
 import { useAbaNoEndereco } from '../navegacao';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
+import { mensagemDeErro } from '../erros';
 
 export type Periodo = 'mes' | 'ano' | 'safra' | 'tudo';
 export function periodoDatas(p: Periodo, hoje = hojeISO()): [string, string] {
@@ -29,8 +30,7 @@ export function Financeiro() {
   const { aba: pedida, acao, trocar: setAba } = useAbaNoEndereco('resumo');
   const aba: AbaFin = pedida === 'lancamentos' || pedida === 'fixos' ? pedida : 'resumo';
   const abrirNovo = acao === 'novo';
-  const papel = usePapel();
-  const podeLancar = papel !== undefined && papel !== 'consultor'; // o vaqueiro nem chega aqui
+  const podeLancar = usePodeLancar(); // o vaqueiro nem chega aqui
   return (
     <>
       <Topo titulo="Dinheiro" voltar />
@@ -112,7 +112,9 @@ function Resumo() {
 function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolean }) {
   const aviso = useAviso();
   const apagar = useApagar();
-  const lancs = useLiveQuery(() => db.lancamentos.orderBy('data').reverse().limit(200).toArray());
+  const [quantos, setQuantos] = useState(200);
+  const lancs = useLiveQuery(() => db.lancamentos.orderBy('data').reverse().limit(quantos).toArray(), [quantos]);
+  const totalLancs = useLiveQuery(() => db.lancamentos.count());
   const lotes = useLiveQuery(() => db.lotes.toArray());
   const [novo, setNovo] = useState(abrir);
   const [tipo, setTipo] = useState<'despesa' | 'receita'>('despesa');
@@ -149,7 +151,7 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
       await db.lancamentos.add({ data, tipo, categoria, valor: v, descricao: desc.trim() || undefined, loteId: loteId.startsWith('g') ? null : Number(loteId) || null, grupoId: loteId.startsWith('g') ? Number(loteId.slice(1)) : null, origem: 'manual', criadoEm: Date.now() });
       aviso('Lançamento salvo.');
       setValor(''); setDesc(''); setNovo(false);
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <>
@@ -183,7 +185,7 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
             <div className="alerta atencao" data-testid="avisoDobro"><span className="ic">⚠️</span><div><b>Cuidado para não contar em dobro</b>
               Este lote já tem {tratosNaFase.length} trato{tratosNaFase.length === 1 ? '' : 's'} marcado{tratosNaFase.length === 1 ? '' : 's'} nessa fase ({rs(tratosNaFase.reduce((s, f) => s + f.custo, 0))}, de {fmtData(tratosNaFase.reduce((m, f) => (f.data < m ? f.data : m), tratosNaFase[0].data))} a {fmtData(tratosNaFase.reduce((m, f) => (f.data > m ? f.data : m), tratosNaFase[0].data))}). A ração do trato já entra no custo. Lance aqui só o que ficou fora do trato, como sal ou suplemento dado direto.</div></div>
           )}
-          <div className="botoes"><button className="btn" onClick={salvar}>Salvar lançamento</button><button className="btn sec" onClick={() => setNovo(false)}>Cancelar</button></div>
+          <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar lançamento</BotaoGravar><button className="btn sec" onClick={() => setNovo(false)}>Cancelar</button></div>
         </div>
       ) : podeLancar && <button className="btn largo" onClick={() => setNovo(true)} style={{ marginBottom: 14 }}>+ Novo lançamento</button>}
       <div className="cartao rolagem">
@@ -196,11 +198,14 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
                   <td>{fmtData(l.data)}</td>
                   <td>{NOMES_CATEGORIA[l.categoria]}{l.descricao ? ` · ${l.descricao}` : ''}<div className="mudo" style={{ fontSize: 13 }}>{nomeLote(l.loteId, l.grupoId)}</div></td>
                   <td className="n" style={{ color: l.tipo === 'receita' ? 'var(--ok)' : undefined }}>{l.tipo === 'receita' ? '+' : '−'}{rs(l.valor)}</td>
-                  <td>{l.origem === 'manual' || !l.origem ? <button className="remover" aria-label="Apagar lançamento" onClick={async () => { if (window.confirm(`Apagar este lançamento? ${VAI_PARA_LIXEIRA}`)) await apagar(() => excluirRegistro('lancamentos', l.id!), 'Lançamento apagado.'); }}>×</button> : null}</td>
+                  <td>{podeLancar && (l.origem === 'manual' || !l.origem) ? <button className="remover" aria-label="Apagar lançamento" onClick={async () => { if (window.confirm(`Apagar este lançamento? ${VAI_PARA_LIXEIRA}`)) await apagar(() => excluirRegistro('lancamentos', l.id!), 'Lançamento apagado.'); }}>×</button> : null}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        )}
+        {lancs && totalLancs != null && totalLancs > lancs.length && lancs.length >= quantos && (
+          <button className="btn sec largo" style={{ marginTop: 10 }} onClick={() => setQuantos((n) => n + 200)}>Mostrar mais antigos ({totalLancs - lancs.length})</button>
         )}
       </div>
     </>
@@ -244,6 +249,7 @@ function Fixos() {
   const aviso = useAviso();
   const apagar = useApagar();
   const fixos = useLiveQuery(() => db.custosFixos.toArray());
+  const podeCadastrar = usePodeCadastrar();
   const [nome, setNome] = useState('');
   const [valor, setValor] = useState('');
   const [desde, setDesde] = useState(hojeISO().slice(0, 8) + '01');
@@ -251,9 +257,18 @@ function Fixos() {
     const v = numReais(valor);
     if (!nome.trim()) return aviso('Dê um nome. Ex.: "Arrendamento do pasto".', true);
     if (!v || v <= 0) return aviso('Informe o valor por mês.', true);
-    await db.custosFixos.add({ nome: nome.trim(), valorMensal: v, desde, criadoEm: Date.now() });
-    setNome(''); setValor('');
-    aviso('Custo fixo salvo. Ele é rateado todo dia entre os lotes, por cabeça.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) return aviso('Informe desde quando paga.', true);
+    try {
+      await db.custosFixos.add({ nome: nome.trim(), valorMensal: v, desde, criadoEm: Date.now() });
+      setNome(''); setValor('');
+      aviso('Custo fixo salvo. Ele é rateado todo dia entre os lotes, por cabeça.');
+    } catch (e) { aviso(mensagemDeErro(e), true); }
+  };
+  const encerrar = async (f: CustoFixo) => {
+    const hoje = hojeISO();
+    if (!window.confirm(`Encerrar "${f.nome}"? Ele para de entrar nas contas depois de hoje. O que já contou até aqui fica.`)) return;
+    try { await db.custosFixos.update(f.id!, { ate: f.desde > hoje ? f.desde : hoje }); aviso(`"${f.nome}" encerrado.`); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const total = (fixos ?? []).filter((f) => !f.ate || f.ate >= hojeISO()).reduce((t, f) => t + f.valorMensal, 0);
   return (
@@ -263,19 +278,19 @@ function Fixos() {
         <div key={f.id} className="cartao linha-lote">
           <div><b>{f.nome}</b><div className="mudo">desde {fmtData(f.desde)}{f.ate ? ` até ${fmtData(f.ate)}` : ''}</div></div>
           <div style={{ textAlign: 'right' }}><b>{rs(f.valorMensal)}/mês</b><br />
-            {!f.ate ? <button className="btn sec pequeno" style={{ marginTop: 6 }} onClick={() => db.custosFixos.update(f.id!, { ate: hojeISO() })}>Encerrar</button>
+            {!podeCadastrar ? null : !f.ate ? <button className="btn sec pequeno" style={{ marginTop: 6 }} onClick={() => encerrar(f)}>Encerrar</button>
               : <button className="remover" aria-label="Apagar custo fixo" onClick={() => apagar(() => excluirRegistro('custosFixos', f.id!), `Custo fixo "${f.nome}" apagado.`)}>×</button>}
           </div>
         </div>
       ))}
       {total > 0 && <p><b>Total ativo: {rs(total)}/mês</b></p>}
-      <div className="cartao">
+      {podeCadastrar && <div className="cartao">
         <h3>Novo custo fixo</h3>
         <CampoTexto rotulo="Nome" valor={nome} aoMudar={setNome} nome="fixoNome" />
         <CampoNumero rotulo="Valor por mês" valor={valor} aoMudar={setValor} unidade="R$" nome="fixoValor" />
         <CampoData rotulo="Desde" valor={desde} aoMudar={setDesde} nome="fixoDesde" />
-        <button className="btn largo" onClick={salvar}>Salvar custo fixo</button>
-      </div>
+        <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar custo fixo</BotaoGravar>
+      </div>}
     </>
   );
 }

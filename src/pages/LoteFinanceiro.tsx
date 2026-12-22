@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { cabecasDoComeco, db, desfazerSaida, registrarCompraLote, registrarSaida, type Lancamento, type Lote } from '../db';
+import { cabecasDoComeco, db, desfazerSaida, registrarCompraLote, registrarSaida, type Animal, type Lancamento, type Lote } from '../db';
+import { estaNoLote } from '../cabecas';
 import { analisarLotes, custosAntesDepoisDoLote, custosDasFasesDoLote, useTudo, type AnaliseLote, type Tudo } from '../hooks';
 import { CartaoCustoFases } from '../components/CustoFases';
 import { CartaoAntesDepois } from '../components/Entradas';
 import { calcularVenda, NOMES_CATEGORIA, precoMinimoVenda, type PrecoMinimo } from '../financeiro';
 import { fmtData, fmtNum, fmtPct, hojeISO } from '../calc';
-import { CampoData, CampoNumero, CampoTexto, Indicador, num, numReais, Opcoes, paraCampo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoNumero, CampoTexto, Indicador, num, numReais, Opcoes, paraCampo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { ImportarNota, type ViaNota } from '../components/ImportarNota';
 import { ResumoNotaVenda, type NotaNaVenda } from '../components/NotaVenda';
@@ -15,6 +16,7 @@ import type { DadosNota } from '../notaFiscal';
 import { nfDaVenda, notaJaUsada, precoNoModo, rendimentoDasArrobas, RENDIMENTO_OK, resumoVendaParaObs, vendaDaNota, type KgDaNota } from '../vendaNota';
 import { pesoDoLoteNaData } from '../entradas';
 import { rs } from './Nutricao';
+import { mensagemDeErro } from '../erros';
 
 /** Aba Dinheiro do lote. abrir: já mostra o formulário (quando a pessoa veio de "Vender" ou "Lançar compra" no Menu). */
 export function LoteFinanceiro({ lote, abrir }: { lote: Lote; abrir?: 'compra' | 'saida' }) {
@@ -109,7 +111,7 @@ function FormCompra({ lote, compra, cabecas, aoTerminar }: { lote: Lote; compra?
   const p = numReais(preco) ?? 0, c = (num(com) ?? 0) / 100, f = numReais(frete) ?? 0, n = numReais(nf) ?? 0;
   const salvar = async () => {
     try { await registrarCompraLote(lote.id!, { data, precoCab: p, comissaoPct: c, frete: f, nfGta: n }); aviso('Compra lançada.'); aoTerminar(); }
-    catch (e) { aviso((e as Error).message, true); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div className="cartao">
@@ -132,7 +134,7 @@ function FormCompra({ lote, compra, cabecas, aoTerminar }: { lote: Lote; compra?
       <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="compraData" />
       {lote.entradas?.length && !compra ? <p className="mudo" style={{ marginTop: 0 }}>Só as {cabecas} cabeças do começo do lote. A compra dos animais acrescentados depois fica em “Animais acrescentados”, no Resumo.</p> : null}
       {p > 0 && <p><b>Total: {rs(cabecas * p * (1 + c) + f + n)}</b> <span className="mudo">({rs((cabecas * p * (1 + c) + f + n) / Math.max(1, cabecas))} por cabeça)</span></p>}
-      <div className="botoes"><button className="btn" onClick={salvar}>Salvar compra</button><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar compra</BotaoGravar><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
     </div>
   );
 }
@@ -166,6 +168,16 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
   const [nota, setNota] = useState<NotaNaVenda | null>(null);
   const [arrobas, setArrobas] = useState<string | null>(null);
   const [exato, setExato] = useState<Exatos>({});
+  // Lote por brinco: quais saíram (opcional). Marcar ajusta as cabeças, menos quando a pessoa já digitou um número maior.
+  const presentes = useLiveQuery(() => (lote.controle === 'individual'
+    ? db.animais.where('loteId').equals(lote.id!).filter((a) => estaNoLote(a)).toArray() : Promise.resolve([] as Animal[])), [lote.id, lote.controle]);
+  const [brincos, setBrincos] = useState<number[]>([]);
+  const [cabDigitada, setCabDigitada] = useState(false);
+  const digitarCab = (v: string) => { setCab(v); setCabDigitada(true); };
+  const marcarBrincos = (ids: number[]) => {
+    setBrincos(ids);
+    if (!cabDigitada || ids.length > nCab) setCab(ids.length ? String(ids.length) : '');
+  };
   const valor = (texto: string, e?: Exato) => (e && e[0] === texto ? e[1] : numReais(texto));
 
   const nCab = Math.round(num(cab) ?? 0);
@@ -195,7 +207,7 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
       ? `${d.data < lote.dataEntrada ? `A data da nota (${fmtData(d.data)}) é antes da entrada do lote (${fmtData(lote.dataEntrada)}).` : `A data da nota (${fmtData(d.data)}) ainda não chegou.`} Escreva a data da venda.`
       : null;
     setTipo('venda');
-    if (nv.cabecas) setCab(String(nv.cabecas));
+    if (nv.cabecas) digitarCab(String(nv.cabecas));
     setModo(nv.modo);
     if (nv.peso) setPeso(campoDe(nv.peso));
     const ex: Exatos = {};
@@ -214,7 +226,7 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
     if (!nota?.v.cabecas) return;
     const p = lote.qtdCabecas / nota.v.cabecas;
     const ex = { ...exato };
-    setCab(String(lote.qtdCabecas));
+    digitarCab(String(lote.qtdCabecas));
     if (nota.v.arrobas) { ex.arrobas = [campoDe(nota.v.arrobas * p), nota.v.arrobas * p]; setArrobas(ex.arrobas[0]); }
     if (nota.v.descontos > 0) { ex.outros = [campoDe(nota.v.descontos * p), nota.v.descontos * p]; setOutros(ex.outros[0]); }
     setExato(ex);
@@ -239,16 +251,17 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
   };
 
   const salvar = async () => {
+    if (data > hojeISO()) return aviso(`${fmtData(data)} ainda não chegou. Confira a data da ${tipo}.`, true);
     if (tipo === 'venda' && pelasArrobas && rendNota != null && rendNota > 1) {
       return aviso(`Com ${fmtNum(nPeso, 0)} kg de peso vivo, ${fmtNum((nArrobas ?? 0) / Math.max(1, nCab), 2)} @ por cabeça não fecham (rendimento acima de 100%). Confira o peso médio de saída e as arrobas.`, true);
     }
     try {
       await registrarSaida(lote.id!, tipo === 'venda'
-        ? { data, tipo, ...dados, outros: dados.outros || undefined, comprador: comprador.trim() || undefined, obs: nota ? resumoVendaParaObs(nota.d) : undefined }
-        : { data, tipo, cabecas: dados.cabecas, pesoMedio: dados.pesoMedio || undefined });
+        ? { data, tipo, ...dados, outros: dados.outros || undefined, comprador: comprador.trim() || undefined, obs: nota ? resumoVendaParaObs(nota.d) : undefined, brincos }
+        : { data, tipo, cabecas: dados.cabecas, pesoMedio: dados.pesoMedio || undefined, brincos });
       aviso(tipo === 'venda' ? 'Venda lançada.' : 'Baixa por morte lançada.');
       aoTerminar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <div className="cartao">
@@ -259,7 +272,10 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
         <ResumoNotaVenda nota={nota} cabLote={lote.qtdCabecas} aoUsarCabecasDoLote={usarCabecasDoLote}
           aoTrocarKg={(k) => aplicarNota(nota.d, nota.via, k)} aoDigitarSemNota={digitarSemNota} />
       )}
-      <CampoNumero rotulo="Cabeças" valor={cab} aoMudar={setCab} unidade="cab" nome="saidaCab" dica={`O lote tem ${lote.qtdCabecas}.`} />
+      <CampoNumero rotulo="Cabeças" valor={cab} aoMudar={digitarCab} unidade="cab" nome="saidaCab" dica={`O lote tem ${lote.qtdCabecas}.`} />
+      {!!presentes?.length && (nCab >= lote.qtdCabecas && !brincos.length
+        ? <QuaisSairam animais={presentes} marcados={brincos} aoMudar={marcarBrincos} nota="Saindo o lote todo, não precisa marcar." />
+        : <QuaisSairam animais={presentes} marcados={brincos} aoMudar={marcarBrincos} />)}
       <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="saidaData" />
       <CampoNumero rotulo="Peso médio de saída" valor={peso} aoMudar={setPeso} unidade="kg" pesoVivo nome="saidaPeso" />
       {tipo === 'venda' && (
@@ -300,7 +316,33 @@ function FormSaida({ lote, precoArroba, rendimento, comissao, pesoSugerido, mini
           )}
         </>
       )}
-      <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
+    </div>
+  );
+}
+
+/**
+ * Lote por brinco: quais animais saíram na venda ou na morte. Opcional: sem marcar, saem só as cabeças e os brincos
+ * continuam na lista da pesagem.
+ */
+function QuaisSairam({ animais, marcados, aoMudar, nota }: { animais: Animal[]; marcados: number[]; aoMudar: (ids: number[]) => void; nota?: string }) {
+  const [aberto, setAberto] = useState(false);
+  const lista = [...animais].sort((a, b) => a.brinco.localeCompare(b.brinco, 'pt-BR', { numeric: true }));
+  return (
+    <div className="campo" data-testid="quaisSairam">
+      <button type="button" className="btn sec largo" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+        {aberto ? 'Fechar a lista de brincos' : 'Marcar os brincos que saíram'}{marcados.length ? ` (${marcados.length})` : ''}
+      </button>
+      {aberto && (
+        <div className="lista-brincos">
+          {lista.map((a) => (
+            <label key={a.id} className="marcar">
+              <input type="checkbox" checked={marcados.includes(a.id!)} onChange={(e) => aoMudar(e.target.checked ? [...marcados, a.id!] : marcados.filter((x) => x !== a.id))} /> {a.brinco}
+            </label>
+          ))}
+        </div>
+      )}
+      <small>{nota ?? 'Opcional. Quem for marcado sai da lista da pesagem e do passaporte dos animais da fazenda.'}</small>
     </div>
   );
 }

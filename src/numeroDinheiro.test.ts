@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { num, numReais } from './components/ui';
+import { num, numeroComMilhar, numReais } from './components/ui';
 
 // Decisão do Luiz (2026-12-10): só nos campos de R$, ponto seguido de 3 números é milhar.
 // Peso, GMD, % e preço por kg continuam lendo o ponto sem vírgula como decimal.
@@ -37,5 +37,22 @@ describe('numReais (campos de dinheiro)', () => {
     expect(num('1.250')).toBe(1.25);
     expect(num('3.000')).toBe(3);
     expect(num('0,600')).toBe(0.6);
+  });
+
+  it('num() com dois pontos ou mais: só pode ser milhar', () => {
+    expect(num('1.500.000')).toBe(1500000);
+    expect(num('12.345.678')).toBe(12345678);
+    expect(num('1.50.000')).toBeNull(); // grupos errados: não adivinha
+  });
+});
+
+describe('numeroComMilhar (o campo pergunta "era mil e duzentos?")', () => {
+  it('só o que tem cara de milhar', () => {
+    expect(numeroComMilhar('1.200')).toBe(1200);
+    expect(numeroComMilhar(' 12.500 ')).toBe(12500);
+    expect(numeroComMilhar('1.500.000')).toBe(1500000);
+  });
+  it('decimal, vazio e texto não são milhar', () => {
+    for (const v of ['1200', '1,200', '0.850', '1.25', '1200.500', '', 'abc', '1.2000']) expect(numeroComMilhar(v), v).toBeNull();
   });
 });

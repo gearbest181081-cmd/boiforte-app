@@ -3,8 +3,9 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   BoiForteDB, usarBanco, db, criarLote, garantirIngredientesPadrao, saldoIngrediente, registrarFornecimento, registrarFornecimentos,
-  desfazerFornecimentos, salvarFormulaComPrecos, registrarBatida, comprarInsumo,
+  desfazerFornecimentos, salvarFormulaComPrecos, registrarBatida, comprarInsumo, registrarSaida,
 } from './db';
+import { mudarFase } from './fases';
 import { calcularFormula, custoKgDaFormula, maoDeObraKg } from './nutricao';
 import { abertosDoLote, diasEmAberto, fornecimentoDaConta } from './hooks';
 import { listarLixeira, restaurar } from './lixeira';
@@ -158,6 +159,20 @@ describe('tratos em aberto', () => {
     expect(await db.fornecimentos.where('loteId').equals(b).count()).toBe(3);
     // lote que não existe: nenhum dia
     expect(abertosDoLote(todos, 9999)).toEqual([]);
+  });
+
+  it('dia passado usa a dieta e as cabeças daquele dia, não as de hoje', async () => {
+    const { a, milho, formulaId } = await montar('direto');
+    const tip = await db.formulas.add({ nome: 'TIP', tipo: 'tip', fase: 'tip', unidade: 'kg', modo: 'direto', consumoPctPV: 0.02, itens: [{ ingredienteId: milho, qtd: 100 }], criadoEm: 0 });
+    await mudarFase(a, { data: '2026-12-01', para: 'tip', formulaId: tip, pesoAlvo: 500, gmdMeta: null });
+    await registrarSaida(a, { data: '2026-12-02', tipo: 'morte', cabecas: 1 });
+    const [lotes, pes, fs, ings] = await tudo();
+    const dias = abertosDoLote(diasEmAberto(lotes, pes, fs, ings, [], '2026-12-02', 3, await db.vendas.toArray()), a);
+    expect(dias.map((d) => [d.data, d.abertos[0].formula!.nome, d.abertos[0].conta.cabecas])).toEqual([['2026-12-02', 'TIP', 9], ['2026-12-01', 'TIP', 10], ['2026-11-30', 'RIP', 10]]);
+    expect(dias[2].kg).toBeCloseTo(30, 6); // 300 kg × 1% × 10, e não os 2% da TIP
+    await registrarFornecimento(fornecimentoDaConta(dias[2].abertos[0], '2026-11-30'));
+    const f = (await db.fornecimentos.toArray())[0];
+    expect([f.formulaId, f.custo]).toEqual([formulaId, 45]); // 30 kg × R$ 1,50 da RIP
   });
 
   it('se um trato der erro, nenhum é marcado', async () => {

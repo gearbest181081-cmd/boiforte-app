@@ -19,6 +19,7 @@ import { esquecerPlanoDasFazendas } from '../components/OfertaPro';
 import { LinksDocs } from '../components/Documento';
 import { Topo, useAviso, useOnline } from '../components/ui';
 import { emAppDeLoja } from '../loja';
+import { mensagemDeErro } from '../erros';
 import { dataBr, dataEmBrasilia, ehPlano, ehPrazo, NOME_FORMA, type Escolha } from '../../supabase/functions/_shared/cobranca';
 
 const dataPt = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -76,7 +77,7 @@ export function Assinatura() {
     try {
       const r = await f();
       if (r) { aviso(r.mensagem); depois(r); } else atualizar();
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
   const abrirEscolha = (pedida: Partial<Escolha> = {}, usarJa = false) => {
     setTrocandoCartao(false); setPagar(null); setEscolhendo({ pedida, usarJa });
