@@ -49,9 +49,27 @@ function AbrirNoSafari() {
   );
 }
 
+/** Botão grande para baixar da loja do celular (Google Play ou App Store). */
+function BotaoLoja({ link, plataforma }: { link: string; plataforma: string }) {
+  return (
+    <a className="btn largo" style={{ marginTop: 12 }} href={link} target="_blank" rel="noopener noreferrer" data-testid="baixarDaLoja">
+      {plataforma === 'iphone' ? 'Baixar na App Store' : 'Baixar no Google Play'}
+    </a>
+  );
+}
+
 /** Explicação completa, usada no Menu › Instalar no celular. */
 export function ComoInstalar() {
   const i = useInstalar();
+  if (i.emAppDeLoja) return <p className="mudo">Você já está no aplicativo do BoiForteApp.</p>;
+  if (i.linkLoja) {
+    return (
+      <>
+        <p className="mudo">Baixe o BoiForteApp da loja do seu celular. Depois, abra pelo ícone do boi e entre com o mesmo e-mail: seus dados vêm junto pela nuvem.</p>
+        <BotaoLoja link={i.linkLoja} plataforma={i.plataforma} />
+      </>
+    );
+  }
   if (i.instalado) return <p className="mudo">O BoiForteApp já está instalado neste celular. Abra pelo ícone na tela inicial.</p>;
   return (
     <>
@@ -70,6 +88,26 @@ export function ComoInstalar() {
 /** Cartão da tela inicial: só no celular, só fora do app instalado, e some quando a pessoa fecha. */
 export function AvisoInstalar() {
   const i = useInstalar();
+  // A loja do celular já tem o app: oferece baixar de lá (também para quem usa o ícone do site), menos dentro do próprio app.
+  if (i.linkLoja && !i.emAppDeLoja) {
+    if (i.fechadoLoja) return null;
+    return (
+      <div className="cartao aviso-instalar" data-testid="avisoInstalar">
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <img src="./apple-touch-icon.png" alt="" width={52} height={52} style={{ borderRadius: 12, flex: 'none' }} />
+          <div>
+            <h3 style={{ margin: 0 }}>Baixe o aplicativo BoiForteApp</h3>
+            <p className="mudo" style={{ margin: '2px 0 0' }}>Grátis na {i.plataforma === 'iphone' ? 'App Store' : 'Google Play'}. Entre com o mesmo e-mail: seus dados vêm junto.</p>
+          </div>
+        </div>
+        <BotaoLoja link={i.linkLoja} plataforma={i.plataforma} />
+        <div className="botoes" style={{ marginBottom: 0 }}>
+          <button className="btn sec pequeno" onClick={() => i.fecharLoja(false)}>Agora não</button>
+          <button className="btn sec pequeno" onClick={() => i.fecharLoja(true)}>Já baixei</button>
+        </div>
+      </div>
+    );
+  }
   if (i.instalado || i.fechado) return null;
   if (i.plataforma === 'android' && !i.podeInstalarNaHora) return null;
   if (i.plataforma === 'outro') return null;
