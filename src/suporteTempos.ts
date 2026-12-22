@@ -141,14 +141,14 @@ export const TEMPOS_VIDEOS: Record<string, { duracao: number; voz: string; falas
     }
   },
   "lixeira": {
-    "duracao": 63.9,
+    "duracao": 64,
     "voz": "pt-BR-AntonioNeural",
     "falas": "2dd23b99",
     "passos": {
       "desfazer": 6.9,
       "lixeira": 18.6,
-      "copia": 36.9,
-      "nuvem": 48.4
+      "copia": 37,
+      "nuvem": 48.5
     }
   }
 };
