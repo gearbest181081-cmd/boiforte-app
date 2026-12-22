@@ -1,4 +1,4 @@
-// Esta conta é administradora do app? Só decide se o Menu e o quadro da conta mostram o Painel do administrador.
+// Esta conta é administradora do app? Só decide se o quadro da conta mostra o botão do Painel do administrador.
 // Quem confere de verdade é o servidor, em cada pedido do painel (20261220120000_painel_administrador.sql).
 import { useEffect, useState } from 'react';
 import { nuvemConfigurada, souAdministrador } from './cliente';
@@ -12,7 +12,7 @@ function guardado(id: string | undefined): boolean {
   try { return localStorage.getItem(CHAVE) === id; } catch { return false; }
 }
 
-// Uma pergunta por minuto basta: o Menu e o Início perguntam juntos.
+// Uma pergunta por minuto basta quando mais de uma tela pergunta junto.
 // "de novo" pula essa espera (ex.: ao abrir o quadro da conta, logo depois de virar administrador no servidor).
 let ultima: { id: string; em: number; p: Promise<boolean> } | null = null;
 function perguntar(id: string, deNovo = false): Promise<boolean> {

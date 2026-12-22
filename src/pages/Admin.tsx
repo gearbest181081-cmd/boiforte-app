@@ -1,4 +1,4 @@
-// Menu › Painel do administrador (só aparece para o administrador do app): todas as contas, o plano de cada uma,
+// Painel do administrador (botão no quadro da conta, só para o administrador do app): todas as contas, o plano de cada uma,
 // o que merece atenção e o botão para mudar a assinatura. Quem decide quem vê, o que vem e o que muda é o servidor
 // (admin_contas e admin_mudar_assinatura conferem a sessão em cada pedido e guardam o registro de cada acesso).
 import { useCallback, useEffect, useMemo, useState } from 'react';

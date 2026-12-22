@@ -16,8 +16,9 @@ describe('Menu: toda função tem caminho', () => {
   it('leu as rotas do App', () => expect(rotas).toContain('/lotes/:id'));
 
   it('toda tela principal do App aparece no Menu', () => {
-    // telas de primeiro nível (/estoque, /pasto…). O Início e o próprio Menu (/mais) ficam de fora.
-    const principais = rotas.filter((r) => /^\/[^/:]+$/.test(r) && r !== '/mais');
+    // telas de primeiro nível (/estoque, /pasto…). O Início e o próprio Menu (/mais) ficam de fora,
+    // e o Painel do administrador também: o botão fica só no quadro da conta, para o administrador (pedido do Luiz, 22/12/2026).
+    const principais = rotas.filter((r) => /^\/[^/:]+$/.test(r) && r !== '/mais' && r !== '/admin');
     const noMenu = new Set(ITENS_MENU.map((i) => caminho(i.para)));
     const faltando = principais.filter((r) => !noMenu.has(r));
     expect(faltando, 'acrescente estas telas em src/menu.ts').toEqual([]);
@@ -83,7 +84,7 @@ describe('Menu: cada papel vê o que pode usar', () => {
   });
 
   it('dono, gerente e celular sem nuvem veem tudo; "Minha conta" só com e-mail', () => {
-    const todos = ITENS_MENU.filter((i) => i.acao !== 'perfil' && !i.soAdmin).length;
+    const todos = ITENS_MENU.filter((i) => i.acao !== 'perfil').length;
     expect(itensVisiveis(null)).toHaveLength(todos);
     expect(itensVisiveis('dono')).toHaveLength(todos);
     expect(itensVisiveis('gerente')).toHaveLength(todos);
@@ -91,13 +92,9 @@ describe('Menu: cada papel vê o que pode usar', () => {
     expect(ids(itensVisiveis('dono', true))).toContain('conta');
   });
 
-  it('o Painel do administrador só aparece para o administrador (em qualquer papel)', () => {
-    for (const p of ['dono', 'gerente', 'vaqueiro', 'consultor', null] as const) {
-      expect(ids(itensVisiveis(p, true)), String(p)).not.toContain('admin');
-      expect(ids(itensVisiveis(p, true, true)), String(p)).toContain('admin');
-    }
-    expect(ids(procurarNoMenu('painel', itensVisiveis('dono', true)))).not.toContain('admin');
-    expect(procurarNoMenu('clientes e planos', itensVisiveis('dono', true, true))[0]?.id).toBe('admin');
+  it('o Painel do administrador não fica no Menu nem na busca (só no quadro da conta, para o administrador)', () => {
+    expect(ITENS_MENU.some((i) => i.para === '/admin')).toBe(false);
+    expect(ids(procurarNoMenu('painel do administrador', itensVisiveis('dono', true)))).not.toContain('admin');
   });
 
   it('atalhos do Início mudam com o papel', () => {
