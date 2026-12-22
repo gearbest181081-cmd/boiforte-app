@@ -52,26 +52,26 @@ export const TEMPOS_VIDEOS: Record<string, { duracao: number; voz: string; falas
     "falas": "3281e080",
     "passos": {
       "abrir": 5.5,
-      "quanto": 9.9,
+      "quanto": 9.8,
       "conta": 16.8,
       "marcar": 24.8,
-      "abertos": 35,
+      "abertos": 34.9,
       "estoque": 42.5,
       "batida": 64.7
     }
   },
   "racao": {
-    "duracao": 87.2,
+    "duracao": 87,
     "voz": "pt-BR-AntonioNeural",
     "falas": "9925edcb",
     "passos": {
       "abrir": 6,
       "nova": 13.3,
-      "tipo": 21.3,
-      "ingredientes": 28.3,
-      "resultado": 51.3,
-      "salvar": 62,
-      "rotulo": 70.2
+      "tipo": 21.2,
+      "ingredientes": 28.2,
+      "resultado": 51.1,
+      "salvar": 61.8,
+      "rotulo": 70
     }
   },
   "vacina": {
@@ -89,16 +89,16 @@ export const TEMPOS_VIDEOS: Record<string, { duracao: number; voz: string; falas
     }
   },
   "venda": {
-    "duracao": 62.7,
+    "duracao": 62.6,
     "voz": "pt-BR-AntonioNeural",
     "falas": "36d52a14",
     "passos": {
-      "abrir": 5.6,
+      "abrir": 5.5,
       "minimo": 13.3,
       "venda": 20,
-      "liquido": 32.1,
-      "morte": 39.8,
-      "salvar": 46.4
+      "liquido": 32,
+      "morte": 39.6,
+      "salvar": 46.3
     }
   },
   "pasto": {
