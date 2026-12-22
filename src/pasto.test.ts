@@ -2,11 +2,11 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   alvosPiquete, analisarNdvi, entrarNoPiquete, estadoPiquete, lotacaoAlta, lotacaoModulo, ocupacaoIdeal, pressaoPastejo,
-  quemEstaNoPiquete, referenciaCapim, sairDoPiquete, sugerirProximo, ua, resumoPasto, excluirOcupacao,
+  quemEstaNoPiquete, referenciaCapim, sairDoPiquete, sugerirProximo, ua, resumoPasto, excluirOcupacao, fecharDeQuemSaiu, mudarDePiquete, ocupantesAtuais,
   atualizarModulo, atualizarPiquete, conferirAreaModulo, conferirAreaPiquete, dicaAreaPiquete, novoModulo, novoPiquete, usoDaArea,
 } from './pasto';
 import { areaHa, aceitarPonto, lerContorno, limparContorno, paraGeoJson } from './pastoGeo';
-import { BoiForteDB, db, usarBanco, type Ocupacao, type Piquete } from './db';
+import { BoiForteDB, db, desfazerSaida, encerrarLote, reabrirLote, registrarSaida, usarBanco, type Ocupacao, type Piquete } from './db';
 import { somaDias } from './calc';
 import { restaurar } from './lixeira';
 
@@ -191,6 +191,79 @@ describe('entrada e saída de piquete (celular)', () => {
     expect(await db.fotosAnotacao.get(audio.id)).toMatchObject({ estado: 'enviar', ext: 'webm' });
     await restaurar(pacote!);
     expect(await db.ocupacoes.get(fechada.id!)).toMatchObject({ saida: '2026-11-10', midiasSaida: [{ arq: audio.id, ext: 'webm' }] });
+  });
+
+  it('vender o lote todo libera o piquete; desfazer a venda devolve o lote a ele', async () => {
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l1, piqueteId: pq1, data: '2026-11-01', cabecas: 30 });
+    const venda = await registrarSaida(l1, { data: '2026-11-15', tipo: 'venda', cabecas: 30, modo: 'cabeca', preco: 3000 });
+    const estado = async (dia: string) => (await resumoPasto(dia))[0].estados.find((e) => e.piquete.id === pq1)!;
+    expect(await estado('2026-11-20')).toMatchObject({ situacao: 'descansando', diasDescanso: 5 });
+    await desfazerSaida(venda);
+    expect(await db.lotes.get(l1)).toMatchObject({ encerrado: false, qtdCabecas: 30, piqueteId: pq1 });
+    expect(await estado('2026-11-20')).toMatchObject({ situacao: 'ocupado', diasOcupado: 19 });
+    // vendido de novo, outro lote entra; desfazer agora deixa o primeiro sem piquete (um piquete, um lote)
+    const v2 = await registrarSaida(l1, { data: '2026-11-15', tipo: 'venda', cabecas: 30, modo: 'cabeca', preco: 3000 });
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l2, piqueteId: pq1, data: '2026-11-16', cabecas: 30 });
+    await desfazerSaida(v2);
+    expect(await db.lotes.get(l1)).toMatchObject({ encerrado: false, piqueteId: null });
+    expect((await quemEstaNoPiquete(pq1))?.nome).toBe('L2');
+  });
+
+  it('venda de parte do lote não mexe no piquete', async () => {
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l1, piqueteId: pq1, data: '2026-11-01', cabecas: 30 });
+    await registrarSaida(l1, { data: '2026-11-15', tipo: 'venda', cabecas: 10, modo: 'cabeca', preco: 3000 });
+    expect((await db.ocupacoes.toArray())[0].saida).toBeNull();
+    expect((await ocupantesAtuais('2026-11-20'))[0]).toMatchObject({ piqueteId: pq1, cabecas: 20 });
+  });
+
+  it('encerrar e reabrir o lote à mão: o piquete descansa e o lote volta para ele', async () => {
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l1, piqueteId: pq1, data: '2026-11-01', cabecas: 30 });
+    await encerrarLote(l1, '2026-11-10');
+    expect((await db.ocupacoes.toArray())[0].saida).toBe('2026-11-10');
+    expect(await reabrirLote(l1)).toBe(true);
+    expect((await db.ocupacoes.toArray())[0].saida).toBeNull();
+    await encerrarLote(l1, '2026-11-10');
+    // outro lote passou por lá e já saiu: a entrada antiga não pode ficar aberta por cima da dele
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l2, piqueteId: pq1, data: '2026-11-12', cabecas: 30 });
+    await sairDoPiquete('lote', l2, { data: '2026-11-14' });
+    expect(await reabrirLote(l1)).toBe(false);
+    expect((await db.lotes.get(l1))!.piqueteId).toBeNull();
+  });
+
+  it('dado antigo: entrada que ficou aberta de lote já vendido não prende o piquete', async () => {
+    await db.ocupacoes.add({ piqueteId: pq1, tipo: 'lote', ocupanteId: l1, entrada: '2026-10-01', saida: null, cabecas: 30, criadoEm: 0 });
+    await db.lotes.update(l1, { piqueteId: pq1, encerrado: true, qtdCabecas: 0, dataSaida: '2026-11-01' });
+    const [r] = await resumoPasto('2026-11-20');
+    expect(r.estados.find((e) => e.piquete.id === pq1)).toMatchObject({ situacao: 'descansando', diasDescanso: 19 });
+    // antes da venda ele ainda estava lá
+    await expect(entrarNoPiquete({ tipo: 'lote', ocupanteId: l2, piqueteId: pq1, data: '2026-10-20', cabecas: 30 })).rejects.toThrow(/ocupado nessa data.*01\/11\/2026/);
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l2, piqueteId: pq1, data: '2026-11-20', cabecas: 30 });
+    expect((await db.ocupacoes.where('[tipo+ocupanteId]').equals(['lote', l1]).first())!.saida).toBe('2026-11-01');
+  });
+
+  it('quem mudou de piquete pelo cadastro, ou foi apagado, não segura a entrada antiga', () => {
+    const o = (id: number, ocupanteId: number): Ocupacao => ({ id, piqueteId: 1, tipo: 'lote', ocupanteId, entrada: '2026-10-01', saida: null, cabecas: 1, criadoEm: 0 });
+    const r = fecharDeQuemSaiu([o(1, 1), o(2, 2), o(3, 3)], [{ id: 1, piqueteId: 1 }, { id: 2, piqueteId: 9 }], [], '2026-11-01');
+    expect(r.map((x) => x.saida)).toEqual([null, '2026-11-01', '2026-11-01']);
+  });
+
+  it('mudar de piquete é tudo ou nada: entrada recusada não tira o gado de onde estava', async () => {
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l1, piqueteId: pq1, data: '2026-11-01', cabecas: 30 });
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l2, piqueteId: pq2, data: '2026-11-01', cabecas: 30 });
+    await sairDoPiquete('lote', l2, { data: '2026-11-10' });
+    await expect(mudarDePiquete({ tipo: 'lote', id: l1 }, { data: '2026-11-05', altura: 40 }, { piqueteId: pq2, data: '2026-11-05', cabecas: 30 })).rejects.toThrow(/ocupado nessa data/);
+    expect((await db.lotes.get(l1))!.piqueteId).toBe(pq1);
+    expect((await db.ocupacoes.where('[tipo+ocupanteId]').equals(['lote', l1]).first())!.saida).toBeNull();
+    await mudarDePiquete({ tipo: 'lote', id: l1 }, { data: '2026-11-10', altura: 40 }, { piqueteId: pq2, data: '2026-11-10', cabecas: 30 });
+    expect((await db.lotes.get(l1))!.piqueteId).toBe(pq2);
+    expect((await db.ocupacoes.where('piqueteId').equals(pq1).first())).toMatchObject({ saida: '2026-11-10', alturaSaida: 40 });
+  });
+
+  it('os mesmos animais não entram num piquete em data em que estavam noutro (o servidor recusaria)', async () => {
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l1, piqueteId: pq1, data: '2026-11-01', cabecas: 30 });
+    await sairDoPiquete('lote', l1, { data: '2026-11-15' });
+    await expect(entrarNoPiquete({ tipo: 'lote', ocupanteId: l1, piqueteId: pq2, data: '2026-11-10', cabecas: 30 })).rejects.toThrow('a partir de 15/11/2026');
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l1, piqueteId: pq2, data: '2026-11-15', cabecas: 30 });
   });
 
   it('resumo do pasto com lotação e avisos', async () => {

@@ -62,6 +62,18 @@ describe('rastreabilidade', () => {
     expect(conferirRastreabilidade(base({ animais, propsTotal: 2 })).find((i) => i.chave === 'pnib')!.texto).toMatch(/1 de 1/);
   });
 
+  it('animal vendido ou de lote encerrado não conta como se estivesse na fazenda', () => {
+    const lote = base().lotes[0];
+    const lotes = [lote, { ...lote, id: 77, nome: 'Vendido', encerrado: true }];
+    const animais = [
+      { id: 1, loteId: lote.id, brinco: '1', sisbov: '105500012345678', ativo: true, criadoEm: 0 },
+      { id: 2, loteId: lote.id, brinco: '2', ativo: false, saida: '2026-10-01', motivoSaida: 'venda', criadoEm: 0 },
+      { id: 3, loteId: 77, brinco: '3', ativo: true, criadoEm: 0 },
+      { id: 4, loteId: null, brinco: '4', ativo: true, saida: '2026-10-01', criadoEm: 0 },
+    ] as DadosRastro['animais'];
+    expect(conferirRastreabilidade(base({ lotes, animais })).find((i) => i.chave === 'pnib')!.texto).toMatch(/1 de 1/);
+  });
+
   it('ficha do lote para o comprador', () => {
     const f = fichaLote({
       prop: { ...prop, contorno, car: 'MS-5002704-0123456789ABCDEF0123456789ABCDEF', carSituacao: 'ativo', semDesmate: true },
