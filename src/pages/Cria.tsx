@@ -31,6 +31,7 @@ type Aba = 'rebanho' | 'reproducao' | 'desmama' | 'indices' | 'decisoes';
 
 export function Cria() {
   const d = useCria();
+  const papel = usePapel();
   const [aba, setAba] = useState<Aba>(() => (sessionStorage.getItem('cria-aba') as Aba) || 'rebanho');
   const mudar = (a: Aba) => { setAba(a); try { sessionStorage.setItem('cria-aba', a); } catch { /* sem armazenamento */ } };
   if (!d) return <Topo titulo="Cria" />;
@@ -48,10 +49,12 @@ export function Cria() {
           <Indicador rotulo="Touros" valor={conta('touro')} />
           <Indicador rotulo="Bezerros" valor={conta('bezerro')} />
         </div>
-        <div className="botoes">
-          <Link to="/cria/evento/parto" className="btn">Lançar parto</Link>
-          <Link to="/cria/pesar" className="btn sec">Pesar</Link>
-        </div>
+        {papel !== 'consultor' && (
+          <div className="botoes">
+            <Link to="/cria/evento/parto" className="btn">Lançar parto</Link>
+            <Link to="/cria/pesar" className="btn sec">Pesar</Link>
+          </div>
+        )}
         <div className="abas-rolagem">
           <Opcoes valor={aba} aoMudar={mudar} opcoes={[
             { valor: 'rebanho', rotulo: 'Rebanho' }, { valor: 'reproducao', rotulo: 'Reprodução' }, { valor: 'desmama', rotulo: 'Desmama' },
@@ -101,7 +104,7 @@ function Rebanho({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
       })}
       <div className="botoes">
         {podeGrupo && <Link to="/cria/grupo/novo" className="btn sec">+ Grupo de manejo</Link>}
-        <Link to="/cria/animal/novo" className="btn sec">+ Animal</Link>
+        {papel !== 'consultor' && <Link to="/cria/animal/novo" className="btn sec">+ Animal</Link>}
       </div>
 
       <h2>Animais</h2>
@@ -163,12 +166,14 @@ function Reproducao({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
         <Indicador rotulo="Vazias" valor={vazias.length} />
         <Indicador rotulo="Cobertas na estação" valor={cobertas} sub={est ? est.nome : 'sem estação'} />
       </div>
-      <div className="grade" style={{ marginBottom: 12 }}>
-        <Link to="/cria/evento/cobertura" className="btn sec">Monta ou IA</Link>
-        <Link to="/cria/evento/diagnostico" className="btn sec">Diagnóstico</Link>
-        <Link to="/cria/evento/parto" className="btn sec">Parto</Link>
-        <Link to="/cria/evento/aborto" className="btn sec">Aborto</Link>
-      </div>
+      {papel !== 'consultor' && (
+        <div className="grade" style={{ marginBottom: 12 }}>
+          <Link to="/cria/evento/cobertura" className="btn sec">Monta ou IA</Link>
+          <Link to="/cria/evento/diagnostico" className="btn sec">Diagnóstico</Link>
+          <Link to="/cria/evento/parto" className="btn sec">Parto</Link>
+          <Link to="/cria/evento/aborto" className="btn sec">Aborto</Link>
+        </div>
+      )}
 
       <h2>Estação de monta</h2>
       {d.estacoes.length === 0 && <p className="mudo">Nenhuma estação cadastrada. Com ela o app sabe se a vaca pariu na época certa.</p>}

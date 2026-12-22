@@ -6,7 +6,7 @@ import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import {
   alertaPermanencia, calcularIpm, CATEGORIAS_CRIA, historicoMatriz, idadeDias, idadeTexto, pontosAnimal, projecaoDesmama, rotuloAnimal, saidaPrevista, TIPOS_REPRODUCAO,
 } from '../cria';
-import { darSaida } from '../criaDb';
+import { darSaida, voltarSaida } from '../criaDb';
 import { fmtData, fmtGmd, fmtKg, fmtNum, hojeISO } from '../calc';
 import { GraficoCrescimento } from '../components/Grafico';
 import { BotaoGravar, CampoData, CampoEscolha, CampoTexto, Indicador, Topo, useAviso } from '../components/ui';
@@ -48,9 +48,20 @@ export function AnimalCria() {
   const ativo = a.ativo && !a.saida;
   const desmama = d.desmamas.find((x) => x.itens.some((i) => i.animalId === a.id));
   const marcarDescarte = async () => {
-    const motivo = a.descarte ? undefined : window.prompt('Motivo do descarte (opcional):', ipm?.motivos[0] ?? '') ?? undefined;
-    await db.animais.update(a.id!, { descarte: !a.descarte, motivoDescarte: a.descarte ? undefined : motivo || undefined });
-    aviso(a.descarte ? 'Tirada da lista de descarte.' : 'Marcada para descarte.');
+    let motivo: string | undefined;
+    if (!a.descarte) {
+      const r = window.prompt('Motivo do descarte (opcional):', ipm?.motivos[0] ?? '');
+      if (r === null) return; // tocou em Cancelar: não marca
+      motivo = r.trim().slice(0, 120) || undefined;
+    }
+    try {
+      await db.animais.update(a.id!, { descarte: !a.descarte, motivoDescarte: motivo });
+      aviso(a.descarte ? 'Tirada da lista de descarte.' : 'Marcada para descarte.');
+    } catch (e) { aviso(mensagemDeErro(e), true); }
+  };
+  const desfazerSaida = async () => {
+    if (!window.confirm(`Desfazer a saída de ${fmtData(a.saida)}? O animal volta para o rebanho${grupo ? `, no grupo ${grupo.nome}` : ''}.`)) return;
+    try { await voltarSaida(a.id!); aviso('Saída desfeita. O animal voltou para o rebanho.'); } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   return (
     <>
@@ -179,9 +190,11 @@ export function AnimalCria() {
         {pode && (
           <div className="botoes" style={{ marginTop: 14 }}>
             <button className="btn sec" onClick={() => nav(`/cria/animal/${a.id}/editar`)}>Editar</button>
-            {ativo && papel !== 'vaqueiro' && <button className="btn sec" onClick={() => setSaida(true)}>Dar saída</button>}
+            {ativo && !a.loteId && papel !== 'vaqueiro' && <button className="btn sec" onClick={() => setSaida(true)}>Dar saída</button>}
+            {a.saida && !a.loteId && papel !== 'vaqueiro' && <button className="btn sec" onClick={desfazerSaida}>Desfazer a saída</button>}
           </div>
         )}
+        {pode && ativo && a.loteId && papel !== 'vaqueiro' && <p className="mudo">Para dar a saída (venda ou morte), use o botão “Venda ou morte” do lote.</p>}
         {saida && <FormSaida a={a} fechar={() => setSaida(false)} />}
       </main>
     </>

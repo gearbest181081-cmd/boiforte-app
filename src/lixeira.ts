@@ -8,7 +8,7 @@
 //  * Cópia inteira: antes de "Apagar todos os dados", de restaurar uma cópia por cima ou de entrar numa fazenda
 //    da nuvem, tudo o que estava no celular vai para a lixeira (voltarCopiaInteira).
 import {
-  COPIA_INTEIRA, db, guardarCopiaInteira, importarBackup, marcarSaidaDosBrincos, recalcularCustoMistura, semAnotar, TABELAS,
+  COPIA_INTEIRA, db, fecharOcupacao, guardarCopiaInteira, importarBackup, marcarSaidaDosBrincos, recalcularCustoMistura, semAnotar, TABELAS,
   type Apagado, type CopiaInteira, type SobreCopia, type Venda,
 } from './db';
 import { estaNoLote } from './cabecas';
@@ -417,6 +417,7 @@ class Restauracao {
         // Saiu o lote todo: os brincos também. Venda de parte: a pessoa marca de novo quais saíram, se quiser.
         if (resto === 0) await marcarSaidaDosBrincos(await db.animais.where('loteId').equals(lote.id!).filter((x) => estaNoLote(x)).toArray(), reg as Venda);
         await db.lotes.update(lote.id!, resto === 0 ? { qtdCabecas: 0, encerrado: true, dataSaida: reg.data } : { qtdCabecas: resto });
+        if (resto === 0) await fecharOcupacao('lote', lote.id!, reg.data as string);
         return true;
       }
       case 'fornecimentos': {

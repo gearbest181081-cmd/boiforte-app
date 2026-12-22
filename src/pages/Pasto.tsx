@@ -6,8 +6,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirPiquetes, pontosDoLote, type Modulo, type Ndvi, type Ocupacao, type Piquete } from '../db';
 import { diasEntre, fmtData, fmtNum, hojeISO, pesoEstimado } from '../calc';
 import {
-  alvosPiquete, analisarNdvi, atualizarPiquete, CAPINS, dicaAreaPiquete, entrarNoPiquete, excluirOcupacao, ocupantesAtuais, pressaoPastejo, resumoPasto,
-  sairDoPiquete, usoDaArea, type EstadoPiquete, type MidiaNova, type ResumoModulo, type TipoOcupante,
+  alvosPiquete, analisarNdvi, atualizarPiquete, CAPINS, dicaAreaPiquete, excluirOcupacao, lerOcupacoes, mudarDePiquete, ocupantesAtuais, pressaoPastejo,
+  resumoPasto, usoDaArea, type EstadoPiquete, type MidiaNova, type ResumoModulo, type TipoOcupante,
 } from '../pasto';
 import { ErroValidacao } from '../validar';
 import { AreaDoModulo, PassouDaArea } from '../components/AreaModulo';
@@ -86,7 +86,7 @@ export function Pasto() {
         )}
         {resumo && resumo.length > 0 && (
           <div className="botoes">
-            <Link to="/pasto/mover" className="btn" data-testid="moverGado">🐂 Mudar o gado de piquete</Link>
+            {papel !== 'consultor' && <Link to="/pasto/mover" className="btn" data-testid="moverGado">🐂 Mudar o gado de piquete</Link>}
             <Link to="/pasto/mapa" className="btn sec" data-testid="verMapa">🗺️ Pasto no mapa</Link>
             <button type="button" className="btn sec" data-testid="verNdvi" onClick={() => secaoNdvi.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>🛰️ Ver NDVI</button>
           </div>
@@ -198,7 +198,7 @@ export function PiqueteDetalhe() {
     if (!p) return null;
     const modulo = await db.modulos.get(p.moduloId);
     const irmaos = await db.piquetes.where('moduloId').equals(p.moduloId).toArray();
-    const ocs = (await db.ocupacoes.where('piqueteId').equals(pid).toArray()).sort((a, b) => (a.entrada < b.entrada ? 1 : -1));
+    const ocs = (await lerOcupacoes(hojeISO(), pid)).sort((a, b) => (a.entrada < b.entrada ? 1 : -1));
     const ndvi = await db.ndvi.where('piqueteId').anyOf(irmaos.map((x) => x.id!)).toArray();
     const lotes = await db.lotes.toArray();
     const grupos = db.tables.some((t) => t.name === 'grupos') ? ((await db.table('grupos').toArray()) as { id: number; nome: string }[]) : [];
@@ -247,11 +247,13 @@ export function PiqueteDetalhe() {
           </p>
         )}
         <Avisos lista={an.alertas} />
-        <div className="botoes">
-          {ocupante
-            ? <Link className="btn" to={`/pasto/mover?de=${ocupante.tipo}:${ocupante.id}`}>Tirar ou mudar o gado</Link>
-            : <Link className="btn" to={`/pasto/mover?para=${pid}`}>Colocar gado aqui</Link>}
-        </div>
+        {papel !== 'consultor' && (
+          <div className="botoes">
+            {ocupante
+              ? <Link className="btn" to={`/pasto/mover?de=${ocupante.tipo}:${ocupante.id}`}>Tirar ou mudar o gado</Link>
+              : <Link className="btn" to={`/pasto/mover?para=${pid}`}>Colocar gado aqui</Link>}
+          </div>
+        )}
 
         <h2>Satélite</h2>
         <PainelNdvi p={p} serie={serie(pid)} />
@@ -619,25 +621,23 @@ export function MoverGado() {
       setCab(o?.cabecas ? String(o.cabecas) : '');
       setPeso(o?.pesoMedio ? String(Math.round(o.pesoMedio)) : '');
     }
-  }, [quem, dados?.lotes.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [quem, !dados]); // eslint-disable-line react-hooks/exhaustive-deps -- só ao escolher: o que a pessoa digitou não muda quando chegam dados da nuvem
 
   if (!dados) return <Topo titulo="Mudar de piquete" />;
   const destinoAlvos = pqDestino ? alvosPiquete(pqDestino) : null;
   const origemAlvos = pqAtual ? alvosPiquete(pqAtual) : null;
 
   const salvar = async () => {
-    if (!tipo || !oid) return aviso('Escolha o lote ou o grupo.', true);
+    if (!tipo || !oid || !(lote || grupo)) return aviso('Escolha o lote ou o grupo.', true);
     if (!para && !pqAtual) return aviso('Escolha para qual piquete vão os animais.', true);
+    if (para && !pqDestino) return aviso('Esse piquete não existe mais. Escolha outro.', true);
+    if (data > hojeISO()) return aviso('A data não pode ser no futuro.', true);
+    const n = num(cab);
+    if (para && (n == null || n < 0)) return aviso('Informe quantas cabeças entraram.', true);
     setSalvando(true);
     try {
-      if (pqAtual) {
-        await sairDoPiquete(tipo, oid, { data, altura: num(altS), nota: notaS, midias: midS });
-      }
-      if (para && pqDestino) {
-        const n = num(cab);
-        if (n == null || n < 0) throw new Error('Informe quantas cabeças entraram.');
-        await entrarNoPiquete({ tipo, ocupanteId: oid, piqueteId: pqDestino.id!, data, cabecas: n, pesoMedio: num(peso), altura: num(altE), nota: notaE, midias: midE });
-      }
+      await mudarDePiquete({ tipo, id: oid }, pqAtual ? { data, altura: num(altS), nota: notaS, midias: midS } : null,
+        pqDestino ? { piqueteId: pqDestino.id!, data, cabecas: n!, pesoMedio: num(peso), altura: num(altE), nota: notaE, midias: midE } : null);
       aviso(para ? `Animais no ${pqDestino?.nome}.` : `Animais fora do ${pqAtual?.nome}.`);
       nav(para ? `/pasto/piquete/${para}` : '/pasto', { replace: true });
     } catch (e) {

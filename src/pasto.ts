@@ -2,9 +2,10 @@
 // Aqui ficam as contas (UA/ha, pressão de pastejo, dias de ocupação e descanso), a leitura do NDVI do satélite
 // com o aviso de degradação e as gravações de entrada e saída de animais (um ocupante por piquete).
 // As contas são funções puras (testadas em pasto.test.ts); a Cria usa lotacaoModulo/lotacaoAlta com os grupos de manejo.
-import { db, naLixeira, pontosDoLote, type ExtMidia, type Midia, type Modulo, type Ndvi, type Ocupacao, type Piquete } from './db';
+import { db, naLixeira, pontosDoLote, type ExtMidia, type Lote, type Midia, type Modulo, type Ndvi, type Ocupacao, type Piquete } from './db';
 import { diasEntre, fmtData, fmtNum, hojeISO, pesoEstimado, somaDias } from './calc';
 import type { Alerta } from './alertas';
+import { cabecasGrupo, uaGrupo } from './cria';
 import { ErroValidacao, MAX_MIDIAS, RE_GID } from './validar';
 import { planoRotacao, type PlanoRotacao } from './rotacao';
 
@@ -178,6 +179,29 @@ export function estadoPiquete(p: Piquete, ocupacoes: Ocupacao[], modulo: Pick<Mo
   const alvo = modulo?.diasDescanso;
   const pronto = !alvo || descanso >= alvo;
   return { piquete: p, situacao: pronto ? 'pronto' : 'descansando', ultima, diasDescanso: descanso, alertas };
+}
+
+/**
+ * As entradas ainda abertas, conferidas com quem está lá: se o lote ou grupo encerrou, foi apagado ou mudou de piquete
+ * pelo cadastro, a entrada vale como fechada (no dia em que o lote encerrou; sem esse dia, hoje). Antes, vender o lote
+ * todo não fechava a entrada, e o piquete ficava "com gado" para sempre.
+ */
+export function fecharDeQuemSaiu(
+  ocs: Ocupacao[],
+  lotes: Pick<Lote, 'id' | 'encerrado' | 'dataSaida' | 'piqueteId'>[],
+  grupos: { id?: number; encerrado?: boolean; piqueteId?: number | null }[],
+  hoje: string,
+): Ocupacao[] {
+  const quem = new Map<string, { encerrado?: boolean; piqueteId?: number | null; dataSaida?: string | null }>([
+    ...lotes.map((l) => [`lote:${l.id}`, l] as const), ...grupos.map((g) => [`grupo:${g.id}`, g] as const),
+  ]);
+  return ocs.map((o) => {
+    if (o.saida) return o;
+    const q = quem.get(`${o.tipo}:${o.ocupanteId}`);
+    if (q && !q.encerrado && q.piqueteId === o.piqueteId) return o;
+    const fim = q?.dataSaida ?? hoje;
+    return { ...o, saida: fim > o.entrada ? fim : o.entrada };
+  });
 }
 
 /**
@@ -392,9 +416,14 @@ export async function quemEstaNoPiquete(piqueteId: number, ignorar?: { tipo: Tip
   return (await ativos()).find((a) => a.piqueteId === piqueteId && !(ignorar && a.tipo === ignorar.tipo && a.id === ignorar.id)) ?? null;
 }
 
-/** Ocupantes atuais (para a lotação): lotes com o peso estimado de hoje; grupos com o que foi lançado na entrada. */
+/**
+ * Ocupantes atuais (para a lotação): lotes com o peso estimado de hoje; grupos com os animais da Cria que estão neles
+ * hoje (última pesagem ou peso de referência). Grupo sem animal cadastrado: o que foi anotado na entrada do piquete.
+ */
 export async function ocupantesAtuais(hoje = hojeISO()): Promise<(Ocupante & { tipo: TipoOcupante; id: number; nome: string })[]> {
-  const [lotes, pes, abertas] = await Promise.all([db.lotes.toArray(), db.pesagens.toArray(), db.ocupacoes.filter((o) => !o.saida).toArray()]);
+  const [lotes, pes, abertas, daCria, pesosCria] = await Promise.all([
+    db.lotes.toArray(), db.pesagens.toArray(), db.ocupacoes.filter((o) => !o.saida).toArray(), db.animais.filter((a) => a.grupoId != null).toArray(), db.pesosCria.toArray(),
+  ]);
   const out: (Ocupante & { tipo: TipoOcupante; id: number; nome: string })[] = [];
   for (const l of lotes) {
     if (l.encerrado || l.piqueteId == null) continue;
@@ -405,7 +434,11 @@ export async function ocupantesAtuais(hoje = hojeISO()): Promise<(Ocupante & { t
   for (const a of await ativos()) {
     if (a.tipo !== 'grupo' || a.piqueteId == null) continue;
     const ab = abertas.find((o) => o.tipo === 'grupo' && o.ocupanteId === a.id);
-    out.push({ tipo: 'grupo', id: a.id, nome: a.nome, piqueteId: a.piqueteId, cabecas: ab?.cabecas ?? 0, pesoMedio: ab?.pesoMedio ?? null });
+    const cab = cabecasGrupo(a.id, daCria);
+    out.push({
+      tipo: 'grupo', id: a.id, nome: a.nome, piqueteId: a.piqueteId,
+      cabecas: cab || (ab?.cabecas ?? 0), pesoMedio: cab ? (uaGrupo(a.id, daCria, pesosCria) * KG_UA) / cab : ab?.pesoMedio ?? null,
+    });
   }
   return out;
 }
@@ -466,10 +499,17 @@ export async function entrarNoPiquete(d: DadosEntrada): Promise<number> {
     if (!p) throw new ErroValidacao('Piquete não encontrado.');
     const outro = await quemEstaNoPiquete(d.piqueteId, { tipo: d.tipo, id: d.ocupanteId });
     if (outro) throw new ErroValidacao(`O piquete ${p.nome} já tem ${outro.tipo === 'lote' ? 'o lote' : 'o grupo'} ${outro.nome}. Tire de lá primeiro: um piquete recebe um lote ou grupo por vez.`);
-    const choque = await db.ocupacoes.where('piqueteId').equals(d.piqueteId)
-      .filter((o) => !(o.tipo === d.tipo && o.ocupanteId === d.ocupanteId) && (o.saida ?? '9999-12-31') > d.data).first();
-    if (choque) throw new ErroValidacao(`O piquete ${p.nome} estava ocupado nessa data ou depois dela (de ${fmtData(choque.entrada)} a ${choque.saida ? fmtData(choque.saida) : 'hoje'}).`);
-    const aberta = await db.ocupacoes.where('[tipo+ocupanteId]').equals([d.tipo, d.ocupanteId]).filter((o) => !o.saida).first();
+    const doPiquete = await db.ocupacoes.where('piqueteId').equals(d.piqueteId).filter((o) => !(o.tipo === d.tipo && o.ocupanteId === d.ocupanteId)).toArray();
+    const grupos = temGrupos() ? await db.table('grupos').toArray() : [];
+    for (const [i, o] of fecharDeQuemSaiu(doPiquete, await db.lotes.toArray(), grupos, d.data).entries()) {
+      if ((o.saida ?? '9999-12-31') > d.data) throw new ErroValidacao(`O piquete ${p.nome} estava ocupado nessa data ou depois dela (de ${fmtData(o.entrada)} a ${o.saida ? fmtData(o.saida) : 'hoje'}).`);
+      if (o !== doPiquete[i]) await db.ocupacoes.update(o.id!, { saida: o.saida }); // o gado de antes já tinha ido embora
+    }
+    const minhas = await db.ocupacoes.where('[tipo+ocupanteId]').equals([d.tipo, d.ocupanteId]).toArray();
+    // O servidor também recusa: os mesmos animais em dois piquetes no mesmo dia.
+    const noutro = minhas.find((o) => o.saida && o.saida > d.data);
+    if (noutro) throw new ErroValidacao(`Esses animais estavam num piquete de ${fmtData(noutro.entrada)} a ${fmtData(noutro.saida!)}. Escolha uma data a partir de ${fmtData(noutro.saida!)}.`);
+    const aberta = minhas.find((o) => !o.saida);
     if (aberta) {
       if (aberta.piqueteId === d.piqueteId) throw new ErroValidacao(`Os animais já estão no ${p.nome}.`);
       if (d.data < aberta.entrada) throw new ErroValidacao(`A data é antes da entrada no piquete anterior (${fmtData(aberta.entrada)}).`);
@@ -486,9 +526,28 @@ export async function entrarNoPiquete(d: DadosEntrada): Promise<number> {
   });
 }
 
+/**
+ * Muda o gado de piquete numa gravação só: a saída do piquete antigo e a entrada no novo. Se a entrada for recusada
+ * (o piquete estava ocupado nesse dia), a saída também não vale: o gado continua onde estava.
+ */
+export async function mudarDePiquete(quem: { tipo: TipoOcupante; id: number }, saida: DadosSaida | null, entrada: Omit<DadosEntrada, 'tipo' | 'ocupanteId'> | null): Promise<void> {
+  await db.transaction('rw', tabelasMov(), async () => {
+    if (saida) await sairDoPiquete(quem.tipo, quem.id, saida);
+    if (entrada) await entrarNoPiquete({ ...entrada, tipo: quem.tipo, ocupanteId: quem.id });
+  });
+}
+
 /** Apaga um registro de ocupação errado, mandando para a lixeira (as fotos e áudios ficam guardados para ele poder voltar). */
 export async function excluirOcupacao(id: number) {
   return naLixeira(() => db.ocupacoes.delete(id));
+}
+
+/** As entradas e saídas (de um piquete, ou de todos), com as abertas conferidas (ver fecharDeQuemSaiu). */
+export async function lerOcupacoes(hoje = hojeISO(), piqueteId?: number): Promise<Ocupacao[]> {
+  const [ocs, lotes, grupos] = await Promise.all([
+    piqueteId == null ? db.ocupacoes.toArray() : db.ocupacoes.where('piqueteId').equals(piqueteId).toArray(), db.lotes.toArray(), temGrupos() ? db.table('grupos').toArray() : [],
+  ]);
+  return fecharDeQuemSaiu(ocs, lotes, grupos, hoje);
 }
 
 // ---------------------------------------------------------------- resumo para telas e avisos
@@ -545,7 +604,7 @@ export function resumirModulo(modulo: Modulo, piquetes: Piquete[], ocupacoes: Oc
 /** Todos os módulos com a situação e os avisos (para o Início, a tela do Pasto e a Cria). */
 export async function resumoPasto(hoje = hojeISO()): Promise<ResumoModulo[]> {
   const [modulos, piquetes, ocupacoes, ndvi, ocupantes] = await Promise.all([
-    db.modulos.toArray(), db.piquetes.toArray(), db.ocupacoes.toArray(), db.ndvi.where('data').aboveOrEqual(somaDias(hoje, -150)).toArray(), ocupantesAtuais(hoje),
+    db.modulos.toArray(), db.piquetes.toArray(), lerOcupacoes(hoje), db.ndvi.where('data').aboveOrEqual(somaDias(hoje, -150)).toArray(), ocupantesAtuais(hoje),
   ]);
   return modulos.map((m) => resumirModulo(m, piquetes, ocupacoes, ndvi, ocupantes, hoje));
 }

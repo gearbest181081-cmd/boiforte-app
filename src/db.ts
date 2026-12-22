@@ -1175,13 +1175,58 @@ export async function registrarCompraLote(loteId: number, d: { data: string; pre
   });
 }
 
+// ---------- Piquete de quem encerra ou reabre ----------
+
+/** O lote (ou grupo) foi embora ou encerrou: a entrada aberta dele no piquete fecha nesse dia, e o capim começa a descansar. */
+export async function fecharOcupacao(tipo: Ocupacao['tipo'], ocupanteId: number, data: string): Promise<void> {
+  const aberta = await db.ocupacoes.where('[tipo+ocupanteId]').equals([tipo, ocupanteId]).filter((o) => !o.saida).first();
+  if (aberta) await db.ocupacoes.update(aberta.id!, { saida: data > aberta.entrada ? data : aberta.entrada });
+}
+
+/**
+ * O lote (ou grupo) encerrado vai reabrir: volta para o piquete onde estava, com a entrada dele aberta de novo. Se outro
+ * gado já passou por lá, fica sem piquete (um piquete recebe um lote ou grupo por vez; o servidor confere igual).
+ */
+export async function piqueteAoReabrir(tipo: Ocupacao['tipo'], quem: { id?: number; encerrado?: boolean; piqueteId?: number | null }): Promise<{ piqueteId?: null }> {
+  if (!quem.encerrado || quem.piqueteId == null) return {};
+  const eu = (t: Ocupacao['tipo'], id?: number) => t === tipo && id === quem.id;
+  const ocs = await db.ocupacoes.where('piqueteId').equals(quem.piqueteId).toArray();
+  const minha = ocs.filter((o) => eu(o.tipo, o.ocupanteId)).sort((a, b) => (a.entrada < b.entrada ? -1 : 1)).pop();
+  const outroAgora = (await db.lotes.where('piqueteId').equals(quem.piqueteId).filter((l) => !l.encerrado && !eu('lote', l.id)).count())
+    + (await db.grupos.where('piqueteId').equals(quem.piqueteId).filter((g) => !g.encerrado && !eu('grupo', g.id)).count());
+  const passouOutro = !!minha && ocs.some((o) => !eu(o.tipo, o.ocupanteId) && (o.saida ?? '9999-12-31') > minha.entrada);
+  if (outroAgora || passouOutro) return { piqueteId: null };
+  if (minha?.saida) await db.ocupacoes.update(minha.id!, { saida: null });
+  return {};
+}
+
+/** Encerra o lote. dataSaida: sem ela o lote encerrado continuaria recebendo a parte dele nos gastos gerais e na folha. */
+export async function encerrarLote(id: number, data: string): Promise<void> {
+  await db.transaction('rw', db.lotes, db.ocupacoes, async () => {
+    if (!(await db.lotes.get(id))) throw new ErroValidacao('Lote não encontrado.');
+    await db.lotes.update(id, { encerrado: true, dataSaida: data });
+    await fecharOcupacao('lote', id, data);
+  });
+}
+
+/** Reabre o lote encerrado. false: o piquete dele já tem outro gado, e ele ficou sem piquete. */
+export async function reabrirLote(id: number): Promise<boolean> {
+  return db.transaction('rw', db.lotes, db.grupos, db.ocupacoes, async () => {
+    const lote = await db.lotes.get(id);
+    if (!lote) throw new ErroValidacao('Lote não encontrado.');
+    const onde = await piqueteAoReabrir('lote', lote);
+    await db.lotes.update(id, { encerrado: false, dataSaida: null, ...onde });
+    return !('piqueteId' in onde);
+  });
+}
+
 /**
  * Venda (ou morte) de animais do lote: baixa as cabeças e encerra o lote se zerar.
  * brincos (lote por brinco, opcional): ids dos animais que saíram. Eles deixam de aparecer na pesagem e no passaporte
  * dos que estão na fazenda. Saindo o lote todo, todos ficam marcados.
  */
 export async function registrarSaida(loteId: number, { brincos = [], ...d }: { data: string; tipo: 'venda' | 'morte'; cabecas: number; pesoMedio?: number; modo?: 'arroba' | 'cabeca'; preco?: number; rendimento?: number; comissaoPct?: number; frete?: number; outros?: number; comprador?: string; obs?: string; brincos?: number[] }) {
-  return db.transaction('rw', db.lotes, db.vendas, db.animais, async () => {
+  return db.transaction('rw', [db.lotes, db.vendas, db.animais, db.ocupacoes], async () => {
     const lote = await db.lotes.get(loteId);
     if (!lote) throw new ErroValidacao('Lote não encontrado.');
     if (!Number.isInteger(d.cabecas) || d.cabecas < 1) throw new ErroValidacao('Informe quantas cabeças saíram.');
@@ -1208,6 +1253,7 @@ export async function registrarSaida(loteId: number, { brincos = [], ...d }: { d
     const id = await db.vendas.add({ loteId, ...d, valorBruto, valorLiquido, criadoEm: Date.now() });
     await marcarSaidaDosBrincos(saem, d);
     await db.lotes.update(loteId, resto === 0 ? { qtdCabecas: 0, encerrado: true, dataSaida: d.data } : { qtdCabecas: resto });
+    if (resto === 0) await fecharOcupacao('lote', loteId, d.data);
     return id;
   });
 }
@@ -1226,7 +1272,7 @@ export async function desfazerSaida(vendaId: number) {
     const v = await db.vendas.get(vendaId);
     if (!v) return;
     const lote = await db.lotes.get(v.loteId);
-    if (lote) await db.lotes.update(v.loteId, { qtdCabecas: lote.qtdCabecas + v.cabecas, encerrado: false, dataSaida: null });
+    if (lote) await db.lotes.update(v.loteId, { qtdCabecas: lote.qtdCabecas + v.cabecas, encerrado: false, dataSaida: null, ...(await piqueteAoReabrir('lote', lote)) });
     await db.animais.where('loteId').equals(v.loteId).filter((a) => a.saida === v.data && a.motivoSaida === v.tipo)
       .modify((a) => { a.ativo = true; a.saida = null; delete a.motivoSaida; });
     await db.vendas.delete(vendaId);

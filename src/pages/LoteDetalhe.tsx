@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { idDaRota, useAbaNoEndereco } from '../navegacao';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS, type Animal, type Lote } from '../db';
+import { db, encerrarLote, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, reabrirLote, SEXOS, type Animal, type Lote } from '../db';
 import { estaNoLote } from '../cabecas';
 import { custosAntesDepoisDoLote, custosDasFasesDoLote, montarInfo } from '../hooks';
 import { CartaoCustoFases } from '../components/CustoFases';
@@ -91,13 +91,15 @@ export function LoteDetalhe() {
     if (!window.confirm(`Apagar esta pesagem? ${VAI_PARA_LIXEIRA}`)) return;
     await apagarComDesfazer(() => excluirRegistro('pesagens', pid), 'Pesagem apagada.');
   };
-  // dataSaida: sem ela o lote encerrado continuaria recebendo a parte dele nos gastos gerais e na folha.
   const encerrar = async () => {
     const n = lote.qtdCabecas;
     if (!lote.encerrado && n > 0 && !window.confirm(`O lote ainda tem ${n} cabeça${n === 1 ? '' : 's'}. Se foram vendidas ou morreram, use o botão “Venda ou morte”. Encerrar assim mesmo?`)) return;
     try {
-      await db.lotes.update(loteId, lote.encerrado ? { encerrado: false, dataSaida: null } : { encerrado: true, dataSaida: hojeISO() });
-      aviso(lote.encerrado ? 'Lote reaberto.' : 'Lote encerrado. Ele continua no histórico.');
+      if (!lote.encerrado) {
+        await encerrarLote(loteId, hojeISO());
+        aviso('Lote encerrado. Ele continua no histórico.');
+      } else if (await reabrirLote(loteId)) aviso('Lote reaberto.');
+      else aviso('Lote reaberto, mas sem piquete: o piquete dele já tem outro gado. Escolha o novo em “Mudar de piquete”.');
     } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagar = async () => {
