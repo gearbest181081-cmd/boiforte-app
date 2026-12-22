@@ -192,17 +192,23 @@ export function fmtCoord(v: number, eixo: 'lat' | 'lon'): string {
   return `${Math.abs(v).toFixed(6).replace('.', ',')}° ${h}`;
 }
 
-/** Lê uma coordenada digitada: aceita "-20,5", "20.5 S", "54,6 O" / "W". */
+/**
+ * Coordenada digitada, colada ou falada: em graus ("-20,469711", "20,5 S") ou em graus, minutos e segundos, como sai no
+ * GPS e no CAR ("20°28'11,5\"S", "20 28 11 S"). null quando não dá para ter certeza (sobrou texto, passou do limite).
+ */
 export function lerCoord(texto: string, eixo: 'lat' | 'lon'): number | null {
-  const t = texto.trim().toUpperCase();
+  const t = texto.trim().toUpperCase().replace(/\bMENOS\s*(?=\d)|MENOS(?=\d)|[−–]/g, '-').replace(/\s*V[IÍ]RGULA\s*/g, ',').replace(/[’′´`]/g, "'").replace(/[”″“]|''/g, '"').replace(/º/g, '°');
   if (!t) return null;
-  const negHemisferio = eixo === 'lat' ? /\bS(UL)?\b/.test(t) : /\b(O|W|OESTE)\b/.test(t);
-  const m = t.replace(',', '.').match(/-?\d+(\.\d+)?/);
+  const n = String.raw`(\d+(?:[.,]\d+)?)`;
+  const m = new RegExp(String.raw`^(-|\+|[NSLEOW]\s*)?\s*${n}\s*(?:°|GRAUS?)?(?:\s*${n}\s*(?:'|MIN\w*)?(?:\s*${n}\s*(?:"|SEG\w*)?)?)?\s*(SUL|NORTE|OESTE|LESTE|[NSLEOW])?$`).exec(t);
   if (!m) return null;
-  let v = Number(m[0]);
-  if (negHemisferio && v > 0) v = -v;
-  const lim = eixo === 'lat' ? 90 : 180;
-  return Number.isFinite(v) && Math.abs(v) <= lim ? arred6(v) : null;
+  const [g, min, seg] = [m[2], m[3], m[4]].map((x) => (x == null ? null : Number(x.replace(',', '.'))));
+  if (min != null && (min >= 60 || !Number.isInteger(g)) || seg != null && (seg >= 60 || !Number.isInteger(min))) return null;
+  const lado = (m[5] ?? m[1] ?? '').trim()[0] ?? '';
+  // S é latitude; O/W é longitude. Letra do outro eixo: a pessoa trocou os campos.
+  if (/[A-Z]/.test(lado) && !(eixo === 'lat' ? 'NS' : 'LEOW').includes(lado)) return null;
+  const v = (g! + (min ?? 0) / 60 + (seg ?? 0) / 3600) * (m[1] === '-' || 'SOW'.includes(lado || ' ') ? -1 : 1);
+  return Math.abs(v) <= (eixo === 'lat' ? 90 : 180) ? arred6(v) : null;
 }
 
 /** Pede a posição ao GPS do celular. */

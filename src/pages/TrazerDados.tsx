@@ -8,7 +8,7 @@ import { hojeISO } from '../calc';
 import { lerPlanilha, textoCel, type Aba, type Cel } from '../lerPlanilha';
 import {
   abaDaFicha, abasModelo, acharCabecalho, adivinharTipo, carregarExistentes, desfazerImportacao, fraseResumo, gravarPlano,
-  letraColuna, mapearColunas, montarPrevia, ORDEM_TIPOS, PESO_DIA, separarLinhas, TIPOS,
+  letraColuna, mapearColunas, montarPrevia, OBS_FICHA, ORDEM_TIPOS, PESO_DIA, separarLinhas, TIPOS,
   type FichaLida, type Importacao, type Mapa, type Opcoes, type TipoDado,
 } from '../trazerDados';
 import { compartilharArquivo, gerarXlsx } from '../exportar';
@@ -16,6 +16,7 @@ import { BotaoFoto } from '../components/Foto';
 import { useApagar } from '../components/Apagar';
 import { AvisoIA, CampoData, CampoEscolha, CampoTexto, Topo, useAviso } from '../components/ui';
 import { usePapel } from '../nuvem/useNuvem';
+import { mensagemDeErro } from '../erros';
 
 interface Fonte { nome: string; abas: Aba[]; deFoto?: boolean; observacao?: string | null }
 const MOSTRAR = 40;
@@ -89,7 +90,7 @@ export function TrazerDados() {
         if (n > nota) { nota = n; melhor = i; }
       });
       setFonte({ nome: f.name, abas }); setAbaI(melhor); setCabEscolhido(undefined); setFeito(null);
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const lerFicha = (r: FichaLida & { legivel: boolean; observacao: string | null }) => {
     if (!r.legivel) return aviso('Não consegui ler essa ficha. Tire outra foto, de cima, com boa luz e a folha inteira aparecendo.', true);
@@ -108,10 +109,10 @@ export function TrazerDados() {
     if (!previa || gravando) return;
     setGravando(true);
     try {
-      const r = await gravarPlano(previa.plano, propId, fonte?.deFoto ? 'Trazida da ficha de papel' : 'Trazida da planilha');
+      const r = await gravarPlano(previa.plano, propId, fonte?.deFoto ? OBS_FICHA : undefined);
       setFeito(r);
       window.scrollTo(0, 0);
-    } catch (e) { aviso((e as Error).message, true); } finally { setGravando(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setGravando(false); }
   };
   const desfazer = async () => {
     if (!feito) return;

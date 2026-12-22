@@ -47,7 +47,7 @@ export async function abrirPdf(bytes: ArrayBuffer): Promise<PdfAberto> {
   let doc;
   try {
     // sem JavaScript do PDF, sem XFA, sem eval e sem carregar as fontes do PDF no navegador
-    doc = await lib.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false, enableXfa: false, disableFontFace: true }).promise;
+    doc = await lib.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false, enableXfa: false, disableFontFace: true, verbosity: 0 }).promise;
   } catch (e) {
     if ((e as Error)?.name === 'PasswordException') throw new Error('Este PDF tem senha. Abra no computador, salve sem senha e tente de novo.');
     throw new Error('Não consegui abrir este PDF. Confira se é o arquivo da nota.');

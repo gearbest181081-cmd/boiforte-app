@@ -54,6 +54,8 @@ describe('Projeção', () => {
   });
   it('sem GMD nenhum não projeta', () => {
     expect(projetar([pts[0]], 360)).toBeNull();
+    // mas quem já está no peso alvo não precisa de GMD para o app avisar
+    expect(projetar([pts[0]], pts[0].peso - 1)).toMatchObject({ jaAtingiu: true, diasFaltando: 0 });
   });
 });
 

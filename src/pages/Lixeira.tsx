@@ -6,6 +6,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { dependencias, listarLixeira, motivoNaoRestaura, restaurar, voltarCopiaInteira, type PacoteLixeira } from '../lixeira';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { CampoTexto, Topo, useAviso } from '../components/ui';
+import { mensagemDeErro } from '../erros';
 
 const POR_VEZ = 30;
 const quando = (ms: number) => {
@@ -51,7 +52,7 @@ export function Lixeira() {
       setAjustes(r.avisos);
       aviso(r.pacotes > 1 ? `Pronto, voltou: ${p.titulo} e mais ${r.pacotes - 1}.` : `Pronto, voltou: ${p.titulo}.`);
     } catch (e) {
-      const msg = (e as Error).message;
+      const msg = mensagemDeErro(e);
       setNaoVoltou((x) => ({ ...x, [p.pacote]: msg }));
     } finally {
       setOcupado(false);

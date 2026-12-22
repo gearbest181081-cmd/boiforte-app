@@ -8,6 +8,7 @@ import { AvisoNutricao, CampoEscolha, CampoNumero, EntradaData, num, Opcoes, Top
 import { useApagar } from '../components/Apagar';
 import { rs } from './Nutricao';
 import { useVeDinheiro } from '../nuvem/useNuvem';
+import { mensagemDeErro } from '../erros';
 
 /** Lote escolhido no filtro, nome e por que ele não aparece no dia (se for o caso). */
 type Filtro = { id: number; nome: string; foraDoDia: string | null } | null;
@@ -168,11 +169,11 @@ function useMarcarTodos() {
         rotulo: 'Desfazer',
         fazer: async () => {
           try { await desfazerFornecimentos(r.marcados); aviso('Pronto, os tratos voltaram a ficar em aberto. O estoque voltou.'); }
-          catch (e) { aviso((e as Error).message, true); }
+          catch (e) { aviso(mensagemDeErro(e), true); }
         },
       } : undefined);
       return true;
-    } catch (e) { aviso((e as Error).message, true); return false; }
+    } catch (e) { aviso(mensagemDeErro(e), true); return false; }
   };
 }
 
@@ -341,7 +342,7 @@ function CartaoTrato({ linha: l, data, kgs }: { linha: LinhaEscala; data: string
         kgs.limpar([{ data, l }]);
         aviso(`Trato do ${l.lote.nome} marcado: ${fmtNum(kgReal, 1)} kg.`);
       }
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
     finally { setOcupado(false); }
   };
 

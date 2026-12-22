@@ -1,12 +1,12 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
-import { BoiForteDB, db, usarBanco } from './db';
+import { BoiForteDB, db, registrarSaida, usarBanco } from './db';
 import { gerarXlsx, dataCel } from './exportar';
 import { lerCsv, lerPlanilha, type Cel } from './lerPlanilha';
 import {
   abaDaFicha, abasModelo, acharCabecalho, adivinharTipo, carregarExistentes, dataNoCabecalho, desfazerImportacao, fraseResumo, gravarPlano,
-  lerCategoriaCria, lerCategoriaFin, lerData, lerFase, lerNumero, lerSexo, mapearColunas, montarPrevia, PESO_DIA, separarLinhas,
+  lerCategoriaCria, lerCategoriaFin, lerData, lerFase, lerNumero, lerPeso, lerSexo, mapearColunas, montarPrevia, obsDaPesagem, PESO_DIA, separarLinhas,
   type Opcoes, type TipoDado,
 } from './trazerDados';
 import { restaurar } from './lixeira';
@@ -49,6 +49,14 @@ describe('valores do jeito brasileiro', () => {
     expect(lerNumero('-R$ 50')).toBe(-50);
     expect(lerNumero('abc')).toBeNull();
     expect(lerNumero(312.5)).toBe(312.5);
+  });
+  it('peso com três casas ("352.500", como algumas balanças escrevem) é 352,5 kg', () => {
+    expect(lerPeso('352.500')).toBe(352.5);
+    expect(lerPeso('98.250 kg')).toBe(98.25);
+    expect(lerPeso('1.050')).toBe(1050); // touro: cabe como milhar
+    expect(lerPeso('352,500')).toBe(352.5);
+    expect(lerPeso(352500)).toBe(352500); // número de verdade: fica fora do normal e é recusado
+    expect(lerNumero('352.500')).toBe(352500);
   });
   it('datas', () => {
     expect(lerData('10/01/2026', HOJE)).toBe('2026-01-10');
@@ -134,6 +142,17 @@ describe('ler arquivos', () => {
     expect(abas[0].linhas[1]).toEqual([]);
     expect(abas[0].linhas[2]).toEqual(['A&B', 312.5, { data: '2026-01-10' }]);
     expect(abas[0].linhas[3]).toEqual(['102', null, 'texto']);
+  });
+  it('xlsx do Excel antigo do Mac (datas contadas desde 1904)', () => {
+    const xml = (t: string) => strToU8(`<?xml version="1.0"?>${t}`);
+    const arq = (pr: string) => zipSync({
+      'xl/workbook.xml': xml(`<workbook>${pr}<sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+      'xl/_rels/workbook.xml.rels': xml('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+      'xl/styles.xml': xml('<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>'),
+      'xl/worksheets/sheet1.xml': xml('<worksheet><sheetData><row r="1"><c r="A1" s="1"><v>44570</v></c></row></sheetData></worksheet>'),
+    });
+    expect(lerPlanilha(arq('<workbookPr date1904="1"/>'), 'x.xlsx')[0].linhas[0]).toEqual([{ data: '2026-01-10' }]);
+    expect(lerPlanilha(arq('<workbookPr/>'), 'x.xlsx')[0].linhas[0]).toEqual([{ data: '2022-01-09' }]);
   });
   it('avisa em português quando o arquivo não serve', () => {
     expect(() => lerPlanilha(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1, 2]), 'velha.xls')).toThrow(/formato antigo/);
@@ -248,6 +267,60 @@ describe('prévia e gravação', () => {
     expect(await db.animais.where('loteId').equals(a).count()).toBe(1);
   });
 
+  it('lote com parte vendida: trazer o peso dos que ficaram não devolve as cabeças vendidas', async () => {
+    const a = await db.lotes.add({ propriedadeId: propId, nome: 'A', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 4, dataEntrada: '2026-01-01', criadoEm: 0 });
+    for (const b of ['1', '2', '3', '4']) await db.animais.add({ loteId: a, brinco: b, ativo: true, criadoEm: 0 });
+    await registrarSaida(a, { data: '2026-10-01', tipo: 'venda', cabecas: 2, modo: 'cabeca', preco: 3000 });
+    const r = await preparar([['Brinco', 'Peso'], ['1', 300], ['2', 310]], { loteDestino: a, dataPadrao: '2026-11-01' });
+    await gravarPlano(r.previa.plano, propId);
+    expect((await db.lotes.get(a))!.qtdCabecas).toBe(2);
+  });
+
+  it('desfazer tira só as cabeças que a planilha somou, mesmo com venda no meio', async () => {
+    const a = await db.lotes.add({ propriedadeId: propId, nome: 'A', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 2, dataEntrada: '2026-01-01', criadoEm: 0 });
+    for (const b of ['1', '2']) await db.animais.add({ loteId: a, brinco: b, ativo: true, criadoEm: 0 });
+    const r = await preparar([['Brinco', 'Peso'], ['3', 300], ['4', 310]], { loteDestino: a, dataPadrao: '2026-11-01' });
+    const imp = await gravarPlano(r.previa.plano, propId);
+    expect((await db.lotes.get(a))!.qtdCabecas).toBe(4);
+    await registrarSaida(a, { data: '2026-11-20', tipo: 'morte', cabecas: 1 });
+    await desfazerImportacao(imp);
+    expect((await db.lotes.get(a))!.qtdCabecas).toBe(1);
+  });
+
+  it('brinco de lote encerrado (ou de animal vendido) pode ser usado de novo; o mesmo brinco em dois lotes vai para o certo', async () => {
+    const velho = await db.lotes.add({ propriedadeId: propId, nome: 'Velho', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 0, encerrado: true, dataEntrada: '2025-01-01', criadoEm: 0 });
+    const a = await db.lotes.add({ propriedadeId: propId, nome: 'A', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 });
+    const b = await db.lotes.add({ propriedadeId: propId, nome: 'B', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 2, dataEntrada: '2026-01-01', criadoEm: 0 });
+    await db.animais.add({ loteId: velho, brinco: '7', ativo: true, criadoEm: 0 });
+    const a1 = await db.animais.add({ loteId: a, brinco: 'B-1', ativo: true, criadoEm: 0 });
+    await db.animais.add({ loteId: b, brinco: 'B-1', ativo: true, criadoEm: 0 });
+    await db.animais.add({ loteId: b, brinco: '8', ativo: false, saida: '2026-05-01', motivoSaida: 'venda', criadoEm: 0 });
+    // "B 1" na planilha é o mesmo "B-1" do cadastro
+    const r = await preparar([['Brinco', 'Peso'], ['B 1', 300], ['7', 310], ['8', 320]], { loteDestino: a, dataPadrao: '2026-11-01' });
+    expect(r.previa.linhas.map((l) => l.motivo ?? 'ok')).toEqual(['ok', 'ok', 'ok']);
+    await gravarPlano(r.previa.plano, propId);
+    const pg = (await db.pesagens.where('loteId').equals(a).first())!;
+    expect(pg.pesos).toHaveLength(3);
+    expect(pg.pesos![0]).toEqual({ animalId: a1, peso: 300 });
+    // e na Cria o brinco do lote encerrado também volta a valer
+    const c = await preparar([['Brinco', 'Categoria', 'Grupo'], ['7', 'vaca', 'Vacas']], {}, 'cria');
+    expect(c.previa.linhas[0].motivo).toMatch(/Já existe um animal/); // agora está no lote A
+  });
+
+  it('muitas observações: a pesagem é gravada com as que cabem e a prévia avisa', async () => {
+    const itens = Array.from({ length: 40 }, (_, i) => ({ brinco: String(100 + i), obs: 'manca da pata esquerda' }));
+    const o = obsDaPesagem('Trazida da planilha', itens);
+    expect(o.texto.length).toBeLessThanOrEqual(300);
+    expect(o.texto).toMatch(/^Trazida da planilha\. Obs\.: 100: manca da pata esquerda; 101: /);
+    expect(o.faltaram).toBeGreaterThan(20);
+    expect(obsDaPesagem('X', [{ brinco: '1' }])).toEqual({ texto: 'X', faltaram: 0 });
+    const r = await preparar([['Brinco', 'Lote', 'Peso', 'Obs'], ...itens.map((i) => [i.brinco, 'Novo', 300, i.obs])], { dataPadrao: '2026-11-01' });
+    expect(r.previa.avisos.join(' ')).toMatch(/Muitas observações na pesagem de 01\/11\/2026/);
+    await gravarPlano(r.previa.plano, propId);
+    expect(await db.pesagens.count()).toBe(1);
+    expect((await db.animais.toArray()).every((a) => a.obs === 'manca da pata esquerda')).toBe(true);
+  });
+
   it('linha recusada não cria lote novo', async () => {
     await db.lotes.add({ propriedadeId: propId, nome: 'Outro', fase: 'rip', sexo: 'macho', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 }).then((id) => db.animais.add({ loteId: id, brinco: '1', ativo: true, criadoEm: 0 }));
     const r = await preparar([['Brinco', 'Lote', 'Peso'], ['1', 'Novo', 300]], { dataPadrao: '2026-11-01' });
@@ -292,6 +365,20 @@ describe('prévia e gravação', () => {
     // Brinco que já existe fica de fora na próxima vez.
     const de_novo = await preparar([['Brinco', 'Categoria'], ['V-210', 'Vaca']], { grupoDestino: gs[0].id! });
     expect(de_novo.previa.linhas[0].motivo).toBe('Já existe um animal com esse brinco');
+  });
+
+  it('Cria: a mãe pode estar num lote ou já ter saído da fazenda; a prévia e a gravação concordam', async () => {
+    const lote = await db.lotes.add({ propriedadeId: propId, nome: 'Vacas de engorda', fase: 'tip', sexo: 'femea', controle: 'individual', qtdCabecas: 1, dataEntrada: '2026-01-01', criadoEm: 0 });
+    const g = await db.grupos.add({ propriedadeId: propId, nome: 'Vacas', tipo: 'matrizes', criadoEm: 0 });
+    const noLote = await db.animais.add({ loteId: lote, brinco: 'V1', sexo: 'femea', ativo: true, criadoEm: 0 });
+    const vendida = await db.animais.add({ grupoId: g, brinco: 'V2', sexo: 'femea', categoria: 'matriz', ativo: false, saida: '2026-06-01', motivoSaida: 'venda', criadoEm: 0 });
+    await db.animais.add({ loteId: lote, brinco: 'V3', sexo: 'femea', ativo: true, criadoEm: 0 });
+    const naCria = await db.animais.add({ grupoId: g, brinco: 'V3', sexo: 'femea', categoria: 'matriz', ativo: true, criadoEm: 0 });
+    const r = await preparar([['Brinco', 'Categoria', 'Mãe', 'Grupo'], ['B1', 'bezerro', 'V1', 'Vacas'], ['B2', 'bezerra', 'V2', 'Vacas'], ['B3', 'bezerra', 'V3', 'Vacas'], ['B4', 'bezerro', 'V9', 'Vacas']]);
+    expect(r.previa.avisos).toEqual(['A mãe "V9" do brinco B4 não está cadastrada: o bezerro entra sem a mãe.']);
+    await gravarPlano(r.previa.plano, propId);
+    const mae = async (b: string) => (await db.animais.where('brinco').equals(b).first())!.maeId ?? null;
+    expect([await mae('B1'), await mae('B2'), await mae('B3'), await mae('B4')]).toEqual([noLote, vendida, naCria, null]);
   });
 
   it('dinheiro: entrada/saída, categoria pela descrição, lote pelo nome e repetido fica de fora', async () => {

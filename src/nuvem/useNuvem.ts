@@ -4,6 +4,7 @@ import { db, MODO_EXEMPLO } from '../db';
 import { armazemNuvem, nuvemConfigurada, transporteNuvem, usuarioAtual } from './cliente';
 import { fazendaLigada, sincronizar, type FazendaNuvem } from './sinc';
 import { limparFotosAntigas, sincronizarFotos } from '../anotacoes';
+import { mensagemDeErro } from '../erros';
 
 export interface EstadoNuvem {
   fazenda?: FazendaNuvem; ultima?: number; pendentes: number; erros: { tabela: string; erro: string }[]; falha?: string; rodando: boolean;
@@ -44,7 +45,7 @@ export async function sincronizarAgora() {
     }
     return r;
   } catch (e) {
-    await db.sincEstado.put({ chave: 'falha', valor: (e as Error).message });
+    await db.sincEstado.put({ chave: 'falha', valor: mensagemDeErro(e) });
     throw e;
   } finally {
     await db.sincEstado.put({ chave: 'rodando', valor: false });
@@ -76,6 +77,18 @@ export function SincAutomatica() {
 /** Papel deste celular na fazenda da nuvem (vazio = sem nuvem, dono de tudo). */
 export function usePapel() {
   return useLiveQuery(async () => ((await db.sincEstado.get('fazenda'))?.valor as FazendaNuvem | undefined)?.papel ?? null);
+}
+
+/** Dono e gerente (ou celular sem nuvem) cadastram e apagam; o vaqueiro e o consultor não veem esses botões. */
+export function usePodeCadastrar() {
+  const papel = usePapel();
+  return papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor';
+}
+
+/** Lançar o dia a dia (pesagem, trato, vacina...): todos, menos o consultor, que só olha. */
+export function usePodeLancar() {
+  const papel = usePapel();
+  return papel !== undefined && papel !== 'consultor';
 }
 
 /** O vaqueiro não vê dinheiro. O servidor já manda os preços zerados para ele; aqui só some da tela. */

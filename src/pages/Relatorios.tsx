@@ -7,6 +7,7 @@ import { compartilharArquivo, fmtCelula, gerarPdf, gerarXlsx, linkWhatsApp, type
 import { hojeISO } from '../calc';
 import { CampoEscolha, Opcoes, Topo, useAviso } from '../components/ui';
 import { periodoDatas, type Periodo } from './Financeiro';
+import { mensagemDeErro } from '../erros';
 
 const fmt = (c: Celula) => (c == null ? '—' : fmtCelula(c));
 
@@ -34,7 +35,7 @@ export function Relatorios() {
       const mime = tipo === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       const r = await compartilharArquivo(bytes, `${base}.${tipo}`, mime, rel.titulo);
       if (r === 'baixado') aviso('Arquivo salvo em Downloads. Para mandar no WhatsApp, anexe pelo clipe 📎.');
-    } catch (e) { aviso('Não consegui gerar o arquivo: ' + (e as Error).message, true); }
+    } catch (e) { aviso('Não consegui gerar o arquivo: ' + mensagemDeErro(e), true); }
     finally { setOcupado(false); }
   };
 

@@ -5,15 +5,16 @@ import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Propriedade, type SituacaoCar } from '../db';
 import {
-  areaHa, centro, distanciaM, ErroGeo, EUDR_DATA_CORTE, fmtCoord, geojsonEudr, lerContornoArquivo, MAX_PONTOS_CONTORNO, pareceBrasil,
+  areaHa, centro, distanciaM, ErroGeo, EUDR_DATA_CORTE, fmtCoord, geojsonEudr, lerContornoArquivo, lerCoord, MAX_PONTOS_CONTORNO, pareceBrasil,
   perimetroM, posicaoAtual, semFechamento, type Ponto,
 } from '../geo';
 import { carValido, cibValido, limparCar, SITUACOES_CAR, anoItrEsperado } from '../rastreabilidade';
 import { compartilharArquivo } from '../exportar';
 import { fmtData, fmtNum, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
 import { usePapel } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 export function FazendaDocs() {
   const { id } = useParams();
@@ -57,14 +58,14 @@ function Localizacao({ p }: { p: Propriedade }) {
       await salvar({ lat: ponto.lat, lon: ponto.lon });
       setLat(null); setLon(null);
       aviso(`Sede marcada (precisão de ${precisaoM} m).`);
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(''); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(''); }
   };
   const salvarDigitado = async () => {
-    const la = num(vLat), lo0 = num(vLon);
-    if (la == null || lo0 == null || Math.abs(la) > 90 || Math.abs(lo0) > 180) return aviso('Confira a latitude (−90 a 90) e a longitude (−180 a 180).', true);
+    const la = lerCoord(vLat, 'lat'), lo0 = lerCoord(vLon, 'lon');
+    if (la == null || lo0 == null) return aviso('Confira a latitude (−90 a 90) e a longitude (−180 a 180). Pode ser −20,469711 ou 20°28\'11"S.', true);
     const lo = lo0 > 0 ? -lo0 : lo0; // no Brasil a longitude é sempre oeste (negativa)
-    const ponto = { lat: Math.round(la * 1e6) / 1e6, lon: Math.round(lo * 1e6) / 1e6 };
-    await salvar(ponto);
+    const ponto = { lat: la, lon: lo };
+    try { await salvar(ponto); } catch (e) { return aviso(mensagemDeErro(e), true); }
     setLat(null); setLon(null);
     aviso(pareceBrasil(ponto) ? 'Localização salva.' : 'Salvo, mas o ponto ficou fora do Brasil. No sul do Equador a latitude é negativa (ex.: −20,45).', !pareceBrasil(ponto));
   };
@@ -77,10 +78,11 @@ function Localizacao({ p }: { p: Propriedade }) {
       if (ultimo && distanciaM(ultimo, ponto) < 3) return aviso('Você ainda está no mesmo lugar do último ponto. Ande pela divisa e marque de novo.', true);
       await salvar({ contorno: [...contorno, ponto] });
       aviso(`Ponto ${contorno.length + 1} marcado (precisão de ${precisaoM} m).`);
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(''); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(''); }
   };
-  const desfazer = async () => { if (contorno.length) await salvar({ contorno: contorno.slice(0, -1) }); };
-  const apagar = async () => { if (window.confirm('Apagar o contorno da fazenda?')) await salvar({ contorno: [] }); };
+  const trocarContorno = async (c: Ponto[]) => { try { await salvar({ contorno: c }); } catch (e) { aviso(mensagemDeErro(e), true); } };
+  const desfazer = () => { if (contorno.length) trocarContorno(contorno.slice(0, -1)); };
+  const apagar = () => { if (window.confirm('Apagar o contorno da fazenda?')) trocarContorno([]); };
   const importar = async (f: File) => {
     try {
       const ps = lerContornoArquivo(await f.text());
@@ -116,10 +118,10 @@ function Localizacao({ p }: { p: Propriedade }) {
         <details style={{ marginTop: 8 }}>
           <summary>Digitar as coordenadas</summary>
           <div className="grade" style={{ marginTop: 8 }}>
-            <CampoNumero rotulo="Latitude" valor={vLat} aoMudar={setLat} nome="lat" dica="Ex.: −20,469711" />
-            <CampoNumero rotulo="Longitude" valor={vLon} aoMudar={setLon} nome="lon" dica="Ex.: −54,620121" />
+            <CampoTexto rotulo="Latitude" valor={vLat} aoMudar={setLat} nome="lat" formato="codigo" dica={'Ex.: −20,469711 ou 20°28\'11"S'} />
+            <CampoTexto rotulo="Longitude" valor={vLon} aoMudar={setLon} nome="lon" formato="codigo" dica={'Ex.: −54,620121 ou 54°37\'12"W'} />
           </div>
-          <button className="btn sec pequeno" onClick={salvarDigitado}>Salvar coordenadas</button>
+          <BotaoGravar className="btn sec pequeno" aoGravar={salvarDigitado}>Salvar coordenadas</BotaoGravar>
         </details>
       </>}
 
@@ -189,12 +191,12 @@ function Documentos({ p }: { p: Propriedade }) {
     if (f.erasVistoria && f.erasVistoria > hojeISO()) return aviso('A data da vistoria não pode ser no futuro.', true);
     if (f.itrAno && ano(f.itrAno) == null) return aviso('O ano do ITR deve ser como 2025.', true);
     if (f.ccirAno && ano(f.ccirAno) == null) return aviso('O ano do CCIR deve ser como 2025.', true);
-    await db.propriedades.update(p.id!, {
+    try { await db.propriedades.update(p.id!, {
       produtor: f.produtor.trim() || undefined, car: f.car.trim() ? limparCar(f.car) : undefined, carSituacao: (f.carSituacao || undefined) as SituacaoCar | undefined,
       cib: f.cib.replace(/[\s.-]/g, '') || undefined, itrAno: ano(f.itrAno), ccir: f.ccir.trim() || undefined, ccirAno: ano(f.ccirAno),
       codEstab: f.codEstab.trim() || undefined, ie: f.ie.trim() || undefined, semDesmate: f.semDesmate,
       eras: f.eras, erasVistoria: f.erasVistoria || null, certificadora: f.certificadora.trim() || undefined,
-    });
+    }); } catch (e) { return aviso(mensagemDeErro(e), true); }
     const avisos = [f.car && !carValido(f.car) ? 'o número do CAR' : '', f.cib && !cibValido(f.cib) ? 'o CIB (8 números)' : ''].filter(Boolean);
     aviso(avisos.length ? `Salvo. Confira ${avisos.join(' e ')}.` : 'Documentos salvos.', avisos.length > 0);
   };
@@ -232,7 +234,7 @@ function Documentos({ p }: { p: Propriedade }) {
         <CampoTexto rotulo="Certificadora" valor={f.certificadora} aoMudar={m('certificadora')} nome="certificadora" maxLength={80} />
         <CampoData rotulo="Última vistoria" valor={f.erasVistoria} aoMudar={m('erasVistoria')} nome="erasVistoria" dica="A aprovação vale 180 dias depois da vistoria (60 dias no confinamento)." />
       </>}
-      {podeMudar ? <button className="btn largo" onClick={salvar}>Salvar documentos</button> : <p className="mudo">Só o dono e o gerente mudam os documentos.</p>}
+      {podeMudar ? <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar documentos</BotaoGravar> : <p className="mudo">Só o dono e o gerente mudam os documentos.</p>}
     </div>
   );
 }

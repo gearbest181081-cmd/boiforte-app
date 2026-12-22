@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'node:fs';
 
@@ -25,14 +25,32 @@ function serviceWorker(): Plugin {
   };
 }
 
+/**
+ * Trava a regra de segurança da página (CSP) no endereço do NOSSO servidor: no index.html fica "https://*.supabase.co"
+ * (vale para o `npm run dev`) e no site publicado só o endereço deste projeto. Assim, mesmo que um código estranho
+ * entrasse na página, não conseguiria mandar dados para o projeto de outra pessoa no mesmo provedor.
+ */
+export function travarServidor(html: string, urlNuvem: string | undefined): string {
+  const origem = urlNuvem?.trim() ? new URL(urlNuvem.trim()).origin : '';
+  const novo = html.replace(/connect-src 'self' https:\/\/\*\.supabase\.co;/, `connect-src 'self'${origem ? ' ' + origem : ''};`);
+  if (novo === html) throw new Error('A regra connect-src do index.html mudou: confira travarServidor em vite.config.ts.');
+  return novo;
+}
+function politicaDeConexao(modo: string): Plugin {
+  return { name: 'boiforte-csp', apply: 'build', transformIndexHtml: (html) => travarServidor(html, loadEnv(modo, process.cwd()).VITE_SUPABASE_URL) };
+}
+
 /** Aviso de direitos autorais no topo de cada arquivo de código publicado (ver LICENSE). */
 const AVISO = '/*! BoiForteApp © 2026 - todos os direitos reservados. Proibido copiar, modificar ou reutilizar este código (Lei 9.609/1998). Ver LICENSE. */';
 
-export default defineConfig({
+export default defineConfig(({ command, mode }) => ({
   base: './',
   // O app fica em /app/ e a página de vendas (pasta site/) na raiz: scripts/montarSite.mjs copia o site para dist/.
   // Tudo no app é relativo ('./'), então ele não muda nada por estar numa pasta.
-  plugins: [react(), serviceWorker()],
+  plugins: [react(), serviceWorker(), politicaDeConexao(mode)],
+  // No site publicado não sai nada no console do navegador (nem do app, nem das bibliotecas): quem inspeciona
+  // a página não vê mensagem de erro com dado da fazenda ou do servidor. scripts/conferirVazamento.mjs confere.
+  ...(command === 'build' ? { esbuild: { drop: ['console', 'debugger'] as ('console' | 'debugger')[] } } : {}),
   build: {
     outDir: 'dist/app',
     // sem "source map": o site publica só o código final, sem o código original junto
@@ -40,4 +58,4 @@ export default defineConfig({
     rollupOptions: { output: { banner: AVISO } },
   },
   test: { environment: 'node' },
-} as any);
+} as any));

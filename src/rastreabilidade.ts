@@ -5,6 +5,7 @@ import { areaHa, EUDR_DATA_CORTE, EUDR_HA_SO_PONTO, fmtCoord, pareceBrasil, pont
 import type { Animal, EventoSanitario, Gta, Lancamento, Lote, Pesagem, Propriedade, Venda } from './db';
 import { dataCel, type Bloco, type Tabela } from './exportar';
 import { TIPOS_SANIDADE } from './sanidade';
+import { estaNoLote } from './cabecas';
 
 export const FINALIDADES_GTA = { abate: 'Abate', engorda: 'Engorda', recria: 'Recria', reproducao: 'Reprodução', exposicao: 'Exposição / leilão', outra: 'Outra' } as const;
 export const SITUACOES_CAR = { ativo: 'Ativo', pendente: 'Pendente', suspenso: 'Suspenso', cancelado: 'Cancelado' } as const;
@@ -52,10 +53,10 @@ export interface DadosRastro {
 
 export const cabecasGta = (g: Pick<Gta, 'machos' | 'femeas'>) => (g.machos || 0) + (g.femeas || 0);
 
-/** Animais da fazenda: os dos lotes dela; os sem lote (Cria) contam quando só há uma fazenda. */
+/** Animais que estão na fazenda hoje: os dos lotes dela (sem os vendidos e os de lote encerrado); os sem lote (Cria) contam quando só há uma fazenda. */
 export function animaisDaFazenda(d: Pick<DadosRastro, 'prop' | 'propsTotal' | 'lotes' | 'animais'>): AnimalId[] {
-  const ids = new Set(d.lotes.filter((l) => l.propriedadeId === d.prop.id).map((l) => l.id!));
-  return d.animais.filter((a) => a.ativo !== false && (a.loteId != null ? ids.has(a.loteId) : d.propsTotal === 1));
+  const lotes = new Map(d.lotes.filter((l) => l.propriedadeId === d.prop.id).map((l) => [l.id!, l]));
+  return d.animais.filter((a) => (a.loteId != null ? lotes.has(a.loteId) && estaNoLote(a, lotes.get(a.loteId)) : d.propsTotal === 1 && estaNoLote(a)));
 }
 
 /** Lotes comprados (têm lançamento de compra) e ainda sem GTA de entrada. */
@@ -194,7 +195,8 @@ export function fichaLote(d: DadosFicha): { titulo: string; subtitulo: string; b
   const gtas = d.gtas.filter((g) => g.loteId === lote.id).sort((a, b) => a.emissao.localeCompare(b.emissao));
   const san = d.sanidade.filter((e) => e.loteId === lote.id && e.feito).sort((a, b) => a.data.localeCompare(b.data));
   const pes = d.pesagens.filter((x) => x.loteId === lote.id).sort((a, b) => a.data.localeCompare(b.data));
-  const animais = d.animais.filter((a) => a.loteId === lote.id).sort((a, b) => a.brinco.localeCompare(b.brinco, 'pt-BR', { numeric: true }));
+  // Lote que já foi vendido: a ficha é de todos os que passaram por ele. Lote na fazenda: só os que ainda estão.
+  const animais = d.animais.filter((a) => a.loteId === lote.id && (lote.encerrado || estaNoLote(a))).sort((a, b) => a.brinco.localeCompare(b.brinco, 'pt-BR', { numeric: true }));
   const comCodigo = animais.filter((a) => a.sisbov && sisbovValido(a.sisbov)).length;
 
   const blocos: Bloco[] = [

@@ -1,9 +1,10 @@
-// Erro que nenhuma tela tratou vira aviso para a pessoa (antes sumia e nada aparecia na tela)
-// e o service worker não guarda resposta de erro no lugar de um arquivo do app.
+// Erro que nenhuma tela tratou vira aviso para a pessoa (antes sumia e nada aparecia na tela), sempre em português simples.
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
-import { mensagemDeErro } from './components/ui';
+import { ERRO_SEM_ESPACO, ERRO_SEM_INTERNET, mensagemDeErro } from './erros';
+import { erro, ErroServidor, faltaNoServidor } from './nuvem/cliente';
+import { ErroGeo } from './geo';
+import { ErroMapa } from './importarMapa';
+import { ArquivoBloqueado } from './tipoArquivo';
 import { ErroValidacao } from './validar';
 
 describe('mensagem do erro não tratado', () => {
@@ -17,51 +18,46 @@ describe('mensagem do erro não tratado', () => {
     expect(mensagemDeErro(new TypeError('x is undefined'))).toBe('Não deu certo. Tente de novo.');
     for (const v of [undefined, null, 'texto solto', 42, {}, new Error('')]) expect(mensagemDeErro(v)).toBe('Não deu certo. Tente de novo.');
   });
+  it('erro das partes do app que têm tipo próprio (mapa, coordenada, arquivo recusado) aparece como está', () => {
+    expect(mensagemDeErro(new ErroGeo('Coordenada fora do Brasil.'))).toBe('Coordenada fora do Brasil.');
+    expect(mensagemDeErro(new ErroMapa('Este mapa não tem áreas.'))).toBe('Este mapa não tem áreas.');
+    expect(mensagemDeErro(new ArquivoBloqueado('Este arquivo é um programa.', 'programa'))).toBe('Este arquivo é um programa.');
+  });
+  it('celular sem espaço: diz o que fazer (o Dexie embrulha o erro do navegador)', () => {
+    const cheio = Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' });
+    expect(mensagemDeErro(cheio)).toBe(ERRO_SEM_ESPACO);
+    expect(mensagemDeErro(Object.assign(new Error('Transaction aborted'), { name: 'AbortError', inner: cheio }))).toBe(ERRO_SEM_ESPACO);
+  });
+  it('sem internet no meio de uma busca', () => {
+    expect(mensagemDeErro(new TypeError('Failed to fetch'))).toBe(ERRO_SEM_INTERNET);
+    expect(mensagemDeErro(new TypeError('Load failed'))).toBe(ERRO_SEM_INTERNET);
+    expect(mensagemDeErro(new TypeError('Failed to fetch dynamically imported module: https://x/assets/pdf-abc.js'))).not.toMatch(/fetch|module|https/);
+  });
 });
 
-describe('service worker (funciona sem internet)', () => {
-  /** Roda o sw-template.js com um navegador de mentira e devolve o que ficou guardado no cache. */
-  async function rodarSw(respostaDaRede: { ok: boolean; status: number }, pedido: { url?: string; destination?: string; headers?: Record<string, string> } = {}) {
-    const fonte = readFileSync(new URL('./sw-template.js', import.meta.url), 'utf8').replace('__VERSION__', 't').replace('__FILES__', '["./"]');
-    const ouvintes: Record<string, (e: unknown) => void> = {};
-    const guardados: string[] = [];
-    const cache = { put: async (req: { url: string }) => { guardados.push(req.url); }, addAll: async () => undefined };
-    const self = { location: { origin: 'https://app.exemplo' }, addEventListener: (t: string, f: (e: unknown) => void) => { ouvintes[t] = f; }, skipWaiting: () => undefined, clients: { claim: () => undefined } };
-    const caches = { open: async () => cache, match: async () => undefined, keys: async () => [], delete: async () => true };
-    const fetch = async () => ({ ...respostaDaRede, clone() { return this; } });
-    runInNewContext(fonte, { self, caches, fetch, URL, Promise });
-    let resposta: Promise<unknown> | undefined;
-    const request = { method: 'GET', mode: 'no-cors', url: pedido.url ?? 'https://app.exemplo/assets/index-abc.js', destination: pedido.destination ?? 'script', headers: new Headers(pedido.headers) };
-    ouvintes.fetch({ request, respondWith: (p: Promise<unknown>) => { resposta = p; } });
-    const r = await resposta;
-    await new Promise((ok) => setTimeout(ok, 0));
-    return { r, guardados };
-  }
-  it('guarda o arquivo que veio certo', async () => {
-    const { r, guardados } = await rodarSw({ ok: true, status: 200 });
-    expect((r as { status: number }).status).toBe(200);
-    expect(guardados).toEqual(['https://app.exemplo/assets/index-abc.js']);
+describe('erro que vem do servidor', () => {
+  it('mensagem escrita por nós no banco (raise exception) aparece como está', () => {
+    expect(erro({ code: 'P0001', message: 'Só o dono pode mudar o papel.' }).message).toBe('Só o dono pode mudar o papel.');
+    // mesmo que tenha uma palavra que parece técnica
+    expect(erro({ code: 'P0001', message: 'Muitas buscas no satélite. Tente mais tarde.' }).message).toContain('satélite');
   });
-  it('não guarda resposta de erro (404/500): ela ficaria no lugar do arquivo até a próxima versão', async () => {
-    for (const status of [404, 500, 503]) {
-      const { r, guardados } = await rodarSw({ ok: false, status });
-      expect((r as { status: number }).status).toBe(status);
-      expect(guardados).toEqual([]);
-    }
+  it('erro técnico do banco não aparece para a pessoa: só o código, para o suporte', () => {
+    const e = erro({ code: '23505', message: 'duplicate key value violates unique constraint "membros_pkey"' });
+    expect(e.message).toBe('Não deu certo no servidor (código 23505). Tente de novo daqui a pouco.');
+    expect((e as ErroServidor).tecnico).toContain('membros_pkey'); // só para o app decidir; não vai para a tela
+    expect(mensagemDeErro(e)).toBe(e.message);
+    expect(erro({ message: 'permission denied for table convites' }).message).not.toContain('convites');
   });
-  it('vídeo de ajuda (Suporte) não passa pelo cache: vai direto à internet, em pedaços', async () => {
-    const casos = [
-      { url: 'https://app.exemplo/suporte/pesar.mp4', destination: 'video' },
-      { url: 'https://app.exemplo/suporte/pesar.mp4', destination: '', headers: { range: 'bytes=0-' } },
-      { url: 'https://app.exemplo/suporte/lote.mp4', destination: '' },
-    ];
-    for (const pedido of casos) {
-      const { r, guardados } = await rodarSw({ ok: true, status: 206 }, pedido);
-      expect(r).toBeUndefined(); // o service worker não respondeu: o navegador busca sozinho
-      expect(guardados).toEqual([]);
-    }
-    // a capa do vídeo (foto pequena) continua guardada para abrir sem internet
-    const capa = await rodarSw({ ok: true, status: 200 }, { url: 'https://app.exemplo/suporte/pesar.jpg', destination: 'image' });
-    expect(capa.guardados).toEqual(['https://app.exemplo/suporte/pesar.jpg']);
+  it('função que ainda não existe no servidor: o app reconhece e a pessoa lê um texto simples', () => {
+    const e = erro({ code: 'PGRST202', message: 'Could not find the function public.admin_contas without parameters in the schema cache' });
+    expect(faltaNoServidor(e)).toBe(true);
+    expect(e.message).not.toMatch(/function|schema|public/);
+    expect(faltaNoServidor(erro({ code: 'P0001', message: 'Só o administrador vê o painel.' }))).toBe(false);
+  });
+  it('entrada: senha errada, e-mail que não recebe, sem sinal', () => {
+    expect(erro({ message: 'Invalid login credentials' }).message).toContain('E-mail ou senha errados');
+    expect(erro({ message: 'Error sending magic link email' }).message).toContain('Não consegui mandar o e-mail');
+    expect(erro({ message: 'TypeError: Failed to fetch' }).message).toBe(ERRO_SEM_INTERNET);
+    expect(erro({ code: '57014', message: 'canceling statement due to statement timeout' }).message).toContain('demorou');
   });
 });

@@ -16,6 +16,7 @@ import { nomeParaMostrar, useSessao } from '../nuvem/sessao';
 import { idDaRota } from '../navegacao';
 import { BotaoPdf } from '../components/BotaoPdf';
 import { pdfAnotacao } from '../anotacaoPdf';
+import { mensagemDeErro } from '../erros';
 
 type Lugares = { modulos: Modulo[]; piquetes: Piquete[] };
 function useLugares(): Lugares | undefined {
@@ -85,6 +86,15 @@ export function FotoTelaCheia({ url, fechar }: { url: string; fechar: () => void
   );
 }
 
+/** Marca a anotação como feita (ou de volta para "a fazer") e avisa se não deu. */
+function useMarcar(quem?: string) {
+  const aviso = useAviso();
+  return async (id: number, feita: boolean) => {
+    try { await marcarFeita(id, feita, quem); if (feita) aviso('Marcada como feita.'); }
+    catch (e) { aviso(mensagemDeErro(e), true); }
+  };
+}
+
 // ---------- lista ----------
 
 export function Anotacoes() {
@@ -93,7 +103,7 @@ export function Anotacoes() {
   const lista = useLiveQuery(() => db.anotacoes.toArray());
   const lugares = useLugares();
   const { grava, eu } = usePermissoes();
-  const aviso = useAviso();
+  const marcar = useMarcar(eu?.nome);
   if (!lista) return <Topo titulo="Anotações" voltar />;
   const abertas = lista.filter((a) => !a.feita);
   const doModulo = (a: Anotacao) => !modulo || String(a.moduloId ?? '') === modulo;
@@ -139,7 +149,7 @@ export function Anotacoes() {
               {!!a.fotos?.length && <Miniatura id={a.fotos[0].foto} />}
             </Link>
             {grava && !a.feita && (
-              <button className="btn sec pequeno largo" style={{ marginTop: 10 }} onClick={async () => { await marcarFeita(a.id!, true, eu?.nome); aviso('Marcada como feita.'); }}>✓ Feito</button>
+              <button className="btn sec pequeno largo" style={{ marginTop: 10 }} onClick={() => marcar(a.id!, true)}>✓ Feito</button>
             )}
           </div>
         ))}
@@ -153,11 +163,11 @@ export function Anotacoes() {
 export function AnotacaoDetalhe() {
   const { id } = useParams();
   const nav = useNavigate();
-  const aviso = useAviso();
   const apagarComDesfazer = useApagar();
   const a = useLiveQuery(async () => (await db.anotacoes.get(idDaRota(id))) ?? null, [id]);
   const lugares = useLugares();
   const { grava, podeApagar, eu } = usePermissoes();
+  const marcar = useMarcar(eu?.nome);
   const [cheia, setCheia] = useState<string | null>(null);
   // Bytes das fotos guardadas no celular, já prontos para o PDF (o toque no botão precisa abrir o compartilhar
   // na hora; o iPhone não deixa se antes tiver que esperar). Quando a miniatura baixa uma foto da nuvem, entra aqui.
@@ -197,8 +207,8 @@ export function AnotacaoDetalhe() {
         {grava && (
           <div className="botoes">
             {a.feita
-              ? <button className="btn sec" onClick={() => marcarFeita(a.id!, false)}>Voltar para "a fazer"</button>
-              : <button className="btn" onClick={async () => { await marcarFeita(a.id!, true, eu?.nome); aviso('Marcada como feita.'); }}>✓ Marcar como feita</button>}
+              ? <button className="btn sec" onClick={() => marcar(a.id!, false)}>Voltar para "a fazer"</button>
+              : <button className="btn" onClick={() => marcar(a.id!, true)}>✓ Marcar como feita</button>}
             <Link to={`/anotacoes/${a.id}/editar`} className="btn sec">Editar</Link>
           </div>
         )}
@@ -270,7 +280,7 @@ export function AnotacaoForm() {
       setFotos((f) => [...f, ...prontas.map((p) => p.id)]);
       if (arqs.length > vagas) aviso(`Só cabem ${MAX_FOTOS_ANOTACAO} fotos. As outras ficaram de fora.`, true);
     } catch (e) {
-      aviso((e as Error).name === 'ErroValidacao' ? (e as Error).message : 'Não consegui abrir esta foto. Tente de novo.', true);
+      aviso(mensagemDeErro(e, 'Não consegui abrir esta foto. Tente de novo.'), true);
     } finally {
       setPreparando(false);
       if (camera.current) camera.current.value = '';
@@ -293,7 +303,7 @@ export function AnotacaoForm() {
       aviso(editando ? 'Anotação salva.' : 'Anotado! A equipe vai ver quando o celular pegar sinal.');
       nav(editando ? `/anotacoes/${aid}` : '/anotacoes', { replace: true });
     } catch (e) {
-      aviso((e as Error).message, true);
+      aviso(mensagemDeErro(e), true);
       setSalvando(false);
     }
   };

@@ -7,10 +7,11 @@ import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { fmtData, hojeISO } from '../calc';
 import { cabecasGta, conferirRastreabilidade, fichaLote, FINALIDADES_GTA, notaRastreabilidade, type AnimalId, type ItemRastro } from '../rastreabilidade';
 import { compartilharArquivo, gerarPdf, linkWhatsApp } from '../exportar';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { sigla } from './Fazenda';
 import { usePapel } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 const ICONE = { bom: '✅', atencao: '⚠️', ruim: '⛔' } as const;
 
@@ -91,9 +92,9 @@ function FichaDoLote({ propId }: { propId: number }) {
   const lotes = useLiveQuery(() => db.lotes.where('propriedadeId').equals(propId).toArray(), [propId]);
   const [loteId, setLoteId] = useState('');
   const [ocupado, setOcupado] = useState(false);
-  if (!lotes?.length) return null;
-  const montar = async () => {
-    const lote = lotes.find((l) => String(l.id) === loteId);
+  // A ficha já fica pronta ao escolher o lote: o iPhone só abre o compartilhar e o WhatsApp se for na hora do toque.
+  const ficha = useLiveQuery(async () => {
+    const lote = loteId ? await db.lotes.get(Number(loteId)) : undefined;
     const prop = await db.propriedades.get(propId);
     if (!lote || !prop) return null;
     const [animais, gtas, pesagens, sanidade] = await Promise.all([
@@ -101,21 +102,18 @@ function FichaDoLote({ propId }: { propId: number }) {
       db.pesagens.where('loteId').equals(lote.id!).toArray(), db.sanidade.where('loteId').equals(lote.id!).toArray(),
     ]);
     return fichaLote({ prop, lote, animais: animais as AnimalId[], gtas, pesagens, sanidade, hoje: hojeISO() });
-  };
+  }, [loteId, propId]);
+  if (!lotes?.length) return null;
   const pdf = async () => {
+    const f = ficha;
+    if (!f) return aviso('Escolha o lote.', true);
     setOcupado(true);
     try {
-      const f = await montar();
-      if (!f) return aviso('Escolha o lote.', true);
       const r = await compartilharArquivo(gerarPdf(f.titulo, f.subtitulo, f.blocos), `${f.nomeArquivo}.pdf`, 'application/pdf', f.titulo);
       if (r === 'baixado') aviso('Arquivo salvo em Downloads. Para mandar no WhatsApp, anexe pelo clipe 📎.');
-    } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
-  const whats = async () => {
-    const f = await montar();
-    if (!f) return aviso('Escolha o lote.', true);
-    window.open(linkWhatsApp(f.resumo), '_blank', 'noopener');
-  };
+  const whats = () => { if (ficha) window.open(linkWhatsApp(ficha.resumo), '_blank', 'noopener'); };
   return (
     <div className="cartao">
       <h3>Ficha do lote para o comprador</h3>
@@ -125,8 +123,8 @@ function FichaDoLote({ propId }: { propId: number }) {
         {lotes.map((l) => <option key={l.id} value={l.id}>{l.nome}{l.encerrado ? ' (encerrado)' : ''}</option>)}
       </CampoEscolha>
       <div className="botoes">
-        <button className="btn" onClick={pdf} disabled={!loteId || ocupado}>PDF da ficha</button>
-        <button className="btn sec" onClick={whats} disabled={!loteId}>Resumo no WhatsApp</button>
+        <button className="btn" onClick={pdf} disabled={!ficha || ocupado}>PDF da ficha</button>
+        <button className="btn sec" onClick={whats} disabled={!ficha}>Resumo no WhatsApp</button>
       </div>
     </div>
   );
@@ -174,6 +172,8 @@ function FormGta({ gta, propInicial, props, lotes, podeMudar, aoSair, aviso }: {
   const salvar = async () => {
     if (!propId) return aviso('Escolha a fazenda.', true);
     if (!f.numero.trim()) return aviso('Informe o número da GTA.', true);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.emissao)) return aviso('Informe a data de emissão.', true);
+    if (f.emissao > hojeISO()) return aviso('A data de emissão ainda não chegou. Confira na GTA.', true);
     const ma = num(f.machos) ?? 0, fe = num(f.femeas) ?? 0;
     if (!Number.isInteger(ma) || !Number.isInteger(fe) || ma < 0 || fe < 0) return aviso('Quantidade de animais deve ser número inteiro.', true);
     if (ma + fe <= 0) return aviso('Informe quantos machos e fêmeas a GTA leva.', true);
@@ -183,10 +183,12 @@ function FormGta({ gta, propInicial, props, lotes, podeMudar, aoSair, aviso }: {
       outroNome: f.outroNome.trim() || undefined, outroMunicipio: f.outroMunicipio.trim() || undefined, outroUf: f.outroUf ? sigla(f.outroUf) : undefined,
       outroCodigo: f.outroCodigo.trim() || undefined, obs: f.obs.trim() || undefined,
     };
-    if (gta) await db.gtas.update(gta.id!, reg);
-    else await db.gtas.add({ ...reg, criadoEm: Date.now() });
-    aviso('GTA salva.');
-    aoSair();
+    try {
+      if (!gta) await db.gtas.add({ ...reg, criadoEm: Date.now() });
+      else if (!(await db.gtas.update(gta.id!, reg)) && !(await db.gtas.get(gta.id!))) return aviso('Esta GTA não existe mais. Outra pessoa pode ter apagado.', true);
+      aviso('GTA salva.');
+      aoSair();
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagar = async () => {
     if (!gta || !window.confirm(`Apagar esta GTA do app? (o documento original continua valendo) ${VAI_PARA_LIXEIRA}`)) return;
@@ -200,7 +202,7 @@ function FormGta({ gta, propInicial, props, lotes, podeMudar, aoSair, aviso }: {
         <div className="cartao">
           <Opcoes valor={f.sentido} aoMudar={(v) => setF((x) => ({ ...x, sentido: v }))} opcoes={[{ valor: 'entrada', rotulo: 'Entrada', dica: 'comprei / chegou' }, { valor: 'saida', rotulo: 'Saída', dica: 'vendi / saiu' }]} />
           {props.length > 1 && (
-            <CampoEscolha rotulo="Fazenda" valor={propId} aoMudar={setPropId} nome="gtaFazenda">
+            <CampoEscolha rotulo="Fazenda" valor={propId} aoMudar={(v) => { setPropId(v); setF((x) => ({ ...x, loteId: '' })); }} nome="gtaFazenda">
               {props.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
             </CampoEscolha>
           )}
@@ -234,7 +236,7 @@ function FormGta({ gta, propInicial, props, lotes, podeMudar, aoSair, aviso }: {
           <CampoTexto rotulo="Observação" valor={f.obs} aoMudar={m('obs')} nome="gtaObs" multilinha />
           {podeMudar ? (
             <div className="botoes">
-              <button className="btn" onClick={salvar}>Salvar GTA</button>
+              <BotaoGravar aoGravar={salvar}>Salvar GTA</BotaoGravar>
               <button className="btn sec" onClick={aoSair}>Cancelar</button>
               {gta && <button className="btn perigo pequeno" onClick={apagar}>Apagar</button>}
             </div>

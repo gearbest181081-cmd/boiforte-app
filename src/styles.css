@@ -366,6 +366,9 @@ main.entrada-painel {
 .abas-rolagem .opcao { flex: none; padding: 6px 14px; min-height: 48px; }
 .marcar { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 17px; cursor: pointer; }
 .marcar input[type=checkbox] { width: 24px; height: 24px; min-height: 24px; padding: 0; flex: none; }
+/* Lista de brincos para marcar (saída do lote): rola dentro dela para não empurrar o formulário */
+.lista-brincos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0 12px; max-height: 280px; overflow-y: auto; margin-top: 8px; padding: 6px 12px; border: 1px solid var(--borda); border-radius: 12px; }
+.lista-brincos .marcar { min-width: 0; overflow-wrap: anywhere; }
 
 /* Lixeira */
 .item-lixeira-topo { display: flex; gap: 12px; align-items: flex-start; }

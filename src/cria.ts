@@ -18,6 +18,8 @@ export const PESO_NASCER_PADRAO = 32;
 export const VACAS_POR_TOURO = 25;
 /** Intervalo entre partos acima disso (15 meses) é sinal de vaca pouco produtiva. */
 export const IEP_LONGO_DIAS = 450;
+/** Crias da mesma vaca com até tantos dias de diferença são gêmeos: contam como um parto só no intervalo entre partos. */
+export const MESMO_PARTO_DIAS = 30;
 /** Arroba de peso vivo (decisão do Luiz): 30 kg. */
 export const KG_ARROBA_VIVO = 30;
 /** Permanência sugerida (meses) quando a pessoa não informa. */
@@ -157,16 +159,26 @@ export function historicoMatriz(m: Animal, eventos: EventoReprodutivo[], animais
   crias.sort((a, b) => (a.data < b.data ? -1 : 1));
   const machos = crias.filter((c) => c.sexo === 'macho').length, femeas = crias.filter((c) => c.sexo === 'femea').length;
   const ieps: number[] = [];
-  for (let i = 1; i < crias.length; i++) ieps.push(diasEntre(crias[i - 1].data, crias[i].data));
+  let parto = crias[0]?.data;
+  for (const c of crias.slice(1)) {
+    const dias = diasEntre(parto, c.data);
+    if (dias <= MESMO_PARTO_DIAS) continue; // gêmeos (ou o segundo lançado com a data um pouco diferente)
+    ieps.push(dias);
+    parto = c.data;
+  }
   const diagnosticos = ev.filter((e) => e.tipo === 'diagnostico' && e.resultado).map((e) => ({ data: e.data, resultado: e.resultado! }));
   const ultimoParto = crias.length ? crias[crias.length - 1].data : null;
+  const ultimoAborto = ev.filter((e) => e.tipo === 'aborto').pop()?.data ?? null;
   const ultDiag = diagnosticos[diagnosticos.length - 1];
-  // prenhe = último diagnóstico positivo depois do último parto
-  const prenhe = ultDiag && (!ultimoParto || ultDiag.data > ultimoParto) ? ultDiag.resultado === 'prenhe' : null;
+  // Perdeu a cria: aborto depois do último parto e sem diagnóstico depois dele. Está vazia até o próximo diagnóstico.
+  const perdeu = !!ultimoAborto && (!ultimoParto || ultimoAborto > ultimoParto) && (!ultDiag || ultimoAborto >= ultDiag.data);
+  // prenhe = último diagnóstico positivo depois do último parto (e do último aborto)
+  const prenhe = perdeu ? false : ultDiag && (!ultimoParto || ultDiag.data > ultimoParto) ? ultDiag.resultado === 'prenhe' : null;
   let partoPrevisto: string | null = null;
   if (prenhe) {
     const d = ev.filter((e) => e.tipo === 'diagnostico' && e.data === ultDiag.data).pop();
-    const cob = ev.filter((e) => (e.tipo === 'monta' || e.tipo === 'ia') && e.data <= ultDiag.data && (!ultimoParto || e.data > ultimoParto)).pop();
+    // a cobertura que pegou é a última antes do diagnóstico, desta prenhez (depois do último parto ou aborto)
+    const cob = ev.filter((e) => (e.tipo === 'monta' || e.tipo === 'ia') && e.data <= ultDiag.data && (!ultimoParto || e.data > ultimoParto) && (!ultimoAborto || e.data > ultimoAborto)).pop();
     if (d?.diasGestacao) partoPrevisto = somaDias(d.data, GESTACAO_DIAS - d.diasGestacao);
     else if (cob) partoPrevisto = somaDias(cob.data, GESTACAO_DIAS);
   }
@@ -451,8 +463,13 @@ export function decisoesCria(d: DadosCria): Decisao[] {
   for (const e of d.estacoes) {
     const desde = diasEntre(e.fim, d.hoje);
     if (desde < 45 || desde > 200) continue;
-    const sem = matrizes.concat(novilhas).filter((m) => d.eventos.some((x) => x.matrizId === m.id && (x.tipo === 'monta' || x.tipo === 'ia') && x.data >= e.inicio && x.data <= e.fim)
-      && !d.eventos.some((x) => x.matrizId === m.id && x.tipo === 'diagnostico' && x.data >= e.inicio));
+    const sem = matrizes.concat(novilhas).filter((m) => {
+      const dela = d.eventos.filter((x) => x.matrizId === m.id && x.data >= e.inicio).sort((a, b) => (a.data < b.data ? -1 : 1));
+      const cob = dela.filter((x) => (x.tipo === 'monta' || x.tipo === 'ia') && x.data <= e.fim).pop();
+      const ult = dela.filter((x) => x.tipo === 'diagnostico' || x.tipo === 'parto' || x.tipo === 'aborto').pop();
+      // Já se sabe: diagnóstico, parto ou aborto depois da última cobertura, ou já estava prenhe (o touro ficou com todas).
+      return !!cob && !(ult && (ult.data > cob.data || (ult.tipo === 'diagnostico' && ult.resultado === 'prenhe')));
+    });
     if (sem.length) out.push({ nivel: 'atencao', titulo: `Fazer diagnóstico de gestação em ${sem.length} vaca(s)`, texto: `A ${e.nome} terminou em ${fmtData(e.fim)}. Toque para lançar o resultado.`, ids: sem.map((m) => m.id!) });
   }
   // desmama

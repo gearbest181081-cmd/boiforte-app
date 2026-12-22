@@ -34,7 +34,7 @@ export function montarDadosFazenda(t: Tudo, veDinheiro: boolean, hoje = hojeISO(
   if (veDinheiro && t.precoArroba > 0) linhas.push(`Preço da arroba usado nas contas: ${reais(t.precoArroba)}; rendimento de carcaça ${n1(t.rendimento * 100, 0)}%.`);
 
   const ativos = t.lotes.filter((l) => !l.encerrado).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
-  const escala = montarEscala(ativos, t.pesagens, t.formulas, t.ingredientes, [], hoje);
+  const escala = montarEscala(ativos, t.pesagens, t.formulas, t.ingredientes, [], hoje, t.vendas);
   const dre = veDinheiro ? new Map(analisarLotes(t, hoje).map((a) => [a.info.lote.id, a.dre])) : new Map();
   if (ativos.length) linhas.push(`Lotes ativos (${ativos.length}):`);
   else linhas.push('Nenhum lote ativo cadastrado.');

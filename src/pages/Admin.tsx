@@ -12,6 +12,7 @@ import { CampoData, CampoNumero, Entrada, Indicador, Opcoes, Topo, numReais, par
 import { compartilharArquivo, gerarXlsx } from '../exportar';
 import { adminMudarAssinatura, contasDoAdmin, faltaNoServidor, nuvemConfigurada, type ContaAdmin } from '../nuvem/cliente';
 import { useSessao } from '../nuvem/sessao';
+import { mensagemDeErro } from '../erros';
 
 const POR_PAGINA = 50;
 const PAPEL: Record<string, string> = { dono: 'dono', gerente: 'gerente', vaqueiro: 'vaqueiro', consultor: 'consultor' };
@@ -34,7 +35,7 @@ export function PainelAdmin() {
     setCarregando(true);
     setErro(null);
     try { setDados(await contasDoAdmin()); } catch (e) {
-      setErro(faltaNoServidor(e) ? 'O painel ainda não está no servidor: rode a migração 17-painel-administrador.sql no SQL Editor do Supabase.' : (e as Error).message);
+      setErro(faltaNoServidor(e) ? 'O painel ainda não está no servidor: rode a migração 17-painel-administrador.sql no SQL Editor do Supabase.' : mensagemDeErro(e));
     } finally { setCarregando(false); }
   }, []);
   useEffect(() => { if (comNuvem && online) void carregar(); }, [comNuvem, online, carregar]);
@@ -199,7 +200,7 @@ function FormMudarPlano({ c, agora, salvo }: { c: ContaAdmin; agora: number; sal
       const r = await adminMudarAssinatura(m);
       aviso(`Pronto: assinatura de ${c.email} mudou${r.fazendas_mudadas ? ` (e ${r.fazendas_mudadas === 1 ? 'a fazenda' : `as ${r.fazendas_mudadas} fazendas`} também)` : ''}.`);
       salvo();
-    } catch (e) { aviso((e as Error).message, true); } finally { setOcupado(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setOcupado(false); }
   };
 
   return (

@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { restaurar } from '../lixeira';
 import { usePapel } from '../nuvem/useNuvem';
 import { useAviso } from './ui';
+import { mensagemDeErro } from '../erros';
 
 /** Lembrete para as perguntas de confirmação: o que se apaga não some. */
 export const VAI_PARA_LIXEIRA = 'Vai para a Lixeira (no Menu) e dá para trazer de volta.';
@@ -22,7 +23,7 @@ export function useApagar() {
     try {
       pacote = await fn();
     } catch (e) {
-      aviso((e as Error).message, true);
+      aviso(mensagemDeErro(e), true);
       return false;
     }
     if (!pacote) { aviso(texto); return true; }
@@ -33,7 +34,7 @@ export function useApagar() {
           const r = await restaurar(pacote!, { papel: papel ?? null, ligado: !!papel });
           aviso(r.avisos.length ? `Voltou. ${r.avisos.join(' ')}` : 'Pronto, voltou.');
         } catch (e) {
-          aviso((e as Error).message, true);
+          aviso(mensagemDeErro(e), true);
         }
       },
     });

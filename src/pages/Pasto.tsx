@@ -6,20 +6,21 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirPiquetes, pontosDoLote, type Modulo, type Ndvi, type Ocupacao, type Piquete } from '../db';
 import { diasEntre, fmtData, fmtNum, hojeISO, pesoEstimado } from '../calc';
 import {
-  alvosPiquete, analisarNdvi, atualizarPiquete, CAPINS, dicaAreaPiquete, entrarNoPiquete, excluirOcupacao, ocupantesAtuais, pressaoPastejo, resumoPasto,
-  sairDoPiquete, usoDaArea, type EstadoPiquete, type MidiaNova, type ResumoModulo, type TipoOcupante,
+  alvosPiquete, analisarNdvi, atualizarPiquete, CAPINS, dicaAreaPiquete, excluirOcupacao, lerOcupacoes, mudarDePiquete, ocupantesAtuais, pressaoPastejo,
+  resumoPasto, usoDaArea, type EstadoPiquete, type MidiaNova, type ResumoModulo, type TipoOcupante,
 } from '../pasto';
 import { ErroValidacao } from '../validar';
 import { AreaDoModulo, PassouDaArea } from '../components/AreaModulo';
 import { aceitarPonto, areaHa, limparContorno, type Ponto } from '../pastoGeo';
 import { lerMapa, mesmoNome, type AreaMapa } from '../importarMapa';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, Indicador, num, Topo, useAviso, useOnline } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, Indicador, num, Topo, useAviso, useOnline } from '../components/ui';
 import { CapturaMidias, VerMidias } from '../components/Midias';
 import { ATRIBUICAO, enquadrar } from '../mapaSatelite';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { atualizarNdvi, fotoSatelite, nuvemConfigurada } from '../nuvem/cliente';
 import { sincronizarAgora, useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
+import { mensagemDeErro } from '../erros';
 
 const SITUACAO: Record<EstadoPiquete['situacao'], { nome: string; classe: string }> = {
   ocupado: { nome: 'Com gado', classe: 'atencao' },
@@ -73,7 +74,7 @@ export function Pasto() {
       const r = await atualizarNdvi(est.fazenda.id);
       aviso(mensagemSatelite(r), !r.piquetes && !!r.falhas);
       if (r.leituras) sincronizarAgora().catch(() => {});
-    } catch (e) { aviso((e as Error).message, true); } finally { setBuscando(false); }
+    } catch (e) { aviso(mensagemDeErro(e), true); } finally { setBuscando(false); }
   };
 
   return (
@@ -85,7 +86,7 @@ export function Pasto() {
         )}
         {resumo && resumo.length > 0 && (
           <div className="botoes">
-            <Link to="/pasto/mover" className="btn" data-testid="moverGado">🐂 Mudar o gado de piquete</Link>
+            {papel !== 'consultor' && <Link to="/pasto/mover" className="btn" data-testid="moverGado">🐂 Mudar o gado de piquete</Link>}
             <Link to="/pasto/mapa" className="btn sec" data-testid="verMapa">🗺️ Pasto no mapa</Link>
             <button type="button" className="btn sec" data-testid="verNdvi" onClick={() => secaoNdvi.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>🛰️ Ver NDVI</button>
           </div>
@@ -197,7 +198,7 @@ export function PiqueteDetalhe() {
     if (!p) return null;
     const modulo = await db.modulos.get(p.moduloId);
     const irmaos = await db.piquetes.where('moduloId').equals(p.moduloId).toArray();
-    const ocs = (await db.ocupacoes.where('piqueteId').equals(pid).toArray()).sort((a, b) => (a.entrada < b.entrada ? 1 : -1));
+    const ocs = (await lerOcupacoes(hojeISO(), pid)).sort((a, b) => (a.entrada < b.entrada ? 1 : -1));
     const ndvi = await db.ndvi.where('piqueteId').anyOf(irmaos.map((x) => x.id!)).toArray();
     const lotes = await db.lotes.toArray();
     const grupos = db.tables.some((t) => t.name === 'grupos') ? ((await db.table('grupos').toArray()) as { id: number; nome: string }[]) : [];
@@ -246,11 +247,13 @@ export function PiqueteDetalhe() {
           </p>
         )}
         <Avisos lista={an.alertas} />
-        <div className="botoes">
-          {ocupante
-            ? <Link className="btn" to={`/pasto/mover?de=${ocupante.tipo}:${ocupante.id}`}>Tirar ou mudar o gado</Link>
-            : <Link className="btn" to={`/pasto/mover?para=${pid}`}>Colocar gado aqui</Link>}
-        </div>
+        {papel !== 'consultor' && (
+          <div className="botoes">
+            {ocupante
+              ? <Link className="btn" to={`/pasto/mover?de=${ocupante.tipo}:${ocupante.id}`}>Tirar ou mudar o gado</Link>
+              : <Link className="btn" to={`/pasto/mover?para=${pid}`}>Colocar gado aqui</Link>}
+          </div>
+        )}
 
         <h2>Satélite</h2>
         <PainelNdvi p={p} serie={serie(pid)} />
@@ -384,7 +387,7 @@ function FotoSatelite({ p, serie }: { p: Piquete; serie: Ndvi[] }) {
     setEstado('carregando'); setUrl(undefined);
     fotoSatelite(fazenda, p.gid, data, sentinel)
       .then((b) => { if (fim) return; u = URL.createObjectURL(b); setUrl(u); setEstado('ok'); })
-      .catch((e) => { if (!fim) { setErro((e as Error).message); setEstado('erro'); } });
+      .catch((e) => { if (!fim) { setErro(mensagemDeErro(e)); setEstado('erro'); } });
     return () => { fim = true; if (u) URL.revokeObjectURL(u); };
   }, [aberta, sentinel, fazenda, p.gid, data]);
   if (!enq) return null;
@@ -457,7 +460,7 @@ function Contorno({ p }: { p: Piquete }) {
         }
       } else await atualizarPiquete(p.id!, { contorno: c });
       aviso(`Contorno salvo: ${c.length} pontos, ${fmtNum(ha, 2)} ha.`);
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const comecar = () => {
     if (!navigator.geolocation) return aviso('Este celular não tem GPS disponível para o app.', true);
@@ -484,7 +487,7 @@ function Contorno({ p }: { p: Piquete }) {
     if (arquivo.current) arquivo.current.value = '';
     if (!f) return;
     let areas: AreaMapa[];
-    try { areas = lerMapa(new Uint8Array(await f.arrayBuffer())); } catch (e) { return aviso((e as Error).message, true); }
+    try { areas = lerMapa(new Uint8Array(await f.arrayBuffer())); } catch (e) { return aviso(mensagemDeErro(e), true); }
     // Arquivo com o mapa inteiro: usa a área com o mesmo nome do piquete ou pergunta qual é.
     const igual = areas.filter((a) => mesmoNome(a.nome, p.nome));
     if (areas.length === 1 || igual.length === 1) return salvar((igual[0] ?? areas[0]).contorno);
@@ -542,7 +545,7 @@ function EditarPiquete({ p, modulo, irmaos, fechar }: { p: Piquete; modulo?: Mod
       });
       aviso('Piquete salvo.');
       fechar();
-    } catch (e) { aviso((e as Error).message, true); }
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagar = async () => {
     if (!window.confirm(`Apagar o piquete "${p.nome}" com o histórico de entradas, saídas e satélite? ${VAI_PARA_LIXEIRA}`)) return;
@@ -563,7 +566,7 @@ function EditarPiquete({ p, modulo, irmaos, fechar }: { p: Piquete; modulo?: Mod
       </div>
       <CampoNumero rotulo="Capim por cm de altura" valor={f.kg} aoMudar={set('kg')} unidade="kg MS/ha" nome="pqKg" dica={`Usado para estimar a massa de capim pela altura. Referência: ${alvos.kgMsCm}.`} />
       <div className="botoes">
-        <button className="btn" onClick={salvar}>Salvar</button>
+        <BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar>
         <button className="btn sec" onClick={fechar}>Cancelar</button>
         <button className="btn perigo pequeno" onClick={apagar}>Apagar piquete</button>
       </div>
@@ -595,6 +598,7 @@ export function MoverGado() {
   const [altS, setAltS] = useState('');
   const [notaS, setNotaS] = useState('');
   const [midS, setMidS] = useState<MidiaNova[]>([]);
+  const [gravE, setGravE] = useState(false), [gravS, setGravS] = useState(false); // áudio gravando agora
   const [salvando, setSalvando] = useState(false);
 
   const [tipo, idStr] = quem.split(':') as [TipoOcupante | '', string];
@@ -618,29 +622,28 @@ export function MoverGado() {
       setCab(o?.cabecas ? String(o.cabecas) : '');
       setPeso(o?.pesoMedio ? String(Math.round(o.pesoMedio)) : '');
     }
-  }, [quem, dados?.lotes.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [quem, !dados]); // eslint-disable-line react-hooks/exhaustive-deps -- só ao escolher: o que a pessoa digitou não muda quando chegam dados da nuvem
 
   if (!dados) return <Topo titulo="Mudar de piquete" />;
   const destinoAlvos = pqDestino ? alvosPiquete(pqDestino) : null;
   const origemAlvos = pqAtual ? alvosPiquete(pqAtual) : null;
 
   const salvar = async () => {
-    if (!tipo || !oid) return aviso('Escolha o lote ou o grupo.', true);
+    if (!tipo || !oid || !(lote || grupo)) return aviso('Escolha o lote ou o grupo.', true);
     if (!para && !pqAtual) return aviso('Escolha para qual piquete vão os animais.', true);
+    if (para && !pqDestino) return aviso('Esse piquete não existe mais. Escolha outro.', true);
+    if (data > hojeISO()) return aviso('A data não pode ser no futuro.', true);
+    if (gravE || gravS) return aviso('O áudio ainda está gravando. Toque em Parar antes de salvar.', true);
+    const n = num(cab);
+    if (para && (n == null || n < 0)) return aviso('Informe quantas cabeças entraram.', true);
     setSalvando(true);
     try {
-      if (pqAtual) {
-        await sairDoPiquete(tipo, oid, { data, altura: num(altS), nota: notaS, midias: midS });
-      }
-      if (para && pqDestino) {
-        const n = num(cab);
-        if (n == null || n < 0) throw new Error('Informe quantas cabeças entraram.');
-        await entrarNoPiquete({ tipo, ocupanteId: oid, piqueteId: pqDestino.id!, data, cabecas: n, pesoMedio: num(peso), altura: num(altE), nota: notaE, midias: midE });
-      }
+      await mudarDePiquete({ tipo, id: oid }, pqAtual ? { data, altura: num(altS), nota: notaS, midias: midS } : null,
+        pqDestino ? { piqueteId: pqDestino.id!, data, cabecas: n!, pesoMedio: num(peso), altura: num(altE), nota: notaE, midias: midE } : null);
       aviso(para ? `Animais no ${pqDestino?.nome}.` : `Animais fora do ${pqAtual?.nome}.`);
       nav(para ? `/pasto/piquete/${para}` : '/pasto', { replace: true });
     } catch (e) {
-      aviso((e as Error).message, true);
+      aviso(mensagemDeErro(e), true);
       setSalvando(false);
     }
   };
@@ -665,7 +668,7 @@ export function MoverGado() {
               <div className="alerta atencao"><span className="ic">🔔</span><div><b>Pasto rapado</b>Saindo abaixo de {origemAlvos.saida} cm o capim demora mais a rebrotar. Se acontecer sempre, a lotação está alta.</div></div>
             )}
             <CampoTexto rotulo="Como ficou o pasto?" valor={notaS} aoMudar={setNotaS} nome="notaSaida" multilinha maxLength={1000} placeholder="Ex.: bem rapado perto do cocho, muita sobra na baixada" />
-            <CapturaMidias rotulo="Fotos e áudio da saída" aoMudar={setMidS} />
+            <CapturaMidias rotulo="Fotos e áudio da saída" aoMudar={setMidS} aoGravar={setGravS} />
           </div>
         )}
 
@@ -685,12 +688,12 @@ export function MoverGado() {
             <CampoNumero rotulo="Altura do capim na entrada" valor={altE} aoMudar={setAltE} unidade="cm" nome="alturaEntrada"
               dica={destinoAlvos?.entrada ? `Ideal: entrar com ${destinoAlvos.entrada} cm.` : 'Meça em alguns pontos e use a média.'} />
             <CampoTexto rotulo="Como está o pasto?" valor={notaE} aoMudar={setNotaE} nome="notaEntrada" multilinha maxLength={1000} placeholder="Ex.: capim bonito, com sementes, água boa" />
-            <CapturaMidias rotulo="Fotos e áudio da entrada" aoMudar={setMidE} />
+            <CapturaMidias rotulo="Fotos e áudio da entrada" aoMudar={setMidE} aoGravar={setGravE} />
           </div>
         )}
 
         <div className="botoes">
-          <button className="btn largo" onClick={salvar} disabled={salvando} data-testid="salvarMover">{salvando ? 'Salvando…' : 'Salvar'}</button>
+          <BotaoGravar className="btn largo" aoGravar={salvar} disabled={salvando} data-testid="salvarMover">{salvando ? 'Salvando…' : 'Salvar'}</BotaoGravar>
         </div>
       </main>
     </>

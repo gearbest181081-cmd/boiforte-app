@@ -4,6 +4,28 @@
 // peso da mistura como ela vai no cocho (matéria natural), senão o gado receberia menos do que precisa.
 import { diasEntre, resumo, type PontoPeso } from './calc';
 import { TIPOS, type ResultadoFormula, type TipoFormula } from './nutricao';
+import type { Formula, Lote, Venda } from './db';
+
+/**
+ * Cabeças para o trato de um dia: as de hoje, menos as que foram acrescentadas depois desse dia, mais as que saíram
+ * (venda ou morte) depois dele. No dia da saída vale o que ficou.
+ */
+export function cabecasDoTrato(lote: Pick<Lote, 'id' | 'qtdCabecas' | 'entradas'>, data: string, saidas: Pick<Venda, 'loteId' | 'data' | 'cabecas'>[] = []): number {
+  const entraram = (lote.entradas ?? []).filter((e) => e.data > data).reduce((t, e) => t + e.cabecas, 0);
+  const sairam = saidas.filter((v) => v.loteId === lote.id && v.data > data).reduce((t, v) => t + v.cabecas, 0);
+  return Math.max(0, lote.qtdCabecas - entraram + sairam);
+}
+
+/**
+ * A dieta que o lote comia num dia. Num dia antes de uma mudança de fase vale a dieta da fase velha (guardada pelo nome
+ * no histórico), não a de hoje: senão o trato da RIP em aberto baixaria no estoque e no custo a ração da TIP.
+ * null: o lote não tinha dieta nesse dia (ou a fórmula não existe mais).
+ */
+export function dietaNoDia(lote: Pick<Lote, 'formulaId' | 'consumoPctPV' | 'fases'>, data: string, formulas: Formula[]): { formula: Formula | null; consumoLote: number | null } {
+  const depois = [...(lote.fases ?? [])].sort((a, b) => a.data.localeCompare(b.data)).find((m) => m.data > data);
+  if (!depois) return { formula: formulas.find((f) => f.id === lote.formulaId) ?? null, consumoLote: lote.consumoPctPV ?? null };
+  return { formula: (depois.dieta && formulas.find((f) => f.nome.slice(0, 80) === depois.dieta)) || null, consumoLote: null };
+}
 
 export interface PesoDoDia {
   peso: number;

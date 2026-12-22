@@ -4,8 +4,10 @@
 // A biblioteca só é carregada quando a nuvem é usada, para o app continuar leve e abrir sem internet.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Papel } from './esquema';
+import { CACHE_SATELITE } from './rastros';
 import type { LinhaRemota, OpEnvio, Resultado, Transporte } from './sinc';
 import { ErroFoto, MIME_EXT, type ArmazemFotos, type TipoErroFoto } from '../anotacoes';
+import { ERRO_SEM_INTERNET } from '../erros';
 import type { TipoFoto } from '../../supabase/functions/_shared/foto';
 import { separarVideoDaResposta } from '../../supabase/functions/_shared/ajuda';
 
@@ -19,21 +21,43 @@ export const CHAVE_SESSAO = 'boiforte-sessao';
 let cliente: Promise<SupabaseClient> | null = null;
 export function sb(): Promise<SupabaseClient> {
   if (!nuvemConfigurada()) return Promise.reject(new Error('A nuvem ainda não foi configurada neste app.'));
-  cliente ??= import('@supabase/supabase-js').then(({ createClient }) =>
-    createClient(URL_NUVEM!, CHAVE_PUBLICA!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: CHAVE_SESSAO } }));
+  if (!cliente) {
+    const c = import('@supabase/supabase-js').then(({ createClient }) =>
+      createClient(URL_NUVEM!, CHAVE_PUBLICA!, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: CHAVE_SESSAO } }));
+    // Não carregou (sem internet na primeira vez): esquece, para tentar de novo quando o sinal voltar.
+    c.catch(() => { if (cliente === c) cliente = null; });
+    cliente = c;
+  }
   return cliente;
 }
 
+/** Erro do servidor já traduzido. O texto técnico fica em `tecnico`, só para o app decidir o que fazer (não vai para a tela). */
+export class ErroServidor extends Error {
+  constructor(msg: string, public tecnico: string) { super(msg); }
+}
+
 /** Mensagem de erro em português simples (sem detalhe técnico). */
-function erro(e: { message?: string } | null | undefined): Error {
-  const m = e?.message ?? '';
-  if (/Failed to fetch|NetworkError|network/i.test(m)) return new Error('Sem internet agora. Tente quando pegar sinal.');
-  if (/Invalid login credentials/i.test(m)) return new Error('E-mail ou senha errados. Confira e tente de novo. Se ainda não criou sua senha, toque em "Primeiro acesso".');
-  if (/Email not confirmed/i.test(m)) return new Error('Seu e-mail ainda não foi confirmado. Toque em "Primeiro acesso" para receber o link.');
-  if (/weak|Password should|password.*(characters|contain)/i.test(m)) return new Error(`Senha fraca: use pelo menos ${SENHA_MINIMA} letras e números misturados.`);
-  if (/Token has expired or is invalid|otp/i.test(m)) return new Error('Código ou link errado ou vencido. Peça outro.');
-  if (/JWT|token|session/i.test(m)) return new Error('Sua entrada venceu. Entre de novo.');
-  if (/rate limit|Too many|security purposes/i.test(m)) return new Error('Muitas tentativas. Espere um minuto e tente de novo.');
+export function erro(e: { message?: string; code?: string } | null | undefined): Error {
+  const m = e?.message ?? '', cod = e?.code ?? '';
+  // Mensagem escrita por nós nas funções do banco (raise exception): já é para a pessoa.
+  if (cod === 'P0001' && m) return new Error(m);
+  const dizer = (msg: string) => new ErroServidor(msg, m);
+  if (/Failed to fetch|NetworkError|network|Load failed/i.test(m)) return dizer(ERRO_SEM_INTERNET);
+  if (/Invalid login credentials/i.test(m)) return dizer('E-mail ou senha errados. Confira e tente de novo. Se ainda não criou sua senha, toque em "Primeiro acesso".');
+  if (/Email not confirmed/i.test(m)) return dizer('Seu e-mail ainda não foi confirmado. Toque em "Primeiro acesso" para receber o link.');
+  if (/weak|Password should|password.*(characters|contain)/i.test(m)) return dizer(`Senha fraca: use pelo menos ${SENHA_MINIMA} letras e números misturados.`);
+  if (/already registered/i.test(m)) return dizer('Este e-mail já tem conta. Entre com a senha ou toque em "Esqueci a senha".');
+  if (/Error sending/i.test(m)) return dizer('Não consegui mandar o e-mail agora. Espere uns minutos e tente de novo.');
+  if (/address.*not authorized|email address.*invalid|invalid format/i.test(m)) return dizer('Não consegui mandar o e-mail para este endereço. Confira o e-mail.');
+  if (/signups? not allowed|signups? (is|are) disabled/i.test(m)) return dizer('O cadastro de contas novas está fechado agora. Fale com o suporte.');
+  if (/banned/i.test(m)) return dizer('Esta conta está bloqueada. Fale com o suporte.');
+  if (/Token has expired or is invalid|otp/i.test(m)) return dizer('Código ou link errado ou vencido. Peça outro.');
+  if (/JWT|token|session/i.test(m)) return dizer('Sua entrada venceu. Entre de novo.');
+  if (/rate limit|Too many|security purposes/i.test(m)) return dizer('Muitas tentativas. Espere um minuto e tente de novo.');
+  if (cod === '57014' || /timeout|timed out/i.test(m)) return dizer('O servidor demorou para responder. Tente de novo.');
+  if (FALTA_NO_SERVIDOR.test(m)) return dizer('Esta parte ainda não está ligada no servidor. Tente mais tarde ou avise o suporte.');
+  // Texto técnico em inglês (do banco ou do serviço de login): a pessoa vê um aviso simples, com o código para o suporte.
+  if (cod || /\b(the|is|not|error|failed|invalid|function|relation|column|constraint|unexpected|denied|violates)\b/i.test(m)) return dizer(`Não deu certo no servidor${cod ? ` (código ${cod})` : ''}. Tente de novo daqui a pouco.`);
   return new Error(m || 'Não deu certo. Tente de novo.');
 }
 
@@ -297,11 +321,6 @@ async function erroDaFuncao(error: unknown, padrao: string): Promise<Error> {
   const corpo = await ctx?.clone?.().json?.().catch(() => null);
   if (corpo?.erro) return new Error(String(corpo.erro));
   const status = ctx && typeof ctx.status === 'number' ? ctx.status : null;
-  // Registro de propósito: o código e o corpo da resposta ajudam a achar o problema (a pessoa só vê a mensagem simples).
-  // eslint-disable-next-line no-console
-  if (status) console.warn('função do servidor', status, await ctx!.text?.().catch(() => ''));
-  // eslint-disable-next-line no-console
-  else console.warn('função do servidor', (error as Error)?.message);
   return new Error(`${padrao} (${status ? `erro ${status}` : 'sem conexão'})`);
 }
 
@@ -319,7 +338,7 @@ export async function atualizarNdvi(fazenda: string): Promise<{ piquetes: number
  */
 export async function fotoSatelite(fazenda: string, piquete: string, data: string, tipo: 'cor' | 'verde'): Promise<Blob> {
   const chave = `https://boiforte.local/foto-satelite/${piquete}/${data}/${tipo}.png`;
-  const cache = typeof caches !== 'undefined' ? await caches.open('boiforte-satelite').catch(() => null) : null;
+  const cache = typeof caches !== 'undefined' ? await caches.open(CACHE_SATELITE).catch(() => null) : null;
   const guardada = await cache?.match(chave).catch(() => undefined);
   if (guardada) return guardada.blob();
   const { data: img, error } = await (await sb()).functions.invoke('ndvi', { body: { fazenda, foto: tipo, piquete, data } });
@@ -343,11 +362,11 @@ function erroFoto(e: unknown): ErroFoto {
   const m = x?.message ?? '';
   const cod = String(x?.statusCode ?? x?.status ?? '');
   let tipo: TipoErroFoto = 'outro';
-  let msg = m || 'Não foi possível enviar a foto.';
+  let msg = 'Não foi possível enviar a foto agora.';
   if (x?.status == null || /Failed to fetch|NetworkError|network|fetch failed/i.test(m)) { tipo = 'rede'; msg = 'Sem internet agora.'; }
   else if (/jwt|token/i.test(m)) { tipo = 'rede'; msg = 'Sua entrada venceu. Entre de novo.'; } // tenta de novo depois de entrar
-  else if (cod === '409' || /already exists|duplicate/i.test(m)) tipo = 'existe';
-  else if (cod === '404' || /not.?found/i.test(m)) tipo = 'nao_existe';
+  else if (cod === '409' || /already exists|duplicate/i.test(m)) { tipo = 'existe'; msg = 'Esta foto já está na nuvem.'; }
+  else if (cod === '404' || /not.?found/i.test(m)) { tipo = 'nao_existe'; msg = 'Esta foto não está mais na nuvem.'; }
   else if (cod === '403' || cod === '401' || /row-level security|unauthorized|permission/i.test(m)) { tipo = 'proibido'; msg = 'Seu papel na fazenda não permite mexer nesta foto.'; }
   else if (cod === '413' || /too large|size/i.test(m)) msg = 'Foto grande demais.';
   return new ErroFoto(tipo, msg);
@@ -421,7 +440,8 @@ export const testarWhatsApp = (fazenda: string) => funcaoWhatsApp<{ ok: boolean 
 // servidor (20261214120000_lgpd_termos_assinatura.sql). O app só mostra e pede.
 
 /** A função ainda não existe no servidor (migração não rodada): o app guarda e tenta depois. */
-export const faltaNoServidor = (e: unknown) => /Could not find the function|schema cache|PGRST202|does not exist/i.test((e as Error)?.message ?? '');
+const FALTA_NO_SERVIDOR = /Could not find the function|schema cache|PGRST202|does not exist/i;
+export const faltaNoServidor = (e: unknown) => FALTA_NO_SERVIDOR.test((e as ErroServidor)?.tecnico ?? (e as Error)?.message ?? '');
 
 export interface MeuAceite { vigente: string | null; versao: string | null; aceito_em: string | null }
 export const meuAceite = () => rpc<MeuAceite>('meu_aceite', {});

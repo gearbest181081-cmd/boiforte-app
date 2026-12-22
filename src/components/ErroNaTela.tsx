@@ -6,7 +6,7 @@ import { Topo } from './ui';
 
 class Protecao extends Component<{ children: ReactNode }, { erro: Error | null }> {
   state: { erro: Error | null } = { erro: null };
-  // O próprio React já registra o erro no console do navegador, para quem for investigar.
+  // Nada vai para o console no site publicado (vite.config.ts); com o app no computador (npm run dev) o React mostra o erro.
   static getDerivedStateFromError(erro: Error) { return { erro }; }
   render() {
     if (!this.state.erro) return this.props.children;

@@ -2,14 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, novoGid, type Animal, type CategoriaCria, type TipoGrupo } from '../db';
+import { db, novoGid, type Animal, type CategoriaCria, type Modulo, type Piquete, type TipoGrupo } from '../db';
 import {
   ativoCria, cabecasGrupo, CATEGORIAS_CRIA, estacaoAtualOuProxima, idadeDias, IDADE_DESMAMA_DIAS, PERMANENCIA_PADRAO, resumoPacote, rotuloAnimal,
   TIPOS_GRUPO, uaGrupo, ultimosPesos, type ItemDesmama,
 } from '../cria';
-import { coberturaEmMassa, desmamar, excluirGrupo, pesarCria, registrarParto, salvarAnimalCria, salvarEvento, salvarGrupo } from '../criaDb';
+import { coberturaEmMassa, desmamar, encerrarGrupo, excluirGrupo, pesarCria, reabrirGrupo, registrarParto, salvarAnimalCria, salvarEvento, salvarGrupo } from '../criaDb';
 import { fmtKg, fmtNum, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, Entrada, Indicador, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, Entrada, Indicador, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { BotaoFoto, BotaoGaleria } from '../components/Foto';
 import { BotaoBalanca } from '../components/Balanca';
@@ -18,8 +18,15 @@ import { Miniatura } from './Anotacoes';
 import { SanidadeDe } from './Sanidade';
 import { LinhaAnimal, useCria } from './Cria';
 import { usePapel } from '../nuvem/useNuvem';
+import { mensagemDeErro } from '../erros';
 
-const erro = (e: unknown) => (e as Error).message;
+const erro = mensagemDeErro;
+
+/** Piquetes de uma fazenda, para não mandar o gado de uma para o pasto da outra. atual: onde o grupo já está, mesmo que não seja dela. */
+const piquetesDaFazenda = (piquetes: Piquete[], modulos: Modulo[], fazenda?: number, atual?: number | null) => {
+  const dela = new Set(modulos.filter((m) => m.propriedadeId === fazenda).map((m) => m.id));
+  return piquetes.filter((p) => dela.has(p.moduloId) || p.id === atual);
+};
 
 /** Escolher um animal por brinco: lista + busca falada + leitura do brinco pela foto. */
 function EscolheAnimal({ rotulo, valor, aoMudar, animais, nome }: { rotulo: string; valor: number; aoMudar: (id: number) => void; animais: Animal[]; nome: string }) {
@@ -60,14 +67,21 @@ export function GrupoCria() {
   const [tipo, setTipo] = useState<TipoGrupo>('matrizes');
   const [piq, setPiq] = useState('');
   const [obs, setObs] = useState('');
-  useEffect(() => { if (grupo) { setNome(grupo.nome); setTipo(grupo.tipo); setPiq(grupo.piqueteId ? String(grupo.piqueteId) : ''); setObs(grupo.obs ?? ''); } }, [grupo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!d || !props || !piquetes) return <Topo titulo="Grupo de manejo" />;
+  const [fazenda, setFazenda] = useState('');
+  const modulos = useLiveQuery(() => db.modulos.toArray());
+  useEffect(() => {
+    if (grupo) { setNome(grupo.nome); setTipo(grupo.tipo); setPiq(grupo.piqueteId ? String(grupo.piqueteId) : ''); setObs(grupo.obs ?? ''); setFazenda(String(grupo.propriedadeId)); }
+  }, [grupo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d || !props || !piquetes || !modulos) return <Topo titulo="Grupo de manejo" />;
   if (!novo && !grupo) return (<><Topo titulo="Grupo de manejo" /><main><p>Grupo não encontrado.</p></main></>);
   const pode = papel !== 'vaqueiro' && papel !== 'consultor';
+  const fid = Number(fazenda) || props[0]?.id;
+  const daFazenda = piquetesDaFazenda(piquetes, modulos, fid, fid === grupo?.propriedadeId ? grupo?.piqueteId : null);
   const salvar = async () => {
-    if (!props.length) return aviso('Cadastre a fazenda primeiro.', true);
+    if (!fid) return aviso('Cadastre a fazenda primeiro.', true);
+    if (!nome.trim()) return aviso('Dê um nome ao grupo.', true);
     try {
-      const r = await salvarGrupo({ propriedadeId: grupo?.propriedadeId ?? props[0].id!, nome: nome.trim(), tipo, piqueteId: piq ? Number(piq) : null, obs: obs.trim() || undefined, encerrado: grupo?.encerrado }, grupo?.id);
+      const r = await salvarGrupo({ propriedadeId: fid, nome: nome.trim(), tipo, piqueteId: piq ? Number(piq) : null, obs: obs.trim() || undefined, encerrado: grupo?.encerrado }, grupo?.id);
       aviso('Grupo salvo.');
       if (novo) nav(`/cria/grupo/${r}`, { replace: true }); else setEditar(false);
     } catch (e) { aviso(erro(e), true); }
@@ -78,13 +92,18 @@ export function GrupoCria() {
       <CampoEscolha rotulo="Tipo" nome="grupoTipo" valor={tipo} aoMudar={(v) => setTipo(v as TipoGrupo)}>
         {Object.entries(TIPOS_GRUPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </CampoEscolha>
+      {props.length > 1 && (
+        <CampoEscolha rotulo="Fazenda" nome="grupoFazenda" valor={String(fid ?? '')} aoMudar={(v) => { setFazenda(v); setPiq(''); }}>
+          {props.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+        </CampoEscolha>
+      )}
       <CampoEscolha rotulo="Piquete onde está" nome="grupoPiquete" valor={piq} aoMudar={setPiq} dica="Um piquete recebe um lote ou grupo de cada vez.">
         <option value="">Nenhum</option>
-        {piquetes.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+        {daFazenda.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
       </CampoEscolha>
       <CampoTexto rotulo="Observação" valor={obs} aoMudar={setObs} nome="grupoObs" multilinha />
       <div className="botoes">
-        <button className="btn" onClick={salvar}>Salvar</button>
+        <BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar>
         <button className="btn sec" onClick={() => (novo ? nav(-1) : setEditar(false))}>Cancelar</button>
       </div>
     </div>
@@ -96,6 +115,15 @@ export function GrupoCria() {
   const p = piquetes.find((x) => x.id === g.piqueteId);
   const ua = uaGrupo(g.id!, d.animais, d.pesos);
   const hoje = hojeISO();
+  const encerrar = async () => {
+    const n = cabecasGrupo(g.id!, d.animais);
+    if (!g.encerrado && n > 0 && !window.confirm(`O grupo ainda tem ${n} cabeça${n === 1 ? '' : 's'}. Mude os animais para outro grupo ou dê a saída antes. Encerrar assim mesmo?`)) return;
+    try {
+      if (!g.encerrado) { await encerrarGrupo(g.id!); aviso('Grupo encerrado.'); }
+      else if (await reabrirGrupo(g.id!)) aviso('Grupo reaberto.');
+      else aviso('Grupo reaberto, mas sem piquete: o piquete dele já tem outro gado. Escolha o novo em Editar grupo.');
+    } catch (e) { aviso(erro(e), true); }
+  };
   return (
     <>
       <Topo titulo={g.nome} />
@@ -109,11 +137,15 @@ export function GrupoCria() {
         {editar ? form : pode && (
           <div className="botoes">
             <button className="btn sec" onClick={() => setEditar(true)}>Editar grupo</button>
-            <button className="btn sec" onClick={async () => { await db.grupos.update(g.id!, { encerrado: !g.encerrado }); aviso(g.encerrado ? 'Grupo reaberto.' : 'Grupo encerrado.'); }}>{g.encerrado ? 'Reabrir' : 'Encerrar'}</button>
+            <button className="btn sec" onClick={encerrar}>{g.encerrado ? 'Reabrir' : 'Encerrar'}</button>
           </div>
         )}
-        <Link to={`/cria/animal/novo?grupo=${g.id}`} className="btn largo" style={{ marginBottom: 8 }}>+ Animal neste grupo</Link>
-        <Link to={`/cria/pesar?grupo=${g.id}`} className="btn sec largo" style={{ marginBottom: 14 }}>Pesar este grupo</Link>
+        {papel !== 'consultor' && (
+          <>
+            {!g.encerrado && <Link to={`/cria/animal/novo?grupo=${g.id}`} className="btn largo" style={{ marginBottom: 8 }}>+ Animal neste grupo</Link>}
+            <Link to={`/cria/pesar?grupo=${g.id}`} className="btn sec largo" style={{ marginBottom: 14 }}>Pesar este grupo</Link>
+          </>
+        )}
         <h2>Animais ({animais.length})</h2>
         {animais.map((a) => <LinhaAnimal key={a.id} a={a} hoje={hoje} peso={ult.get(a.id!)?.peso} />)}
         <h2>Saúde do grupo</h2>
@@ -157,7 +189,12 @@ export function AnimalCriaForm() {
       creep: !!animal.creep, formulaCreepId: animal.formulaCreepId ? String(animal.formulaCreepId) : '', obs: animal.obs ?? '', foto: animal.foto ?? '',
     });
   }, [animal?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Um endereço só para a foto nova, solto quando ela troca ou a tela fecha (antes, cada letra digitada criava outro).
+  const urlNova = useMemo(() => (fotoNova ? URL.createObjectURL(new Blob([fotoNova.dados], { type: 'image/jpeg' })) : null), [fotoNova]);
+  useEffect(() => () => { if (urlNova) URL.revokeObjectURL(urlNova); }, [urlNova]);
   if (!d || !formulas) return <Topo titulo="Animal da Cria" />;
+  if (id && !animal) return (<><Topo titulo="Animal da Cria" /><main><p>Animal não encontrado. Se foi apagado, veja na <Link to="/lixeira">Lixeira</Link>.</p></main></>);
+  const noLote = !!animal?.loteId;
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const mudarCategoria = (c: CategoriaCria) => setF((x) => ({
     ...x, categoria: c, sexo: c === 'touro' ? 'macho' : c === 'bezerro' ? x.sexo : 'femea', porLote: c === 'touro' ? x.porLote : false,
@@ -184,7 +221,7 @@ export function AnimalCriaForm() {
         foto: f.foto || undefined, obs: f.obs.trim() || undefined, ativo: animal?.ativo ?? true,
         ...(animal ? { saida: animal.saida, motivoSaida: animal.motivoSaida, descarte: animal.descarte, motivoDescarte: animal.motivoDescarte } : {}),
       };
-      const salvo = await db.transaction('rw', db.animais, db.fotosAnotacao, async () => {
+      const salvo = await db.transaction('rw', db.animais, db.fotosAnotacao, db.lotes, async () => {
         const r = await salvarAnimalCria(dados, editarId);
         if (fotoNova && f.foto === fotoNova.id) await db.fotosAnotacao.put({ id: fotoNova.id, dados: fotoNova.dados, estado: 'enviar', em: Date.now() });
         if (animal?.foto && animal.foto !== f.foto) {
@@ -203,15 +240,21 @@ export function AnimalCriaForm() {
       <Topo titulo={animal ? `Editar ${rotuloAnimal(animal)}` : 'Novo animal da Cria'} />
       <main>
         <div className="cartao">
-          <CampoEscolha rotulo="É" nome="criaCategoria" valor={f.categoria} aoMudar={(v) => mudarCategoria(v as CategoriaCria)}>
-            {Object.entries(CATEGORIAS_CRIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </CampoEscolha>
-          {grupos.length === 0 && <div className="alerta atencao"><span className="ic">🔔</span><div><b>Crie um grupo de manejo antes</b><Link to="/cria/grupo/novo">Criar grupo</Link></div></div>}
-          <CampoEscolha rotulo="Grupo de manejo" nome="criaGrupo" valor={f.grupoId} aoMudar={(v) => set('grupoId', v)}>
-            <option value="">Escolha…</option>
-            {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
-          </CampoEscolha>
-          {f.categoria === 'touro' && (
+          {noLote ? (
+            <div className="dica">Este animal já foi desmamado e está num lote. Aqui você corrige a ficha dele; o lote não muda.</div>
+          ) : (
+            <>
+              <CampoEscolha rotulo="É" nome="criaCategoria" valor={f.categoria} aoMudar={(v) => mudarCategoria(v as CategoriaCria)}>
+                {Object.entries(CATEGORIAS_CRIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </CampoEscolha>
+              {grupos.length === 0 && <div className="alerta atencao"><span className="ic">🔔</span><div><b>Crie um grupo de manejo antes</b><Link to="/cria/grupo/novo">Criar grupo</Link></div></div>}
+              <CampoEscolha rotulo="Grupo de manejo" nome="criaGrupo" valor={f.grupoId} aoMudar={(v) => set('grupoId', v)}>
+                <option value="">Escolha…</option>
+                {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
+              </CampoEscolha>
+            </>
+          )}
+          {f.categoria === 'touro' && !noLote && (
             <Opcoes valor={f.porLote ? 'lote' : 'um'} aoMudar={(v) => set('porLote', v === 'lote')} opcoes={[{ valor: 'um', rotulo: 'Um touro (com brinco)' }, { valor: 'lote', rotulo: 'Lote de touros' }]} />
           )}
           {f.porLote ? (
@@ -269,7 +312,7 @@ export function AnimalCriaForm() {
           )}
           <h3>Foto</h3>
           {f.foto && !fotoNova && <Miniatura id={f.foto} grande />}
-          {fotoNova && <img className="foto-mini grande" alt="Foto do animal" src={URL.createObjectURL(new Blob([fotoNova.dados], { type: 'image/jpeg' }))} />}
+          {fotoNova && <img className="foto-mini grande" alt="Foto do animal" src={urlNova!} />}
           <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => tirarFoto(e.target.files?.[0])} />
           <div className="botoes">
             <button type="button" className="btn sec" onClick={() => camera.current?.click()}>{f.foto ? '📷 Trocar foto' : '📷 Tirar foto'}</button>
@@ -278,7 +321,7 @@ export function AnimalCriaForm() {
             {f.foto && <button type="button" className="btn sec" onClick={() => { set('foto', ''); setFotoNova(null); }}>🗑️ Apagar a foto</button>}
           </div>
           <CampoTexto rotulo="Observação" valor={f.obs} aoMudar={(v) => set('obs', v)} nome="criaObs" multilinha />
-          <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
+          <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
         </div>
       </main>
     </>
@@ -398,7 +441,7 @@ export function EventoCria() {
             </>
           )}
           <CampoTexto rotulo="Observação" valor={obs} aoMudar={setObs} nome="evObs" multilinha />
-          <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
+          <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
         </div>
       </main>
     </>
@@ -420,7 +463,9 @@ export function PesagemCria() {
   const animais = d.animais.filter((a) => ativoCria(a) && (a.qtd ?? 1) === 1 && (!grupo || a.grupoId === Number(grupo)))
     .sort((a, b) => (a.categoria === 'bezerro' ? 0 : 1) - (b.categoria === 'bezerro' ? 0 : 1) || a.brinco.localeCompare(b.brinco, 'pt', { numeric: true }));
   const ult = ultimosPesos(d.pesos);
-  const proximo = (de: number | null) => { const i = animais.findIndex((a) => a.id === de); return animais[i + 1]?.id ?? null; };
+  // quem está na balança agora: some da vez se trocou o grupo ou se o animal saiu da lista
+  const naBalanca = animais.find((a) => a.id === atual);
+  const proximo = (de: number) => { const i = animais.findIndex((a) => a.id === de); return i < 0 ? null : animais[i + 1]?.id ?? null; };
   const salvar = async () => {
     try {
       await pesarCria(data, Object.entries(pesos).map(([k, v]) => ({ animalId: Number(k), peso: num(v) ?? 0 })));
@@ -439,12 +484,12 @@ export function PesagemCria() {
             {d.grupos.filter((g) => !g.encerrado).map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
           </CampoEscolha>
           <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="pesData" />
-          {atual != null && (
-            <div className="alerta bom"><span className="ic">⚖️</span><div><b>Na balança: {rotuloAnimal(animais.find((a) => a.id === atual)!)}</b>O peso parado da balança entra nesta linha.
-              <div style={{ marginTop: 8 }}><BotaoBalanca aoErro={(m) => aviso(m, true)} aoPesar={(kg) => { setPesos((p) => ({ ...p, [atual]: String(kg).replace('.', ',') })); setAtual(proximo(atual)); }} /></div>
+          {naBalanca && (
+            <div className="alerta bom"><span className="ic">⚖️</span><div><b>Na balança: {rotuloAnimal(naBalanca)}</b>O peso parado da balança entra nesta linha.
+              <div style={{ marginTop: 8 }}><BotaoBalanca aoErro={(m) => aviso(m, true)} aoPesar={(kg) => { setPesos((p) => ({ ...p, [naBalanca.id!]: String(kg).replace('.', ',') })); setAtual(proximo(naBalanca.id!)); }} /></div>
             </div></div>
           )}
-          {atual == null && animais.length > 0 && <button className="btn sec largo" onClick={() => setAtual(animais[0].id!)}>Usar a balança Bluetooth</button>}
+          {!naBalanca && animais.length > 0 && <button className="btn sec largo" onClick={() => setAtual(animais[0].id!)}>Usar a balança Bluetooth</button>}
         </div>
         <p className="mudo">{lancados} de {animais.length} pesados. Peso em kg (pode falar “quinze arrobas”).</p>
         {animais.map((a) => (
@@ -458,7 +503,7 @@ export function PesagemCria() {
             </div>
           </div>
         ))}
-        <div className="botoes"><button className="btn" onClick={salvar} disabled={!lancados}>Salvar pesagem</button><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
+        <div className="botoes"><BotaoGravar aoGravar={salvar} disabled={!lancados}>Salvar pesagem</BotaoGravar><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
       </main>
     </>
   );
@@ -480,27 +525,39 @@ export function DesmamaCria() {
   const [nome, setNome] = useState(`Desmama ${hoje.slice(0, 4)}`);
   const [grupoRep, setGrupoRep] = useState('');
   const [piq, setPiq] = useState('');
+  const [fazenda, setFazenda] = useState('');
+  const modulos = useLiveQuery(() => db.modulos.toArray());
   const ult = useMemo(() => ultimosPesos(d?.pesos ?? []), [d?.pesos]);
-  if (!d || !props || !piquetes) return <Topo titulo="Desmama" />;
+  if (!d || !props || !piquetes || !modulos) return <Topo titulo="Desmama" />;
   const bezerros = d.animais.filter((a) => ativoCria(a) && a.categoria === 'bezerro' && (!grupo || a.grupoId === Number(grupo)))
     .sort((a, b) => (idadeDias(b, data) ?? 0) - (idadeDias(a, data) ?? 0));
-  const itens: ItemDesmama[] = Object.entries(sel).map(([k, v]) => {
-    const a = d.animais.find((x) => x.id === Number(k))!;
-    return { animalId: a.id!, peso: num(v.peso) ?? 0, sexo: a.sexo === 'macho' ? 'macho' : 'femea', idadeDias: Math.min(730, idadeDias(a, data) ?? 0), destino: v.destino };
+  const itens: ItemDesmama[] = Object.entries(sel).flatMap(([k, v]) => {
+    const a = d.animais.find((x) => x.id === Number(k));
+    if (!a || !ativoCria(a)) return []; // saiu da Cria enquanto a tela estava aberta
+    return [{ animalId: a.id!, peso: num(v.peso) ?? 0, sexo: a.sexo === 'macho' ? 'macho' as const : 'femea' as const, idadeDias: Math.min(730, idadeDias(a, data) ?? 0), destino: v.destino }];
   });
   const r = resumoPacote(itens.filter((i) => i.peso > 0));
-  const marcarProntos = () => {
-    const n: typeof sel = {};
-    for (const a of bezerros) if ((idadeDias(a, data) ?? 0) >= IDADE_DESMAMA_DIAS - 15) n[a.id!] = { peso: ult.get(a.id!)?.data === data ? String(ult.get(a.id!)!.peso).replace('.', ',') : '', destino: 'lote' };
-    setSel(n);
-  };
+  // A fazenda do lote: a do grupo dos bezerros marcados (com mais de uma fazenda, a pessoa pode trocar).
+  const grupoDe = new Map(d.animais.map((a) => [a.id!, a.grupoId]));
+  const doGrupo = d.grupos.find((g) => g.id === (grupo ? Number(grupo) : itens.length ? grupoDe.get(itens[0].animalId) : undefined))?.propriedadeId;
+  const fid = Number(fazenda) || doGrupo || props[0]?.id;
+  const daFazenda = piquetesDaFazenda(piquetes, modulos, fid);
+  const piquete = daFazenda.find((p) => String(p.id) === piq);
+  const marcarProntos = () => setSel((antes) => {
+    const n = { ...antes }; // o que já foi marcado e pesado fica
+    for (const a of bezerros) {
+      if (n[a.id!] || (idadeDias(a, data) ?? 0) < IDADE_DESMAMA_DIAS - 15) continue;
+      n[a.id!] = { peso: ult.get(a.id!)?.data === data ? String(ult.get(a.id!)!.peso).replace('.', ',') : '', destino: 'lote' };
+    }
+    return n;
+  });
   const salvar = async () => {
-    if (!props.length) return aviso('Cadastre a fazenda primeiro.', true);
+    if (!fid) return aviso('Cadastre a fazenda primeiro.', true);
     if (!window.confirm(`Desmamar ${itens.length} bezerro(s)? Vai criar o lote de RIP.`)) return;
     try {
       const res = await desmamar({
-        data, grupoId: grupo ? Number(grupo) : null, propriedadeId: props[0].id!, itens, separarSexos: separar, nomeLote: nome.trim() || `Desmama ${data.slice(0, 4)}`,
-        grupoReposicaoId: grupoRep ? Number(grupoRep) : null, piqueteId: piq ? Number(piq) : null,
+        data, grupoId: grupo ? Number(grupo) : null, propriedadeId: fid, itens, separarSexos: separar, nomeLote: nome.trim() || `Desmama ${data.slice(0, 4)}`,
+        grupoReposicaoId: grupoRep ? Number(grupoRep) : null, piqueteId: piquete?.id ?? null,
       });
       aviso('Desmama feita. O pacote ficou guardado e o lote foi criado.');
       nav(res.lotes[0] ? `/lotes/${res.lotes[0]}` : '/cria', { replace: true });
@@ -550,9 +607,14 @@ export function DesmamaCria() {
             </div>
             <CampoTexto rotulo="Nome do lote" valor={nome} aoMudar={setNome} nome="desNome" />
             <label className="marcar"><input type="checkbox" checked={separar} onChange={(e) => setSeparar(e.target.checked)} /> Separar machos e fêmeas em dois lotes</label>
-            <CampoEscolha rotulo="Piquete do lote" nome="desPiquete" valor={piq} aoMudar={setPiq}>
+            {props.length > 1 && (
+              <CampoEscolha rotulo="Fazenda do lote" nome="desFazenda" valor={String(fid ?? '')} aoMudar={(v) => { setFazenda(v); setPiq(''); }}>
+                {props.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+              </CampoEscolha>
+            )}
+            <CampoEscolha rotulo="Piquete do lote" nome="desPiquete" valor={piquete ? piq : ''} aoMudar={setPiq}>
               <option value="">Nenhum</option>
-              {piquetes.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+              {daFazenda.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
             </CampoEscolha>
             {itens.some((i) => i.destino === 'reposicao') && (
               <CampoEscolha rotulo="Grupo das novilhas de reposição" nome="desRep" valor={grupoRep} aoMudar={setGrupoRep}>
@@ -560,7 +622,7 @@ export function DesmamaCria() {
                 {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
               </CampoEscolha>
             )}
-            <div className="botoes"><button className="btn" onClick={salvar}>Fazer a desmama</button><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
+            <div className="botoes"><BotaoGravar aoGravar={salvar}>Fazer a desmama</BotaoGravar><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
           </div>
         )}
         {itens.length === 0 && <button className="btn sec largo" onClick={() => nav(-1)}>Cancelar</button>}

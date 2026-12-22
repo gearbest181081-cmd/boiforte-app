@@ -5,6 +5,7 @@
 import { db, naLixeira, novoGid, type Anotacao, type CategoriaAnotacao, type FotoLocal } from './db';
 import { ErroValidacao, MAX_FOTOS_ANOTACAO, RE_GID } from './validar';
 import { hojeISO } from './calc';
+import { fotoReduzida } from './imagem';
 import { ehMidiaDoApp } from './tipoArquivo';
 
 export { MAX_FOTOS_ANOTACAO };
@@ -26,12 +27,7 @@ export const MAX_BYTES_FOTO = 1024 * 1024;
 
 /** Diminui a foto no próprio celular (JPEG). Baixa a qualidade até caber no limite. */
 export async function comprimirFoto(arquivo: Blob, lado = LADO_FOTO): Promise<ArrayBuffer> {
-  const bmp = await createImageBitmap(arquivo);
-  const f = Math.min(1, lado / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(bmp.width * f)); c.height = Math.max(1, Math.round(bmp.height * f));
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close?.();
+  const c = await fotoReduzida(arquivo, lado);
   for (const q of [0.72, 0.6, 0.45, 0.3]) {
     const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', q));
     if (b && b.size <= MAX_BYTES_FOTO * 0.8) return b.arrayBuffer();
@@ -84,7 +80,8 @@ export async function salvarAnotacao(d: DadosAnotacao, fotos: string[], novas: F
 
 /** Marca como feita (ou volta para "a fazer"). */
 export async function marcarFeita(id: number, feita: boolean, quem?: string) {
-  await db.anotacoes.update(id, feita ? { feita: true, feitaEm: hojeISO(), feitaPor: quem || undefined } : { feita: false, feitaEm: undefined, feitaPor: undefined });
+  const mudou = await db.anotacoes.update(id, feita ? { feita: true, feitaEm: hojeISO(), feitaPor: quem || undefined } : { feita: false, feitaEm: undefined, feitaPor: undefined });
+  if (!mudou && !(await db.anotacoes.get(id))) throw new ErroValidacao('Esta anotação não existe mais.');
 }
 
 /** Apaga a anotação mandando para a lixeira. As fotos ficam guardadas (no celular e na nuvem) para ela poder voltar. */

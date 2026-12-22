@@ -120,15 +120,15 @@ export interface Projecao {
 export function projetar(pontos: PontoPeso[], pesoAlvo: number, gmdMeta?: number | null): Projecao | null {
   const r = resumo(pontos);
   if (r.pesoAtual == null || r.dataUltima == null || !(pesoAlvo > 0)) return null;
-  let gmdUsado: number | null = null;
+  let gmdUsado = 0;
   let origemGmd: Projecao['origemGmd'] = 'meta';
   if (r.gmdUltimo != null && r.gmdUltimo > 0) { gmdUsado = r.gmdUltimo; origemGmd = 'ultimo'; }
   else if (r.gmdTotal != null && r.gmdTotal > 0) { gmdUsado = r.gmdTotal; origemGmd = 'total'; }
   else if (gmdMeta != null && gmdMeta > 0) { gmdUsado = gmdMeta; origemGmd = 'meta'; }
-  if (gmdUsado == null) return null;
-  if (r.pesoAtual >= pesoAlvo) {
+  if (r.pesoAtual >= pesoAlvo) { // no peso alvo não precisa de GMD nenhum
     return { gmdUsado, origemGmd, diasFaltando: 0, dataPrevista: r.dataUltima, jaAtingiu: true };
   }
+  if (!gmdUsado) return null;
   const diasFaltando = Math.ceil((pesoAlvo - r.pesoAtual) / gmdUsado);
   return { gmdUsado, origemGmd, diasFaltando, dataPrevista: somaDias(r.dataUltima, diasFaltando), jaAtingiu: false };
 }
