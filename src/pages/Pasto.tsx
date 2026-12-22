@@ -598,6 +598,7 @@ export function MoverGado() {
   const [altS, setAltS] = useState('');
   const [notaS, setNotaS] = useState('');
   const [midS, setMidS] = useState<MidiaNova[]>([]);
+  const [gravE, setGravE] = useState(false), [gravS, setGravS] = useState(false); // áudio gravando agora
   const [salvando, setSalvando] = useState(false);
 
   const [tipo, idStr] = quem.split(':') as [TipoOcupante | '', string];
@@ -632,6 +633,7 @@ export function MoverGado() {
     if (!para && !pqAtual) return aviso('Escolha para qual piquete vão os animais.', true);
     if (para && !pqDestino) return aviso('Esse piquete não existe mais. Escolha outro.', true);
     if (data > hojeISO()) return aviso('A data não pode ser no futuro.', true);
+    if (gravE || gravS) return aviso('O áudio ainda está gravando. Toque em Parar antes de salvar.', true);
     const n = num(cab);
     if (para && (n == null || n < 0)) return aviso('Informe quantas cabeças entraram.', true);
     setSalvando(true);
@@ -666,7 +668,7 @@ export function MoverGado() {
               <div className="alerta atencao"><span className="ic">🔔</span><div><b>Pasto rapado</b>Saindo abaixo de {origemAlvos.saida} cm o capim demora mais a rebrotar. Se acontecer sempre, a lotação está alta.</div></div>
             )}
             <CampoTexto rotulo="Como ficou o pasto?" valor={notaS} aoMudar={setNotaS} nome="notaSaida" multilinha maxLength={1000} placeholder="Ex.: bem rapado perto do cocho, muita sobra na baixada" />
-            <CapturaMidias rotulo="Fotos e áudio da saída" aoMudar={setMidS} />
+            <CapturaMidias rotulo="Fotos e áudio da saída" aoMudar={setMidS} aoGravar={setGravS} />
           </div>
         )}
 
@@ -686,7 +688,7 @@ export function MoverGado() {
             <CampoNumero rotulo="Altura do capim na entrada" valor={altE} aoMudar={setAltE} unidade="cm" nome="alturaEntrada"
               dica={destinoAlvos?.entrada ? `Ideal: entrar com ${destinoAlvos.entrada} cm.` : 'Meça em alguns pontos e use a média.'} />
             <CampoTexto rotulo="Como está o pasto?" valor={notaE} aoMudar={setNotaE} nome="notaEntrada" multilinha maxLength={1000} placeholder="Ex.: capim bonito, com sementes, água boa" />
-            <CapturaMidias rotulo="Fotos e áudio da entrada" aoMudar={setMidE} />
+            <CapturaMidias rotulo="Fotos e áudio da entrada" aoMudar={setMidE} aoGravar={setGravE} />
           </div>
         )}
 

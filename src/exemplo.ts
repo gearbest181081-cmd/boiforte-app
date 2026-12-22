@@ -5,7 +5,7 @@
 // nada do exemplo vai para a nuvem e, ao sair, o banco do exemplo é apagado. Entrar e sair recarregam a página.
 import Dexie from 'dexie';
 import { comprarInsumo, criarLote, db, garantirLembretesPadrao, registrarCompraLote, salvarEventoSanitario, garantirIngredientesPadrao, registrarBatida, registrarFornecimento, registrarPesagemIndividual, BANCO_EXEMPLO, CHAVE_MODO_EXEMPLO, MODO_EXEMPLO } from './db';
-import { hojeISO, pesoEstimado, somaDias } from './calc';
+import { diasEntre, hojeISO, pesoEstimado, somaDias } from './calc';
 import { pontosDoLote } from './db';
 import { entrarNoPiquete } from './pasto';
 import { apagarDadosDoCelular } from './nuvem/sinc';
@@ -19,23 +19,27 @@ async function produtoDoExemplo(p: Omit<IngredienteNut, 'id'>): Promise<number> 
 }
 
 export async function carregarExemplo() {
+  // As datas da planilha andam junto com o calendário: aberto daqui a meses, o exemplo continua com pesagem de poucos
+  // dias atrás (com datas fixas, o app avisava "sem pesagem há 200 dias" e o peso estimado não fazia sentido).
+  const andar = Math.max(0, diasEntre('2026-11-23', hojeISO()));
+  const d0 = (iso: string) => somaDias(iso, andar);
   const pid = await db.propriedades.add({ nome: 'Fazenda Exemplo', municipio: 'Exemplo', uf: 'TO', areaHa: 120, criadoEm: Date.now() });
   const mod = await db.modulos.add({ propriedadeId: pid, nome: 'Retiro 1', areaHa: 50, sistema: 'rotacionado', diasOcupacao: 5, diasDescanso: 30, capacidadeUA: 3, criadoEm: Date.now() });
   const pq1 = await db.piquetes.add({ moduloId: mod, nome: 'Piquete 1', areaHa: 15, capim: 'Mombaça', criadoEm: Date.now() });
   const pq2 = await db.piquetes.add({ moduloId: mod, nome: 'Piquete 2', areaHa: 20, capim: 'Brizantha', criadoEm: Date.now() });
   const pq3 = await db.piquetes.add({ moduloId: mod, nome: 'Piquete 3', areaHa: 15, capim: 'Mombaça', criadoEm: Date.now() });
 
-  const machos = await criarLote({ propriedadeId: pid, nome: 'Macho — 1º lote', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: '2026-09-28', pesoAlvo: 360, gmdMeta: 0.75, obs: 'Exemplo. Compra a R$ 3.260/cab, proteinado 0,1% e depois proteico energético.' }, 200);
+  const machos = await criarLote({ propriedadeId: pid, nome: 'Macho — 1º lote', fase: 'rip', sexo: 'macho', controle: 'lote', qtdCabecas: 30, dataEntrada: d0('2026-09-28'), pesoAlvo: 360, gmdMeta: 0.75, obs: 'Exemplo. Compra a R$ 3.260/cab, proteinado 0,1% e depois proteico energético.' }, 200);
   await db.pesagens.bulkAdd([
-    { loteId: machos, data: '2026-10-28', tipo: 'media', pesoMedio: 222.5, qtdPesada: 30, criadoEm: Date.now() },
-    { loteId: machos, data: '2026-11-17', tipo: 'media', pesoMedio: 235.8, qtdPesada: 30, criadoEm: Date.now() },
+    { loteId: machos, data: d0('2026-10-28'), tipo: 'media', pesoMedio: 222.5, qtdPesada: 30, criadoEm: Date.now() },
+    { loteId: machos, data: d0('2026-11-17'), tipo: 'media', pesoMedio: 235.8, qtdPesada: 30, criadoEm: Date.now() },
   ]);
 
-  const femeas = await criarLote({ propriedadeId: pid, nome: 'Fêmea — 4º lote', fase: 'rip', sexo: 'femea', controle: 'individual', qtdCabecas: 0, dataEntrada: '2026-09-30', pesoAlvo: 330, gmdMeta: 0.6, obs: 'Exemplo. Compra a R$ 2.610/cab, RIP com milho, soja e núcleo.' });
+  const femeas = await criarLote({ propriedadeId: pid, nome: 'Fêmea — 4º lote', fase: 'rip', sexo: 'femea', controle: 'individual', qtdCabecas: 0, dataEntrada: d0('2026-09-30'), pesoAlvo: 330, gmdMeta: 0.6, obs: 'Exemplo. Compra a R$ 2.610/cab, RIP com milho, soja e núcleo.' });
   const base = [182, 175, 190, 168, 186, 179, 195, 171];
-  await registrarPesagemIndividual(femeas, '2026-09-30', base.map((p, i) => ({ brinco: String(101 + i), peso: p })), 'Entrada');
-  await registrarPesagemIndividual(femeas, '2026-10-30', base.map((p, i) => ({ brinco: String(101 + i), peso: p + [19, 16, 21, 9, 18, 17, 20, 12][i] })));
-  await registrarPesagemIndividual(femeas, '2026-11-18', base.map((p, i) => ({ brinco: String(101 + i), peso: p + [31, 27, 34, 14, 30, 28, 33, 20][i] })));
+  await registrarPesagemIndividual(femeas, d0('2026-09-30'), base.map((p, i) => ({ brinco: String(101 + i), peso: p })), 'Entrada');
+  await registrarPesagemIndividual(femeas, d0('2026-10-30'), base.map((p, i) => ({ brinco: String(101 + i), peso: p + [19, 16, 21, 9, 18, 17, 20, 12][i] })));
+  await registrarPesagemIndividual(femeas, d0('2026-11-18'), base.map((p, i) => ({ brinco: String(101 + i), peso: p + [31, 27, 34, 14, 30, 28, 33, 20][i] })));
 
   // Pasto: os machos passaram pelo piquete 3 e estão no 1; as fêmeas, no 2.
   await entrarNoPiquete({ tipo: 'lote', ocupanteId: machos, piqueteId: pq3, data: somaDias(hojeISO(), -8), cabecas: 30, pesoMedio: 215, altura: 85 });
@@ -76,14 +80,14 @@ export async function carregarExemplo() {
   }
 
   // Financeiro: compra dos lotes (planilha), custos fixos, o vaqueiro e uma despesa rateada
-  await registrarCompraLote(machos, { data: '2026-09-28', precoCab: 3260, comissaoPct: 0.02, frete: 1200, nfGta: 210 });
-  await registrarCompraLote(femeas, { data: '2026-09-30', precoCab: 2610, comissaoPct: 0.02, frete: 450, nfGta: 90 });
-  await db.custosFixos.add({ nome: 'Arrendamento do pasto', valorMensal: 1500, desde: '2026-09-01', criadoEm: Date.now() });
-  await db.funcionarios.add({ nome: 'João', funcao: 'Vaqueiro', salario: 2400, encargos: 800, admissao: '2026-09-01', criadoEm: Date.now() });
-  await db.lancamentos.add({ data: '2026-10-15', tipo: 'despesa', categoria: 'manutencao', descricao: 'Conserto da cerca', valor: 640, loteId: null, origem: 'manual', criadoEm: Date.now() });
+  await registrarCompraLote(machos, { data: d0('2026-09-28'), precoCab: 3260, comissaoPct: 0.02, frete: 1200, nfGta: 210 });
+  await registrarCompraLote(femeas, { data: d0('2026-09-30'), precoCab: 2610, comissaoPct: 0.02, frete: 450, nfGta: 90 });
+  await db.custosFixos.add({ nome: 'Arrendamento do pasto', valorMensal: 1500, desde: d0('2026-09-01'), criadoEm: Date.now() });
+  await db.funcionarios.add({ nome: 'João', funcao: 'Vaqueiro', salario: 2400, encargos: 800, admissao: d0('2026-09-01'), criadoEm: Date.now() });
+  await db.lancamentos.add({ data: d0('2026-10-15'), tipo: 'despesa', categoria: 'manutencao', descricao: 'Conserto da cerca', valor: 640, loteId: null, origem: 'manual', criadoEm: Date.now() });
 
   // Sanidade: vermífugo na entrada, reforço agendado e um carrapaticida com carência
-  await salvarEventoSanitario({ loteId: machos, data: '2026-09-28', feito: true, tipo: 'vermifugo', produto: 'Ivermectina 1%', dose: '1 ml / 50 kg', qtdAnimais: 30, custo: 186, carenciaDias: 35 });
+  await salvarEventoSanitario({ loteId: machos, data: d0('2026-09-28'), feito: true, tipo: 'vermifugo', produto: 'Ivermectina 1%', dose: '1 ml / 50 kg', qtdAnimais: 30, custo: 186, carenciaDias: 35 });
   await salvarEventoSanitario({ loteId: machos, data: somaDias(hoje, 5), feito: false, tipo: 'vacina', produto: 'Clostridiose (reforço)', qtdAnimais: 30, custo: 96 });
   await salvarEventoSanitario({ loteId: femeas, data: somaDias(hoje, -3), feito: true, tipo: 'carrapaticida', produto: 'Fluazuron pour-on', qtdAnimais: 8, custo: 72, carenciaDias: 42 });
   await garantirLembretesPadrao();

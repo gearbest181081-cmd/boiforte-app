@@ -12,10 +12,12 @@ export function BotaoRelatorioBalanca({ aoLer, aoErro, classe = 'btn sec largo' 
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const [lendo, setLendo] = useState(false);
+  const aoLerAtual = useRef(aoLer); // o arquivo demora a abrir: usa a tela como está quando ele chega
+  aoLerAtual.current = aoLer;
   const escolheu = async (a?: File) => {
     if (!a) return;
     setLendo(true);
-    try { aoLer(await lerRelatorioBalanca(new Uint8Array(await a.arrayBuffer()), a.name, hojeISO())); }
+    try { const r = await lerRelatorioBalanca(new Uint8Array(await a.arrayBuffer()), a.name, hojeISO()); aoLerAtual.current(r); }
     catch (e) { aoErro(mensagemDeErro(e)); }
     finally {
       setLendo(false);

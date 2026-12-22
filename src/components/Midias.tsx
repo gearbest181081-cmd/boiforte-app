@@ -23,18 +23,27 @@ function formatoAudio(): { mime: string; ext: ExtMidia } | null {
 
 type Nova = MidiaNova & { url: string };
 
-/** Captura de fotos e de um áudio. Devolve a lista nova a cada mudança. */
-export function CapturaMidias({ rotulo, aoMudar }: { rotulo: string; aoMudar: (m: MidiaNova[]) => void }) {
+/** Captura de fotos e de um áudio. Devolve a lista nova a cada mudança e avisa enquanto o áudio está gravando. */
+export function CapturaMidias({ rotulo, aoMudar, aoGravar }: { rotulo: string; aoMudar: (m: MidiaNova[]) => void; aoGravar?: (gravando: boolean) => void }) {
   const aviso = useAviso();
   const camera = useRef<HTMLInputElement>(null);
   const [lista, setLista] = useState<Nova[]>([]);
   const [gravando, setGravando] = useState<{ rec: MediaRecorder; inicio: number } | null>(null);
   const [seg, setSeg] = useState(0);
   const [preparando, setPreparando] = useState(false);
-  const mudar = (n: Nova[]) => { setLista(n); aoMudar(n.map(({ id, ext, dados }) => ({ id, ext, dados }))); };
+  const listaRef = useRef(lista);
+  listaRef.current = lista;
+  const naTela = useRef(true);
+  const abrindo = useRef(false); // o celular ainda está pedindo licença: outro toque não abre outro gravador
+  const parar = useRef<() => void>(); // desliga o microfone
+  const mudar = (n: Nova[]) => { listaRef.current = n; setLista(n); aoMudar(n.map(({ id, ext, dados }) => ({ id, ext, dados }))); };
   const cheia = lista.length >= MAX_MIDIAS;
 
-  useEffect(() => () => lista.forEach((x) => URL.revokeObjectURL(x.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Saiu da tela: desliga o microfone (senão continuava ouvindo) e libera a memória das fotos.
+  useEffect(() => {
+    naTela.current = true;
+    return () => { naTela.current = false; parar.current?.(); listaRef.current.forEach((x) => URL.revokeObjectURL(x.url)); };
+  }, []);
   useEffect(() => {
     if (!gravando) return;
     const t = setInterval(() => {
@@ -50,7 +59,8 @@ export function CapturaMidias({ rotulo, aoMudar }: { rotulo: string; aoMudar: (m
     setPreparando(true);
     try {
       const dados = await comprimirFoto(arqs[0]);
-      mudar([...lista, { id: novaFotoId(), ext: 'jpg', dados, url: URL.createObjectURL(new Blob([dados], { type: 'image/jpeg' })) }]);
+      if (!naTela.current) return;
+      mudar([...listaRef.current, { id: novaFotoId(), ext: 'jpg', dados, url: URL.createObjectURL(new Blob([dados], { type: 'image/jpeg' })) }]);
     } catch (e) { aviso(mensagemDeErro(e, 'Não consegui abrir esta foto.'), true); }
     finally { setPreparando(false); if (camera.current) camera.current.value = ''; }
   };
@@ -58,27 +68,35 @@ export function CapturaMidias({ rotulo, aoMudar }: { rotulo: string; aoMudar: (m
   const gravar = async () => {
     const fmt = formatoAudio();
     if (!fmt || !navigator.mediaDevices?.getUserMedia) return aviso('Este celular não grava áudio pelo app. Use o microfone do campo de texto.', true);
+    if (abrindo.current || gravando) return;
+    abrindo.current = true;
+    let stream: MediaStream | undefined;
+    const desligar = () => stream?.getTracks().forEach((t) => t.stop());
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!naTela.current) return desligar(); // saiu da tela enquanto o celular pedia a licença
       const rec = new MediaRecorder(stream, { mimeType: fmt.mime, audioBitsPerSecond: 32000 });
       const partes: Blob[] = [];
       rec.ondataavailable = (e) => { if (e.data.size) partes.push(e.data); };
       rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        setGravando(null); setSeg(0);
+        desligar();
+        parar.current = undefined;
+        if (!naTela.current) return;
+        setGravando(null); setSeg(0); aoGravar?.(false);
         const blob = new Blob(partes, { type: MIME_EXT[fmt.ext] });
         if (blob.size > 1024 * 1024 * 0.95) return aviso('O áudio ficou grande demais. Grave um mais curto.', true);
         if (blob.size < 200) return;
-        mudar([...listaRef.current, { id: novaFotoId(), ext: fmt.ext, dados: await blob.arrayBuffer(), url: URL.createObjectURL(blob) }]);
+        const dados = await blob.arrayBuffer();
+        if (naTela.current) mudar([...listaRef.current, { id: novaFotoId(), ext: fmt.ext, dados, url: URL.createObjectURL(blob) }]);
       };
+      parar.current = () => { if (rec.state !== 'inactive') rec.stop(); desligar(); };
       rec.start(1000);
-      setGravando({ rec, inicio: Date.now() });
+      setGravando({ rec, inicio: Date.now() }); aoGravar?.(true);
     } catch {
+      desligar();
       aviso('Não deu para usar o microfone. Libere o microfone para o app nas configurações do celular.', true);
-    }
+    } finally { abrindo.current = false; }
   };
-  const listaRef = useRef(lista);
-  listaRef.current = lista;
 
   const tirar = (id: string) => {
     const sai = lista.find((x) => x.id === id);

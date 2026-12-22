@@ -14,17 +14,31 @@ function semAcento(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
-/** Converte uma sequência de palavras numéricas (sem vírgula) em número. */
+const MULTIPLICADOR: Record<string, number> = { mil: 1000, milhao: 1e6, milhoes: 1e6 };
+const umDigito = (t: string) => /^\d$/.test(t) || (t in UNIDADES && UNIDADES[t] < 10);
+const comoDigito = (t: string) => (/^\d$/.test(t) ? t : String(UNIDADES[t]));
+
+/**
+ * Converte uma sequência de palavras numéricas (sem vírgula) em número. As partes têm de ir diminuindo, como se fala
+ * ("trezentos", "vinte", "cinco"). Algarismos ditos um a um ("três dois zero") são juntados: 320. Outra ordem não é
+ * um número: melhor não entender do que gravar uma soma errada.
+ */
 function palavrasParaInteiro(tokens: string[]): number | null {
-  let total = 0;
-  let atual = 0;
-  let achou = false;
-  for (const t of tokens) {
-    if (t === 'e') continue;
-    if (/^\d+$/.test(t)) { atual += Number(t); achou = true; continue; }
-    if (t === 'mil') { total += (atual || 1) * 1000; atual = 0; achou = true; continue; }
-    if (t in UNIDADES) { atual += UNIDADES[t]; achou = true; continue; }
-    return null;
+  const partes = tokens.filter((t) => t !== 'e');
+  if (partes.length > 1 && partes.length === tokens.length && partes.every(umDigito)) return Number(partes.map(comoDigito).join(''));
+  let total = 0, atual = 0, achou = false;
+  let teto = Infinity; // a próxima parte tem de ser menor que isto
+  for (const t of partes) {
+    if (t in MULTIPLICADOR) {
+      total += (atual || (t === 'mil' ? 1 : 0)) * MULTIPLICADOR[t];
+      if (!total) return null;
+      atual = 0; teto = 1000; achou = true;
+      continue;
+    }
+    const v = /^\d+$/.test(t) ? Number(t) : UNIDADES[t];
+    if (v == null || v >= teto) return null;
+    atual += v; achou = true;
+    teto = v >= 100 && v % 100 === 0 ? 100 : v >= 20 && v % 10 === 0 ? 10 : 0;
   }
   return achou ? total + atual : null;
 }
@@ -37,11 +51,17 @@ const RUIDO = new Set(['quilos', 'quilo', 'kg', 'kgs', 'kilos', 'kilo', 'k', 'g'
  */
 export function lerNumeroFalado(texto: string): number | null {
   if (!texto) return null;
-  let s = semAcento(texto).trim();
+  // "52 por cento": o "cento" não é número
+  let s = semAcento(texto).replace(/\bpor cento\b/g, ' ').trim();
   // Formatos com dígitos: "1.250,5" / "320,5" / "320.5" / "0,800"
   const dig = s.match(/-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:[.,]\d+)?/);
-  const temPalavraNumero = s.split(/\s+/).some((w) => w in UNIDADES || w === 'mil' || w === 'virgula' || w === 'meio');
+  const temPalavraNumero = s.split(/\s+/).some((w) => w in UNIDADES || w in MULTIPLICADOR || w === 'virgula' || w === 'meio' || w === 'meia');
   if (dig && !temPalavraNumero) {
+    // Dois números na mesma fala ("12 318"): não dá para saber qual vale. Algarismos soltos ("3 2 0") são um número só.
+    if (/\d/.test(s.slice(dig.index! + dig[0].length))) {
+      const soltos = s.split(/\s+/).filter((t) => !RUIDO.has(t));
+      return soltos.every((t) => /^\d$/.test(t)) ? Number(soltos.join('')) : null;
+    }
     let n = dig[0];
     if (n.includes(',')) n = n.replace(/\./g, '').replace(',', '.'); // 1.250,5
     else if (/^-?\d{1,3}(\.\d{3})+$/.test(n)) n = n.replace(/\./g, ''); // 1.250
@@ -49,26 +69,29 @@ export function lerNumeroFalado(texto: string): number | null {
     const v = Number(n);
     return Number.isFinite(v) ? v : null;
   }
-  s = s.replace(/[^a-z0-9,. ]/g, ' ').replace(/,/g, ' virgula ').replace(/\s+/g, ' ').trim();
-  const tokens = s.split(' ').filter((t) => t && !RUIDO.has(t));
+  s = s.replace(/[^a-z0-9,. ]/g, ' ').replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d)\.(?=\d)/g, '$1,').replace(/,/g, ' virgula ').replace(/\s+/g, ' ').trim();
+  // "duas e meia" é meio; "cinco meia" (ditando algarismos) é seis
+  const tokens = s.split(' ').filter((t) => t && !RUIDO.has(t)).map((t, i, l) => (t !== 'meia' ? t : i === l.length - 1 && l[i - 1] === 'e' ? 'meio' : 'seis'));
   const iV = tokens.findIndex((t) => t === 'virgula' || t === 'ponto');
+  if (tokens.length === 1 && tokens[0] === 'meio') return 0.5; // "meio quilo"
   let meio = false;
   if (tokens.length >= 2 && tokens[tokens.length - 1] === 'meio') { meio = true; tokens.pop(); if (tokens[tokens.length - 1] === 'e') tokens.pop(); }
   if (iV >= 0) {
     const inteiro = palavrasParaInteiro(tokens.slice(0, iV));
-    const decTokens = tokens.slice(iV + 1);
+    let decTokens = tokens.slice(iV + 1);
+    // "2,5 milhões", "um vírgula cinco mil"
+    const mult = MULTIPLICADOR[decTokens[decTokens.length - 1]] ?? 1;
+    if (mult > 1) decTokens = decTokens.slice(0, -1);
     if (inteiro == null || !decTokens.length) return null;
-    // Decimais podem vir como dígitos ditos um a um ("cinco zero") ou um número ("oitocentos").
-    let decStr: string;
-    const todosDigitos = decTokens.every((t) => (t in UNIDADES && UNIDADES[t] < 10) || /^\d$/.test(t));
-    if (todosDigitos && decTokens.length > 1) {
-      decStr = decTokens.map((t) => (/^\d$/.test(t) ? t : String(UNIDADES[t]))).join('');
-    } else {
-      const d = palavrasParaInteiro(decTokens);
-      if (d == null) return null;
-      decStr = decTokens.length === 1 && /^\d+$/.test(decTokens[0]) ? decTokens[0] : String(d);
-    }
-    return Number(`${inteiro}.${decStr}`);
+    // Zeros logo depois da vírgula valem ("zero setenta e cinco" = 075). O resto pode vir algarismo por algarismo
+    // ("cinco zero") ou como um número ("oitocentos").
+    let zeros = 0;
+    while (zeros < decTokens.length - 1 && umDigito(decTokens[zeros]) && comoDigito(decTokens[zeros]) === '0') zeros++;
+    const resto = decTokens.slice(zeros);
+    const parte = resto.length === 1 && /^\d+$/.test(resto[0]) ? resto[0] : palavrasParaInteiro(resto);
+    if (parte == null) return null;
+    const v = Number(`${inteiro}.${'0'.repeat(zeros)}${parte}`) * mult;
+    return Math.round(v * 1e6) / 1e6;
   }
   const n = palavrasParaInteiro(tokens);
   if (n == null) return null;
@@ -145,15 +168,22 @@ export interface PesagemFalada {
 /** Resultado de lerPesagemFalada quando falou arroba e não deu para converter. */
 export const PESAGEM_ARROBA_SEM_NUMERO = 'arroba' as const;
 
+/** Brinco falado: "12", "um dois três" (123), "zero zero sete" (os zeros ficam), "trezentos e vinte" ou letras ("AB 12"). */
+function brincoFalado(t: string): string {
+  const partes = t.trim().split(/\s+/).map((w) => (w === 'meia' ? '6' : w));
+  if (partes.every((w) => /^\d+$/.test(w) || umDigito(w)) && !(partes.length > 1 && partes.some((w) => /^\d{3,}$/.test(w)))) return partes.map((w) => (/^\d+$/.test(w) ? w : comoDigito(w))).join('');
+  const n = lerNumeroFalado(partes.join(' '));
+  return n != null ? String(n) : t.toUpperCase();
+}
+
 /** Lê "brinco 12 peso 320" ou "animal 45, 318 quilos" ou "12 320" ou "brinco 12 peso 18 arrobas". */
 export function lerPesagemFalada(texto: string): PesagemFalada | typeof PESAGEM_ARROBA_SEM_NUMERO | null {
   const s = semAcento(texto).replace(/@/g, ' arroba ').replace(/[^a-z0-9,. ]/g, ' ').replace(/\s+/g, ' ').trim();
   let m = s.match(/(?:brinco|animal|numero|boi|vaca|novilha|bezerro|garrote)\s+(\S+(?:\s+\S+)*?)\s+(?:peso|pesando|pesou|com)\s+(.+)$/);
   if (m) {
-    const brinco = lerNumeroFalado(m[1]);
     const p = lerPesoFalado(m[2]);
     if (p && 'erro' in p) return PESAGEM_ARROBA_SEM_NUMERO;
-    if (p && p.kg > 0) return { brinco: brinco != null ? String(brinco) : m[1].toUpperCase(), peso: p.kg, ...(p.arrobas != null ? { arrobas: p.arrobas } : {}) };
+    if (p && p.kg > 0) return { brinco: brincoFalado(m[1]), peso: p.kg, ...(p.arrobas != null ? { arrobas: p.arrobas } : {}) };
   }
   m = s.match(/^(?:brinco|animal|numero)?\s*(\d+)\s+(\d+(?:[.,]\d+)?)(?:\s*(?:quilos|kg|kilos))?$/);
   if (m) return { brinco: m[1], peso: Number(m[2].replace(',', '.')) };
@@ -226,7 +256,7 @@ export function melhorNumero(alternativas: string): number | null {
 export type FormatoTexto = 'texto' | 'email' | 'codigo' | 'digitos';
 
 function digitosFalados(s: string): string {
-  return s.split(/\s+/).map((t) => (/^\d+$/.test(t) ? t : t in UNIDADES && UNIDADES[t] < 100 ? String(UNIDADES[t]) : '')).join('');
+  return s.split(/\s+/).map((t) => (/^\d+$/.test(t) ? t : t === 'meia' ? '6' : t in UNIDADES && UNIDADES[t] < 100 ? String(UNIDADES[t]) : '')).join('');
 }
 
 /** Ajusta o que foi falado ao tipo do campo: texto livre, e-mail ("joao arroba gmail ponto com"), código ou só números. */
@@ -241,7 +271,7 @@ export function textoFalado(alternativas: string, formato: FormatoTexto = 'texto
   if (formato === 'digitos') return digitosFalados(s.replace(/[^a-z0-9 ]/g, ' '));
   // código: letras e números juntos, em maiúsculas
   return s.replace(/\s*\b(traco|hifen)\b\s*/g, '-').split(/\s+/)
-    .map((w) => (w in UNIDADES && UNIDADES[w] < 10 ? String(UNIDADES[w]) : w)).join('').toUpperCase();
+    .map((w) => (w === 'meia' ? '6' : w in UNIDADES && UNIDADES[w] < 10 ? String(UNIDADES[w]) : w)).join('').toUpperCase();
 }
 
 const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -258,6 +288,19 @@ function isoValida(a: number, m: number, d: number): string | null {
 function somarDias(iso: string, n: number): string {
   const [a, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(a, m - 1, d) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Dia e mês ditos sem o ano: o deste ano, a não ser que fique longe demais. Em janeiro, "20 de dezembro" é o do ano
+ * passado (o de agora só daqui a 11 meses); em dezembro, "15 de janeiro" é o do ano que vem.
+ */
+function semAno(m: number, d: number, hoje: string): string | null {
+  const ano = Number(hoje.slice(0, 4));
+  const deste = isoValida(ano, m, d);
+  if (!deste) return null;
+  if (deste > somarDias(hoje, 183)) return isoValida(ano - 1, m, d);
+  if (deste < somarDias(hoje, -330)) return isoValida(ano + 1, m, d);
+  return deste;
 }
 
 function numeroOuPrimeiro(s: string): number | null {
@@ -285,22 +328,23 @@ export function lerDataFalada(texto: string, hoje: string): string | null {
   m = s.match(/^(?:ha|faz)\s+(.+?)\s+(dias?|semanas?)(?: atras)?$/) ?? s.match(/^(.+?)\s+(dias?|semanas?) atras$/);
   if (m) { const n = lerNumeroFalado(m[1]); if (n != null) return somarDias(hoje, -Math.round(n * (m[2].startsWith('semana') ? 7 : 1))); }
   m = s.match(/(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{2,4}))?/);
-  if (m) return isoValida(m[3] ? Number(m[3]) : ah, Number(m[2]), Number(m[1]));
+  if (m) return m[3] ? isoValida(Number(m[3]), Number(m[2]), Number(m[1])) : semAno(Number(m[2]), Number(m[1]), hoje);
   // "15 de março (de 2026)"
   const iMes = MESES.findIndex((nome) => new RegExp(`\\b${nome}\\b`).test(s));
   if (iMes >= 0) {
     const [antes, depois] = s.split(MESES[iMes]);
     const d = numeroOuPrimeiro(antes.replace(/\bde\s*$/, '').trim());
     const anoTxt = depois.replace(/^\s*de\s*/, '').trim();
-    const a = anoTxt ? lerNumeroFalado(anoTxt) : ah;
-    if (d == null || a == null) return null;
-    return isoValida(a, iMes + 1, d);
+    if (d == null) return null;
+    if (!anoTxt) return semAno(iMes + 1, d, hoje);
+    const a = lerNumeroFalado(anoTxt);
+    return a == null ? null : isoValida(a, iMes + 1, d);
   }
   // "15 do 3 (de 2026)"
   m = s.match(/^(?:dia\s+)?(.+?)\s+do\s+(.+?)(?:\s+de\s+(.+))?$/);
   if (m) {
-    const d = numeroOuPrimeiro(m[1]), mes = lerNumeroFalado(m[2]), a = m[3] ? lerNumeroFalado(m[3]) : ah;
-    if (d != null && mes != null && a != null) return isoValida(a, mes, d);
+    const d = numeroOuPrimeiro(m[1]), mes = lerNumeroFalado(m[2]), a = m[3] ? lerNumeroFalado(m[3]) : null;
+    if (d != null && mes != null && (!m[3] || a != null)) return a != null ? isoValida(a, mes, d) : semAno(mes, d, hoje);
   }
   // "dia 15": este mês
   m = s.match(/^dia\s+(.+)$/);

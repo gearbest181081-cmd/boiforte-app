@@ -68,6 +68,7 @@ describe('geo', () => {
     expect(lerCoord('20 28 11 sul', 'lat')).toBeCloseTo(-20.469722, 6);
     expect(lerCoord('S 20° 28.183', 'lat')).toBeCloseTo(-20.469717, 6);
     expect(lerCoord('−20,469711', 'lat')).toBe(-20.469711);
+    expect(lerCoord('MENOS20VÍRGULA469', 'lat')).toBe(-20.469); // falado
     // na dúvida, não adivinha
     for (const x of ['20 75 11', '20,5 30', '-20.46, -54.62', 'abc', '54,6 W']) expect(lerCoord(x, 'lat')).toBeNull();
     expect(pareceBrasil({ lat: -20, lon: -54 })).toBe(true);

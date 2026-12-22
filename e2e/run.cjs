@@ -70,7 +70,14 @@ function confere(cond, msg) {
   await ctx.route(/supabase\.co/, (r) => r.abort());
   // Sessão de mentira guardada no celular (como a biblioteca guarda depois da entrada pelo e-mail).
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const sessaoFalsa = (id, email) => {
+  /** Data da planilha do exemplo como aparece hoje: as datas do exemplo andam junto com o calendário (carregarExemplo em src/exemplo.ts). */
+const dataExemplo = (iso) => {
+  const hoje = new Date(); const dia = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const andar = Math.max(0, Math.round((dia - Date.parse('2026-11-23')) / 864e5));
+  return new Date(Date.parse(iso) + andar * 864e5).toISOString().slice(0, 10);
+};
+const brExemplo = (iso) => dataExemplo(iso).split('-').reverse().join('/');
+const sessaoFalsa = (id, email) => {
     const exp = Math.floor(Date.now() / 1000) + 30 * 24 * 3600;
     return JSON.stringify({
       access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, email, role: 'authenticated', exp })}.x`,
@@ -1377,7 +1384,7 @@ function confere(cond, msg) {
       await p3.goto(URL + '#/rastreabilidade/gta/nova');
       await p3.locator('input[name=gtaNumero]').fill('777888');
       await p3.locator('input[name=gtaFemeas]').fill('8');
-      await p3.locator('input[name=gtaEmissao]').fill('2026-09-29');
+      await p3.locator('input[name=gtaEmissao]').fill(dataExemplo('2026-09-29'));
       await p3.locator('select[name=gtaLote]').selectOption({ label: 'Fêmea — 4º lote' });
       await p3.locator('input[name=gtaOutroNome]').fill('Fazenda Santa Luzia');
       await p3.locator('input[name=gtaOutroMunicipio]').fill('Camapuã');
@@ -2046,11 +2053,11 @@ function confere(cond, msg) {
       await p7.getByRole('heading', { name: 'Macho — 1º lote' }).waitFor();
       confere(await p7.getByTestId('custoFases').count() === 0, 'lote que nunca mudou de fase não mostra o cartão das fases');
       await p7.getByRole('link', { name: 'Passar para TIP' }).click();
-      await p7.locator('input[name=dataMudanca]').fill('2026-11-10');
+      await p7.locator('input[name=dataMudanca]').fill(dataExemplo('2026-11-10'));
       await p7.locator('input[name=pesoMudanca]').fill('232');
       await p7.getByTestId('custoFaseAtual').waitFor();
       const resumoRip = await p7.getByTestId('custoFaseAtual').innerText();
-      confere(/Quanto a RIP custou/.test(resumoRip) && /28\/09\/2026 a 10\/11\/2026/.test(resumoRip), `na hora de passar, mostra quanto a RIP custou (${resumoRip.split('\n').slice(0, 2).join(' ')})`);
+      confere(/Quanto a RIP custou/.test(resumoRip) && resumoRip.includes(`${brExemplo('2026-09-28')} a ${brExemplo('2026-11-10')}`), `na hora de passar, mostra quanto a RIP custou (${resumoRip.split('\n').slice(0, 2).join(' ')})`);
       const totalRip = Number((await p7.getByTestId('custoFaseAtualTotal').innerText()).replace(/[^\d]/g, ''));
       confere(totalRip > 0, `total da RIP R$ ${totalRip}`);
       const arrobaRip = (await p7.getByTestId('custoFaseAtualArroba').innerText()).trim();

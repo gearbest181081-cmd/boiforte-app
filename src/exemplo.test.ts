@@ -89,6 +89,16 @@ describe('modo exemplo: banco separado', () => {
     real.close();
   });
 
+  it('as datas andam com o calendário: a última pesagem do exemplo é sempre de poucos dias atrás', async () => {
+    const { diasEntre, hojeISO } = await import('./calc');
+    for (const l of await m.db.db.lotes.toArray()) {
+      const ultima = (await m.db.db.pesagens.where('loteId').equals(l.id!).toArray()).map((p) => p.data).sort().pop()!;
+      expect(diasEntre(ultima, hojeISO())).toBeGreaterThanOrEqual(0);
+      expect(diasEntre(ultima, hojeISO())).toBeLessThanOrEqual(6);
+      expect(diasEntre(l.dataEntrada, hojeISO())).toBeGreaterThan(50);
+    }
+  });
+
   it('no exemplo nada vai para a nuvem: não liga a fazenda nem sincroniza', async () => {
     await expect(m.sinc.ligarFazenda({ id: 'f1', nome: 'Boa Vista', papel: 'dono' }, 'enviar')).rejects.toThrow('Você está no exemplo');
     await expect(m.sinc.ligarFazenda({ id: 'f1', nome: 'Boa Vista', papel: 'dono' }, 'baixar')).rejects.toThrow('Você está no exemplo');

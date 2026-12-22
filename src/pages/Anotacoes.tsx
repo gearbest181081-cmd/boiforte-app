@@ -280,7 +280,7 @@ export function AnotacaoForm() {
       setFotos((f) => [...f, ...prontas.map((p) => p.id)]);
       if (arqs.length > vagas) aviso(`Só cabem ${MAX_FOTOS_ANOTACAO} fotos. As outras ficaram de fora.`, true);
     } catch (e) {
-      aviso((e as Error).name === 'ErroValidacao' ? (e as Error).message : 'Não consegui abrir esta foto. Tente de novo.', true);
+      aviso(mensagemDeErro(e, 'Não consegui abrir esta foto. Tente de novo.'), true);
     } finally {
       setPreparando(false);
       if (camera.current) camera.current.value = '';

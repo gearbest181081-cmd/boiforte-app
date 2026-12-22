@@ -197,7 +197,7 @@ export function fmtCoord(v: number, eixo: 'lat' | 'lon'): string {
  * GPS e no CAR ("20°28'11,5\"S", "20 28 11 S"). null quando não dá para ter certeza (sobrou texto, passou do limite).
  */
 export function lerCoord(texto: string, eixo: 'lat' | 'lon'): number | null {
-  const t = texto.trim().toUpperCase().replace(/[−–]/g, '-').replace(/[’′´`]/g, "'").replace(/[”″“]|''/g, '"').replace(/º/g, '°');
+  const t = texto.trim().toUpperCase().replace(/\bMENOS\s*(?=\d)|MENOS(?=\d)|[−–]/g, '-').replace(/\s*V[IÍ]RGULA\s*/g, ',').replace(/[’′´`]/g, "'").replace(/[”″“]|''/g, '"').replace(/º/g, '°');
   if (!t) return null;
   const n = String.raw`(\d+(?:[.,]\d+)?)`;
   const m = new RegExp(String.raw`^(-|\+|[NSLEOW]\s*)?\s*${n}\s*(?:°|GRAUS?)?(?:\s*${n}\s*(?:'|MIN\w*)?(?:\s*${n}\s*(?:"|SEG\w*)?)?)?\s*(SUL|NORTE|OESTE|LESTE|[NSLEOW])?$`).exec(t);
