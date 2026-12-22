@@ -159,6 +159,23 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
   conta é dona. Contas e regras em `src/admin.ts`; servidor em `supabase/migrations/20261220120000_painel_administrador.sql`.
 - **Baixar planilha** (Excel) com as contas e as fazendas da lista que está na tela.
 
+## Assinatura e cobrança (Asaas)
+
+- **Teste grátis de 30 dias** (plano Básico): na primeira entrada pelo navegador, a pessoa escolhe o plano que vale depois do
+  teste (o **Básico de 24 meses** já vem marcado) e cadastra a forma de pagamento. Nada é cobrado nos 30 dias; o app e o e-mail
+  avisam 7 dias antes do fim (a prova do aviso fica guardada) e dá para mudar ou cancelar sem custo até lá.
+  Convidado da equipe de uma fazenda não paga: toca em "Tenho um código de convite".
+- **Formas:** Pix Automático e boleto com 5% de desconto; cartão de crédito sem desconto. Boleto nos contratos de 12 e 24 meses:
+  o contrato inteiro num boleto só (mês a mês: um boleto por mês). Preços e contas em `supabase/functions/_shared/cobranca.ts`.
+- **Menu › Minha assinatura:** cobrança em aberto (Pix copia e cola e QR Code, linha do boleto), trocar o cartão, mudar plano ou
+  forma, parar no fim do contrato, cancelar, desistir em 7 dias com devolução e a lista das cobranças.
+- **IA só com o Pro pago.** No teste e no Básico, tocar numa função de IA oferece mudar para o Pro (`src/components/OfertaPro.tsx`).
+- **Renovação automática; sem pagamento, 10 dias de folga** e depois a fazenda fica só para ver e baixar (faixa vermelha no topo;
+  o servidor recusa lançar; nada é apagado). Volta sozinha quando o pagamento é confirmado.
+- **Apps da Play Store e da App Store:** sem preço, sem forma de pagamento e sem nada que mande pagar no site (regras das lojas).
+- Servidor: função `pagamento` (app, aviso da Asaas e tarefa diária) e migração `20261220150000_cobranca_asaas.sql`.
+  Ligar: [CONFIGURAR.md](CONFIGURAR.md), seção 11. Segurança: [SEGURANCA.md](SEGURANCA.md), "Cobrança da assinatura".
+
 Para ligar a nuvem, siga [CONFIGURAR.md](CONFIGURAR.md). Segurança em [SEGURANCA.md](SEGURANCA.md). Termos, privacidade, aceite e assinatura em [PRIVACIDADE.md](PRIVACIDADE.md) (textos em `src/legal/`, páginas públicas em `public/`).
 
 ## Para desenvolver

@@ -12,12 +12,16 @@ import { useSessao } from '../nuvem/sessao';
 import { temDadosLocais } from '../nuvem/sinc';
 import { useEstadoNuvem } from '../nuvem/useNuvem';
 import { Topo, useAviso } from './ui';
+import { useParada } from './AvisoAssinatura';
 import { mensagemDeErro } from '../erros';
 
 /** Abre a fazenda de exemplo (banco separado: os dados de verdade não mudam). */
 export function BotaoExemplo({ className = 'btn sec largo', children = 'Abrir o exemplo' }: { className?: string; children?: string }) {
   const aviso = useAviso();
   const [indo, setIndo] = useState(false);
+  // Assinatura parada: o exemplo não vira um jeito de seguir usando o app só no celular.
+  const parada = useParada();
+  if (parada) return null;
   const abrir = async () => {
     setIndo(true);
     try { await abrirExemplo(); } // recarrega o app já no exemplo
@@ -40,6 +44,7 @@ export function PerguntarExemplo() {
   const id = conta?.id ?? null;
   const carregado = !!est;
   const ligado = !!est?.fazenda;
+  const parada = useParada();
 
   useEffect(() => {
     setMostrar(false);
@@ -55,7 +60,7 @@ export function PerguntarExemplo() {
     return () => { fim = true; };
   }, [id, carregado, ligado]);
 
-  if (!mostrar || !id || pathname !== '/') return null;
+  if (!mostrar || !id || pathname !== '/' || parada) return null;
   const sim = async () => {
     guardarRespostaExemplo(id);
     setIndo(true);

@@ -12,6 +12,7 @@ import { apagarDadosDoCelular, fazendaLigada, mudancasSemEnviar, temDadosLocais 
 import { CampoSenha, useAviso } from '../components/ui';
 import fundoEntrada from '../assets/fundo-entrada.webp';
 import { AceitarTermos } from '../components/AceitarTermos';
+import { PortaPagamento } from '../components/PortaPagamento';
 import { LinksDocs } from '../components/Documento';
 import { useAceite } from '../legal/aceite';
 import { MODO_EXEMPLO } from '../db';
@@ -38,7 +39,8 @@ export function Porta({ children }: { children: ReactNode }) {
   if (outra) return <OutraConta antes={dono!} agora={conta} aoResolver={() => setDono(donoDoCelular())} />;
   if (aceite === 'verificando') return <><Cabecalho /><main className="entrada"><p className="mudo" style={{ textAlign: 'center', marginTop: 40 }}>Abrindo…</p></main></>;
   if (aceite === 'pedir') return <AceitarTermos conta={conta} aoAceitar={aceitou} />;
-  return <>{children}</>;
+  // Teste grátis: escolher o plano de depois e cadastrar a forma de pagamento (nada é cobrado nos 30 dias).
+  return <PortaPagamento>{children}</PortaPagamento>;
 }
 
 function Cabecalho() {
@@ -97,7 +99,7 @@ function TelaEntrada() {
         <p className="mudo" style={{ textAlign: 'center', marginTop: 14 }}>Depois de entrar, o app abre direto, mesmo sem internet.</p>
         <div className="legal-entrada" data-testid="legalEntrada">
           <LinksDocs ids={['termos-de-uso', 'termos-de-servico', 'privacidade', 'cookies']} emLinha>
-            <p className="mudo">30 dias grátis, sem cartão. Ao entrar, você vai ler e aceitar:</p>
+            <p className="mudo">30 dias grátis: nada é cobrado no teste. Ao entrar, você vai ler e aceitar:</p>
           </LinksDocs>
         </div>
         <details className="ajuda-entrar" data-testid="ajudaEntrar">

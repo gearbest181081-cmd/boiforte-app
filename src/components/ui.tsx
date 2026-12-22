@@ -5,6 +5,7 @@ import { fmtNum, hojeISO } from '../calc';
 import { mensagemDeErro } from '../erros';
 import { telaDeCima } from '../navegacao';
 import { Perfil } from './Perfil';
+import { FaixaParada } from './AvisoAssinatura';
 import { FaixaExemplo } from './Exemplo';
 import { MODO_EXEMPLO } from '../db';
 
@@ -107,6 +108,7 @@ export function Topo({ titulo, voltar = true, paraOnde }: { titulo: string; volt
     else nav(paraOnde ?? telaDeCima(pathname), { replace: true });
   };
   return (
+    <>
     <header className={MODO_EXEMPLO ? 'topo com-exemplo' : 'topo'}>
       {mostrarVoltar && <button type="button" className="voltar" onClick={irVoltar}><Icone nome="voltar" /><span>Voltar</span></button>}
       {titulo === 'BoiForteApp'
@@ -119,6 +121,8 @@ export function Topo({ titulo, voltar = true, paraOnde }: { titulo: string; volt
       <Perfil />
       <FaixaExemplo />
     </header>
+    <FaixaParada />
+    </>
   );
 }
 

@@ -7,7 +7,7 @@ import {
   GRUPOS, avisosDaConta, diaBr, filtrarContas, formInicial, mudancaDoForm, nomeGrupo, planilhaDasContas, resumoDaMudanca,
   resumoDasContas, situacaoDaConta, valorDoPlano, type Filtro, type FormPlano,
 } from '../admin';
-import { PRAZOS, PRECO_PESSOA_A_MAIS, nomePlano, reais } from '../assinatura';
+import { PRAZOS, PRECO_PESSOA_A_MAIS, noPagamento, nomePlano, reais } from '../assinatura';
 import { CampoData, CampoNumero, Entrada, Indicador, Opcoes, Topo, numReais, paraCampo, useAviso, useOnline } from '../components/ui';
 import { compartilharArquivo, gerarXlsx } from '../exportar';
 import { adminMudarAssinatura, contasDoAdmin, faltaNoServidor, nuvemConfigurada, type ContaAdmin } from '../nuvem/cliente';
@@ -133,6 +133,11 @@ function CartaoConta({ c, agora, aberta, abrir, salvo }: { c: ContaAdmin; agora:
       <h3>{c.nome || c.email}</h3>
       {c.nome && <p className="mudo conta-admin-email">{c.email}</p>}
       <p className="conta-admin-plano"><b>{s.titulo}</b>{s.detalhe && <span className="mudo">{s.detalhe}</span>}</p>
+      {c.assinatura?.asaas_contratacao && c.assinatura.forma_pagamento && (
+        <p className="mudo pequeno-texto" data-testid="cobrancaAsaasConta">
+          Cobrança automática pela Asaas, {noPagamento(c.assinatura.forma_pagamento, c.assinatura)}. Aqui, só cortesia ou encerrar (isso para a cobrança).
+        </p>
+      )}
       {!!c.fazendas.length && (
         <ul className="lista-dados conta-admin-fazendas">
           {c.fazendas.map((f) => (

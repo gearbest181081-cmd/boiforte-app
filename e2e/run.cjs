@@ -2354,11 +2354,16 @@ const sessaoFalsa = (id, email) => {
       // Teste grátis: aviso no Início 7 dias antes do fim, e a tela Minha assinatura
       const fimTeste = new Date(Date.now() + 5 * 86400000).toISOString();
       let avisoRegistrado = null;
-      await pl.route(/\/rest\/v1\/rpc\/minha_assinatura/, json({ situacao: 'teste', plano: null, teste_inicio: new Date().toISOString(), teste_ate: fimTeste, renovacao_automatica: false, vale: true, coberta_por: null, agora: new Date().toISOString() }));
+      // (a forma de pagamento já foi cadastrada no começo do teste: a tela desse cadastro é testada na parte 36)
+      await pl.route(/\/rest\/v1\/rpc\/minha_assinatura/, json({ situacao: 'teste', plano: null, teste_inicio: new Date().toISOString(), teste_ate: fimTeste, renovacao_automatica: false, vale: true, coberta_por: null,
+        plano_escolhido: 'basico', prazo_escolhido: 'm24', forma_pagamento: 'cartao', pagamento_configurado_em: new Date().toISOString(), pela_asaas: true, tem_cadastro: true, cartao_final: '1111', fazendas_paradas: [],
+        contratacao: { tipo: 'assinatura', plano: 'basico', prazo: 'm24', extras: 0, forma: 'cartao', valor: 39.9, valor_mes: 39.9, valor_sem_contrato: 59.9, primeiro_vencimento: fimTeste.slice(0, 10), contrato_inicio: null, contrato_ate: null },
+        agora: new Date().toISOString() }));
       await pl.route(/\/rest\/v1\/rpc\/registrar_aviso_assinatura/, (r) => { avisoRegistrado = r.request().postDataJSON(); return json(null)(r); });
       await pl.reload();
       await pl.getByTestId('avisoAssinatura').waitFor();
       confere(/Seu teste grátis termina em 5 dias/.test(await pl.getByTestId('avisoAssinatura').innerText()), 'o Início avisa 5 dias antes do fim do teste');
+      confere(/começa o plano Básico/.test(await pl.getByTestId('avisoAssinatura').innerText()), 'o aviso diz o plano que começa no fim do teste');
       await pl.waitForTimeout(500);
       confere(avisoRegistrado?.p_tipo === 'fim_teste', 'o aviso mostrado fica registrado no servidor (prova de que avisamos)');
       await pl.screenshot({ path: guardarPrint('03-aviso-fim-do-teste.png') });
@@ -2582,7 +2587,7 @@ const sessaoFalsa = (id, email) => {
           fazendas: [faz({ id: 'f-bv', nome: 'Fazenda Boa Vista', plano: 'pro', usuarios_extras: 1, limite: 3, pessoas: 3, dono: 'jose.pro@exemplo.com', fotos_mes: 37, cota_foto: 150, registros: 2480 })] }),
         contaA({ id: 'c4', email: 'tiao.vaqueiro@exemplo.com', nome: 'Tião', assinatura: { situacao: 'teste', teste_ate: dia(9), vale: true }, coberta_por: 'Fazenda Boa Vista',
           fazendas: [faz({ id: 'f-bv', nome: 'Fazenda Boa Vista', papel: 'vaqueiro', plano: 'pro', usuarios_extras: 1, limite: 3, pessoas: 3, dono: 'jose.pro@exemplo.com', cota_foto: 150 })] }),
-        contaA({ id: 'c5', email: 'carlos.basico@exemplo.com', nome: 'Carlos Henrique', criada_em: dia(-90), assinatura: { situacao: 'ativa', plano: 'basico', pessoas_extras: 0, valor_mensal: 59.9, pago_ate: dia(-4), renovacao_automatica: true, meses_contrato: 0, vale: false },
+        contaA({ id: 'c5', email: 'carlos.basico@exemplo.com', nome: 'Carlos Henrique', criada_em: dia(-90), assinatura: { situacao: 'ativa', plano: 'basico', pessoas_extras: 0, valor_mensal: 59.9, pago_ate: dia(-4), renovacao_automatica: true, meses_contrato: 0, vale: false, asaas_contratacao: 'sub_carlos', forma_pagamento: 'pix' },
           fazendas: [faz({ id: 'f-sj', nome: 'Sítio São João', dono: 'carlos.basico@exemplo.com' })], pedidos_abertos: 1 }),
         contaA({ id: 'c6', email: 'antigo@exemplo.com', nome: 'Pedro Luiz', criada_em: dia(-120), assinatura: { situacao: 'cortesia', pessoas_extras: 0, vale: true },
           fazendas: [faz({ id: 'f-ip', nome: 'Fazenda Ipê', plano: 'pro', usuarios_extras: 2, limite: 4, pessoas: 4, dono: 'antigo@exemplo.com', fotos_mes: 5, cota_foto: 150 })] }),
@@ -2636,6 +2641,8 @@ const sessaoFalsa = (id, email) => {
       confere(/Fazenda Boa Vista · dono · plano Pro · 3 de 3 pessoas · 37 de 150 fotos no mês/.test(await cartaoJose.innerText()), 'e as fazendas com plano, equipe e fotos do mês');
       confere(/A fazenda Fazenda Ipê está no Pro \(com IA\) sem assinatura paga|está no Pro/.test(await pa.getByTestId('conta-antigo@exemplo.com').innerText()) === false, 'cortesia antiga sem plano não acusa diferença');
       confere(/Pagamento atrasado|pagamento atrasado/.test(await pa.getByTestId('conta-carlos.basico@exemplo.com').innerText()), 'pagamento atrasado aparece');
+      confere(/Cobrança automática pela Asaas, no Pix Automático\. Aqui, só cortesia ou encerrar/.test(await pa.getByTestId('conta-carlos.basico@exemplo.com').innerText()),
+        'quem paga pela Asaas: o painel mostra a forma e que à mão só dá cortesia ou encerrar');
       await pa.screenshot({ path: printAdm('1-painel-do-administrador.png'), fullPage: true });
 
       // filtro e busca
@@ -2804,6 +2811,201 @@ const sessaoFalsa = (id, email) => {
       await pe.waitForTimeout(1500);
       confere(!(await pe.getByTestId('perguntarExemplo').count()), '"Agora não": não pergunta de novo');
       await ce.close();
+    }
+
+    // 36. Cobrança pela Asaas (pedido do Luiz, 20/12/2026): no começo do teste grátis cadastra a forma de pagamento (Básico de
+    // 24 meses já marcado, nada cobrado nos 30 dias), IA só com o Pro pago (oferta de mudar), Pix em aberto para pagar,
+    // trava de "só ver e baixar" sem pagamento e, no app da loja, nada de preço nem de pagamento.
+    if (nuvemNoBuild) {
+      console.log('36. Cobrança pela Asaas: teste grátis com forma de pagamento, oferta do Pro, Pix em aberto, trava sem pagamento e app de loja');
+      const PASTA_COB = '/mnt/project-files/cobranca-asaas';
+      const fsc = require('node:fs');
+      const printCob = fsc.existsSync('/mnt/project-files') ? (n) => { mkdirSync(PASTA_COB, { recursive: true }); return path.join(PASTA_COB, n); } : (n) => path.join(FOTOS, n);
+      const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS' };
+      const DIA = 86400000;
+      const agoraIso = () => new Date().toISOString();
+      const diaBr = (ms) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+      const ID = '77777777-7777-4777-8777-777777777777';
+      const FAZ = '99999999-9999-4999-8999-999999999999';
+      const testeAte = new Date(Date.now() + 30 * DIA).toISOString();
+      // o que o servidor (de mentira) responde agora
+      let assinatura = { situacao: 'teste', plano: null, teste_inicio: agoraIso(), teste_ate: testeAte, renovacao_automatica: false, vale: true, coberta_por: null,
+        plano_escolhido: 'basico', prazo_escolhido: 'm24', extras_escolhidas: 0, forma_pagamento: null, pagamento_configurado_em: null, tem_cadastro: false,
+        fazendas_paradas: [], contratacao: null, cobranca_aberta: null, plano_agora: 'basico', pela_asaas: false };
+      const pedidos = [];
+      let resposta = { ok: true, mensagem: 'Pronto.' };
+      let depoisDoPedido = null;
+      const cc = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await cc.route(/supabase\.co/, (r) => {
+        const u = r.request().url();
+        const j = (body) => r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+        if (u.includes('/functions/v1/pagamento')) {
+          const corpo = JSON.parse(r.request().postData() || '{}');
+          pedidos.push(corpo);
+          if (depoisDoPedido) { depoisDoPedido(corpo); depoisDoPedido = null; }
+          return j(resposta);
+        }
+        if (u.includes('/rpc/minha_assinatura')) return j({ ...assinatura, agora: agoraIso() });
+        if (u.includes('/rpc/plano_da_fazenda')) return j([{ plano: 'basico', usuarios_extras: 0, limite: 2, pessoas: 1, convites_abertos: 0, eu_pausado: false, fotos_usadas: 0, fotos_limite: 150 }]);
+        if (u.includes('/rpc/minhas_cobrancas')) return j([]);
+        if (u.includes('/rpc/registrar_aviso_assinatura') || u.includes('/rpc/registrar_acesso')) return j(null);
+        return r.abort();
+      });
+      // a sessão entra antes do aceite pré-marcado (o newContext de teste só marca o aceite de quem já está na sessão)
+      await cc.addInitScript(([v, versao, id]) => {
+        if (localStorage.getItem('boiforte-sessao')) return;
+        localStorage.setItem('boiforte-sessao', v);
+        localStorage.setItem('boiforte-termos-aceitos', JSON.stringify([{ usuario: id, versao, em: new Date().toISOString(), enviado: true }]));
+      }, [sessaoFalsa(ID, 'assina@exemplo.com'), VERSAO_LEGAL, ID]);
+      const pc = await cc.newPage();
+      pc.on('pageerror', (e) => erros.push(e.message));
+      pc.on('dialog', (d) => d.accept());
+
+      // 1) Primeira entrada: antes de usar, escolhe o plano para depois do teste e cadastra a forma de pagamento
+      await pc.goto(URL);
+      await pc.getByTestId('comecarTeste').waitFor({ timeout: 15000 });
+      confere(!(await pc.locator('nav.baixo').count()), 'teste grátis: sem cadastrar a forma de pagamento, o app não abre');
+      confere(/Nada é cobrado nos 30 dias de teste/.test(await pc.getByTestId('nadaCobrado').innerText()) && /7 dias antes/.test(await pc.getByTestId('nadaCobrado').innerText()),
+        'avisa que nada é cobrado nos 30 dias e que avisamos 7 dias antes do fim');
+      const escolha = pc.getByTestId('escolherPlanoTeste');
+      const marcado = async (nome) => (await escolha.getByRole('radio', { name: nome }).getAttribute('aria-checked')) === 'true';
+      confere(await marcado(/^Básico/) && await marcado(/^24 meses/) && await marcado(/^Cartão/), 'já vem marcado: plano Básico, contrato de 24 meses, cartão de crédito');
+      await pc.screenshot({ path: printCob('1-teste-gratis-escolher-plano.png'), fullPage: true });
+      // Pix: 5% de desconto aparece na hora; volta para o cartão
+      await escolha.getByRole('radio', { name: /^Pix/ }).click();
+      confere((await pc.getByTestId('resumoPagamento').innerText()).includes('R$ 37,91'), 'Pix: Básico de 24 meses com 5% de desconto (R$ 37,91 por mês)');
+      await escolha.getByRole('radio', { name: /^Boleto/ }).click();
+      confere((await pc.getByTestId('dicaForma').innerText()).includes('R$ 909,84'), 'boleto no contrato: o contrato inteiro num boleto só (R$ 909,84 por 24 meses)');
+      await escolha.getByRole('radio', { name: /^Cartão/ }).click();
+      await pc.getByTestId('pagNome').fill('Luiz Pecuarista');
+      await pc.getByTestId('pagDocumento').fill('52998224725');
+      await pc.getByTestId('pagCelular').fill('63984484457');
+      await pc.getByTestId('pagCep').fill('77410020');
+      await pc.getByTestId('pagNumero').fill('120');
+      await pc.getByTestId('cartaoNumero').fill('4111111111111111');
+      await pc.getByTestId('cartaoValidade').fill('1230');
+      await pc.getByTestId('cartaoCvv').fill('123');
+      await pc.getByTestId('cartaoNome').fill('Luiz Pecuarista');
+      confere(await pc.getByTestId('cartaoNumero').inputValue() === '4111 1111 1111 1111' && await pc.getByTestId('cartaoValidade').inputValue() === '12/30', 'número e validade do cartão com os espaços e a barra');
+      confere(await pc.getByTestId('dadosCartao').locator('button.mic').count() === 0 && await pc.getByTestId('dadosPagador').locator('button.mic').count() === 0, 'campos do cartão e de quem paga sem microfone');
+      await pc.getByTestId('confirmarPagamento').click();
+      await pc.getByTestId('erroPagamento').waitFor();
+      confere(/Marque a caixa/.test(await pc.getByTestId('erroPagamento').innerText()) && pedidos.length === 0 && !(await pc.getByTestId('caixaAutorizo').locator('input').isChecked()),
+        'sem marcar a autorização (nada vem marcado), não envia e diz o que falta');
+      await pc.getByTestId('caixaAutorizo').locator('input').check();
+      resposta = { ok: true, mensagem: `Cartão final 1111 cadastrado. Nada é cobrado agora: a primeira cobrança é em ${new Date(testeAte).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}, de R$ 39,90 (plano Básico de 24 meses). Avisamos 7 dias antes.` };
+      depoisDoPedido = () => {
+        assinatura = { ...assinatura, forma_pagamento: 'cartao', pagamento_configurado_em: agoraIso(), tem_cadastro: true, cartao_final: '1111', cartao_bandeira: 'VISA', pela_asaas: true,
+          proxima_cobranca: testeAte.slice(0, 10),
+          contratacao: { tipo: 'assinatura', plano: 'basico', prazo: 'm24', extras: 0, forma: 'cartao', valor: 39.9, valor_mes: 39.9, valor_sem_contrato: 59.9, primeiro_vencimento: testeAte.slice(0, 10), contrato_inicio: null, contrato_ate: null } };
+      };
+      await pc.getByTestId('confirmarPagamento').click();
+      await pc.getByTestId('testeComecou').waitFor({ timeout: 10000 });
+      const ped = pedidos[0] || {};
+      confere(ped.acao === 'assinar' && ped.escolha?.plano === 'basico' && ped.escolha?.prazo === 'm24' && ped.escolha?.forma === 'cartao' && !ped.usarJa,
+        'vai para o servidor: Básico, 24 meses, cartão, começando no fim do teste');
+      confere(ped.cartao?.numero === '4111111111111111' && ped.dados?.documento === '52998224725' && ped.dados?.cep === '77410020' && !('valor' in ped) && !('preco' in ped),
+        'o app manda só os dados do cartão e de quem paga (o preço é conta do servidor)');
+      confere(/Nada é cobrado agora/.test(await pc.getByTestId('testeComecou').innerText()), 'confirmação: cartão cadastrado e nada cobrado agora');
+      confere(await pc.evaluate(() => JSON.stringify(Object.assign({}, localStorage)).includes('4111')) === false, 'o número do cartão não fica guardado no celular');
+      await pc.screenshot({ path: printCob('2-cartao-cadastrado.png'), fullPage: true });
+      await pc.getByTestId('comecarAUsar').click();
+      await pc.locator('nav.baixo').waitFor();
+      confere(!(await pc.getByTestId('comecarTeste').count()), 'depois do cadastro, o app abre (e não pede de novo)');
+      await pc.goto(URL + '#/assinatura');
+      await pc.getByTestId('depoisDoTeste').waitFor();
+      confere(/Começa o plano Básico/.test(await pc.getByTestId('depoisDoTeste').innerText()) && await pc.getByTestId('cancelarTeste').count() === 1,
+        'Minha assinatura: o plano que começa depois do teste e o botão para cancelar sem custo');
+      await pc.screenshot({ path: printCob('3-minha-assinatura-no-teste.png'), fullPage: true });
+
+      // 2) IA no teste grátis (Básico): o Consultor oferece começar o Pro
+      await pc.evaluate((f) => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: f, nome: 'Fazenda Assina', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }), FAZ);
+      await pc.goto(URL + '#/consultor');
+      await pc.reload();
+      await pc.getByTestId('consultorSemPro').waitFor({ timeout: 10000 });
+      confere(/plano Pro/.test(await pc.getByTestId('ofertaPro').innerText()) && await pc.getByTestId('usarProAgora').count() === 1, 'Consultor no teste grátis: oferece usar o Pro agora');
+      await pc.screenshot({ path: printCob('4-oferta-do-pro.png') });
+      await pc.getByTestId('usarProAgora').click();
+      await pc.getByTestId('escolherPlano').waitFor();
+      confere(await pc.getByTestId('escolherPlano').getByRole('radio', { name: /^Pro/ }).getAttribute('aria-checked') === 'true', '"Usar o Pro agora" abre a escolha já com o Pro marcado');
+      await pc.screenshot({ path: printCob('5-mudar-para-o-pro.png'), fullPage: true });
+
+      // 3) Assinatura ativa no Pix: cobrança em aberto com o Pix copia e cola
+      const venc = diaBr(Date.now() + 2 * DIA);
+      assinatura = { situacao: 'ativa', plano: 'basico', valor_mensal: 56.91, pago_ate: new Date(Date.now() + 2 * DIA).toISOString(), renovacao_automatica: true, vale: true, coberta_por: null,
+        vai_cobrar: true, meses_contrato: 0, primeira_cobranca_em: new Date(Date.now() - 28 * DIA).toISOString(), forma_pagamento: 'pix', pagamento_configurado_em: agoraIso(), tem_cadastro: true,
+        pela_asaas: true, fazendas_paradas: [], proxima_cobranca: venc, plano_agora: 'basico',
+        contratacao: { tipo: 'assinatura', plano: 'basico', prazo: 'mensal', extras: 0, forma: 'pix', valor: 56.91, valor_mes: 56.91, valor_sem_contrato: null, primeiro_vencimento: venc, contrato_inicio: null, contrato_ate: null },
+        cobranca_aberta: { id: 'pay_000000000077', valor: 56.91, vencimento: venc, situacao: 'PENDING', forma: 'pix', link: 'https://sandbox.asaas.com/i/pay_000000000077', link_boleto: null, tipo: 'assinatura' } };
+      const PIX = '00020101021226820014br.gov.bcb.pix2560pix.asaas.com/qr/cobv/pay_000000000077520400005303986540556.915802BR5913BoiForteApp6006Gurupi62070503***6304ABCD';
+      resposta = { ok: true, mensagem: 'Pague pelo Pix (copia e cola ou QR Code).', pagar: { id: 'pay_000000000077', valor: 56.91, vencimento: venc, forma: 'pix', link: 'https://sandbox.asaas.com/i/pay_000000000077', link_boleto: null,
+        pix: { copia_e_cola: PIX, imagem: 'iVBORw0KGgoAAAANSUhEUgAAALQAAAC0AQAAAAAVtjufAAABvElEQVR4nNWXW4obUQxEawfa/y61A0WndA0x5CekAsltT9s+YxCSSo/W/PK0/hsuqbpKmtpr7wY5XsNL/E3vVYAkV+1b9zmzbweifD3B3rrV9Tf4njXcBK/jfO61uWk+fMfzzzlp/jo/6SHBfUi7b/2t5wAXtyeo3v+h3SQnXk02/JvztIJ8JVuItiVSj3c9QT4oCnfa6pKlG+R7rd1N9gLMqp5fIX5pmUu8Q1eV5NjENImHU4kT5FybHJe0VfXJV4g7Uhsy64uu3YpyRNtoi5xTeZ+4hfjqVq7kzTotFrNZvl4J6/Q7VFyvXjJ8zZaTU5hHvlKS+zvNFG/aw+f0HOIe+Ddu5BZVZzfF3ZM8NZu5Mw5gkNOQ1iFsesy59QW5XHFjfVFz/eoixi0kWp/N91VhkIvex7rSXlzY8SbIxwbL+vLu8uknIe5VzsP4uquHW5LTTJ0Vxud1jgpyy8mhc8TKVZ7kroizi7QuTznutevmT7/FtyrIvTcykq+5yotpkFtR1IKfPtz3FOV6i125qXrtTXMg6ac0bonP8r7u6gVy6uZajN+TWOkdaAX5e+443b78T5D/7vP4v8V/ACl2GJQvtwjCAAAAAElFTkSuQmCC' } } };
+      await pc.goto(URL + '#/assinatura');
+      await pc.reload();
+      await pc.getByTestId('cobrancaAberta').waitFor({ timeout: 10000 });
+      confere(/R\$\s?56,91/.test(await pc.getByTestId('cobrancaAberta').innerText()), 'Minha assinatura mostra a próxima cobrança do Pix (R$ 56,91, mês a mês com 5% de desconto)');
+      await pc.getByTestId('pagarAgoraBotao').click();
+      await pc.getByTestId('pixCopiaCola').waitFor();
+      confere(await pc.getByTestId('pixCopiaCola').inputValue() === PIX && pedidos[pedidos.length - 1]?.acao === 'pagar', 'Pagar agora: mostra o Pix copia e cola da cobrança');
+      await pc.screenshot({ path: printCob('6-pagar-pelo-pix.png'), fullPage: true });
+
+      // 4) Sem pagamento depois dos 10 dias: a fazenda fica só para ver e baixar
+      assinatura = { ...assinatura, pago_ate: new Date(Date.now() - 12 * DIA).toISOString(), vale: false, fazendas_paradas: [FAZ], em_atraso_desde: diaBr(Date.now() - 12 * DIA),
+        cobranca_aberta: { ...assinatura.cobranca_aberta, vencimento: diaBr(Date.now() - 12 * DIA), situacao: 'OVERDUE' } };
+      await pc.goto(URL);
+      await pc.reload();
+      await pc.getByTestId('faixaParada').waitFor({ timeout: 10000 });
+      confere(/dá para ver e baixar/i.test(await pc.getByTestId('faixaParada').innerText()), 'sem pagamento: faixa no topo avisa que dá só para ver e baixar');
+      await pc.screenshot({ path: printCob('7-assinatura-parada.png') });
+      await pc.goto(URL + '#/financeiro?aba=fixos');
+      await pc.getByRole('button', { name: /Salvar custo fixo/ }).waitFor();
+      const camposP = pc.locator('main input');
+      await camposP.nth(0).fill('Arrendamento');
+      await camposP.nth(1).fill('2000');
+      const errosAntes = erros.length;
+      await pc.getByRole('button', { name: /Salvar custo fixo/ }).click();
+      const recusou = await pc.locator('.toast').filter({ hasText: 'assinatura desta fazenda está parada' }).waitFor({ timeout: 8000 }).then(() => true, () => false);
+      erros.splice(errosAntes); // a gravação recusada é esperada aqui
+      confere(recusou, 'sem pagamento: lançar algo novo é recusado no celular, com o aviso');
+      await pc.screenshot({ path: printCob('8-lancar-recusado.png') });
+      await pc.goto(URL + '#/mais');
+      await pc.getByTestId('faixaParada').waitFor({ timeout: 10000 });
+      confere(await pc.getByTestId('abrirExemplo').count() === 0, 'assinatura parada: o Menu não oferece "Abrir o exemplo" (o exemplo não vira jeito de usar sem pagar)');
+      await cc.close();
+
+      // 5) App da Play Store: nada de preço, forma de pagamento ou convite para pagar (regra das lojas)
+      const cl = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      const assinaturaLoja = { situacao: 'teste', plano: null, teste_inicio: agoraIso(), teste_ate: new Date(Date.now() + 5 * DIA).toISOString(), renovacao_automatica: false, vale: true,
+        coberta_por: null, plano_escolhido: 'basico', prazo_escolhido: 'm24', forma_pagamento: null, pagamento_configurado_em: null, fazendas_paradas: [], contratacao: null, cobranca_aberta: null };
+      await cl.route(/supabase\.co/, (r) => {
+        const u = r.request().url();
+        const j = (body) => r.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+        if (u.includes('/rpc/minha_assinatura')) return j({ ...assinaturaLoja, agora: agoraIso() });
+        if (u.includes('/rpc/registrar_aviso_assinatura') || u.includes('/rpc/registrar_acesso')) return j(null);
+        return r.abort();
+      });
+      const ID2 = '78787878-7878-4878-8878-787878787878';
+      await cl.addInitScript(([v, versao, id]) => {
+        if (localStorage.getItem('boiforte-sessao')) return;
+        localStorage.setItem('boiforte-sessao', v);
+        localStorage.setItem('boiforte-termos-aceitos', JSON.stringify([{ usuario: id, versao, em: new Date().toISOString(), enviado: true }]));
+      }, [sessaoFalsa(ID2, 'loja@exemplo.com'), VERSAO_LEGAL, ID2]);
+      const pj = await cl.newPage();
+      pj.on('pageerror', (e) => erros.push(e.message));
+      await pj.goto(URL + '?loja=play');
+      await pj.locator('nav.baixo').waitFor({ timeout: 15000 });
+      confere(!(await pj.getByTestId('comecarTeste').count()), 'app da loja: não pede forma de pagamento para começar o teste');
+      confere(!/R\$|Pix|boleto|cartão|pagar|assinar/i.test(await pj.getByTestId('avisoAssinatura').innerText()), 'app da loja: o aviso do fim do teste não fala de preço nem de pagamento');
+      await pj.goto(URL + '?loja=play#/assinatura');
+      await pj.getByTestId('assinaturaLoja').waitFor();
+      const textoLoja = await pj.locator('main').innerText();
+      confere(!/R\$|Pix|boleto|cart[aã]o de cr[eé]dito|escolher o plano|pagar/i.test(textoLoja.replace(/Termos de Serviço|Reembolso e Cancelamento/g, '')),
+        'app da loja: Minha assinatura sem preço, forma de pagamento ou botão de pagar');
+      confere(await pj.getByTestId('escolherPlanoBotao').count() === 0 && await pj.locator('a[href*="boiforteapp.com.br"]').count() === 0, 'app da loja: sem botão de assinar e sem link para o site');
+      await pj.screenshot({ path: printCob('9-app-da-loja.png'), fullPage: true });
+      await cl.close();
     }
 
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));

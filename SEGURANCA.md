@@ -92,6 +92,25 @@ Os testes `src/nuvem/servidor.test.ts` sobem essas mesmas migrações e tentam f
   WhatsApp do dono, em texto, só com o passo a passo. Nome de fazenda com cara de link não entra na mensagem.
 - Para os e-mails não serem imitados por golpistas, o domínio próprio precisa de SPF, DKIM e DMARC (ver CONFIGURAR.md, SMTP próprio).
 
+## Cobrança da assinatura (Asaas)
+
+- **Quem libera é o servidor**, pelo que a Asaas confirmou: o período pago, o Pro (e a IA) e a trava de "só ver e baixar" saem
+  do banco (`assinatura_vale`, `plano_efetivo`, `fazenda_liberada`), nunca do que o app diz. O app só trava antes, no celular,
+  para a pessoa não perder o que lançou sem internet (`src/bloqueio.ts`); o servidor recusa de novo (gatilho em `registros`).
+- **Tabelas da cobrança** (`contratacoes`, `cobrancas`, `cartoes_asaas`, `eventos_asaas`) sem acesso pela API, nem leitura: só a
+  função `pagamento` (chave de serviço) grava. O app lê o resumo da própria assinatura por `minha_assinatura` e `minhas_cobrancas`.
+- **Cartão:** o número, a validade e o código de segurança vão do celular para a função (HTTPS) e dela para a Asaas, que devolve um
+  token que só funciona com a nossa chave. Nada disso é gravado nem escrito nos logs; ficam só o token, os 4 últimos números e a
+  bandeira. Campos do cartão sem microfone e com `autocomplete` do próprio celular. Limites: 5 cartões por hora e 10 por dia por
+  pessoa, 300 por hora no sistema (contra teste de cartão roubado). O IP vai para a Asaas para a análise contra fraude.
+- **Aviso da Asaas (webhook):** só entra com o token no cabeçalho `asaas-access-token`, comparado em tempo constante. O aviso
+  não é usado como verdade: a função busca na Asaas o estado atual da cobrança ou da assinatura (aviso repetido, fora de ordem ou
+  falso não muda nada) e cada aviso é tratado uma vez só (`eventos_asaas`).
+- **Pedidos do app:** só com login e e-mail confirmado, da origem do app (`APP_ORIGIN`), até 6 KB. Valores e preços são
+  calculados no servidor (`_shared/cobranca.ts`); o app nunca manda preço. Estorno e contestação cortam o período na hora.
+- **Apps de loja:** dentro do app da Play Store e da App Store não aparece preço, forma de pagamento nem convite para pagar
+  fora (`src/loja.ts`, `avisoParaLoja`, `situacaoParaLoja`).
+
 ## Cópia e violação
 
 - **O que roda no celular sempre pode ser lido.** Todo aplicativo web (e todo app de loja) entrega o código da tela ao aparelho.
