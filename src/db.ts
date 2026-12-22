@@ -356,7 +356,7 @@ export class BoiForteDB extends Dexie {
   copias!: Table<CopiaInteira, string>;
   pendentes!: Table<Pendente, [string, number | string]>;
   sincEstado!: Table<{ chave: string; valor: unknown }, string>;
-  sincEspera!: Table<{ tabela: string; gid: string; linha: unknown }, [string, string]>;
+  sincEspera!: Table<{ tabela: string; gid: string; linha: unknown; erro?: string }, [string, string]>;
 
   constructor(nome = 'boiforte') {
     super(nome);

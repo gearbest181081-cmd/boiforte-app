@@ -1,6 +1,7 @@
 // Sincronização com a nuvem. O celular continua sendo o lugar onde se trabalha (funciona sem sinal);
 // quando tem internet, envia o que mudou e baixa o que outras pessoas da equipe lançaram.
 // Conflito: vale a última gravação que chegou ao servidor. O servidor confere e pode corrigir tudo.
+import Dexie from 'dexie';
 import { COPIA_INTEIRA, db, guardarCopiaInteira, MODO_EXEMPLO, semAnotar, SO_DO_SERVIDOR, TABELAS, type Pendente } from '../db';
 import { ORDEM_SINC, trocarReferencias, type Papel } from './esquema';
 
@@ -119,9 +120,27 @@ export async function apagarDadosDoCelular() {
 
 type Reg = Record<string, unknown>;
 
+/** Em sincEstado: o id deste celular guardado para um registro que não está nele ("ref:formulas:<gid>" → 12). */
+const RESERVA = 'ref:';
+
+/** Gasta um id da tabela sem deixar nada nela: nenhum registro novo vai usar este número. */
+function reservarId(tabela: string): Promise<number> {
+  const loja = Dexie.currentTransaction!.idbtrans.objectStore(tabela);
+  return new Dexie.Promise<number>((ok, erro) => {
+    const r = loja.add({});
+    r.onsuccess = () => { loja.delete(r.result); ok(r.result as number); };
+    r.onerror = () => erro(r.error);
+  }) as unknown as Promise<number>;
+}
+
 class Tradutor {
   private gidPorId = new Map<string, string | null>();
   private idPorGid = new Map<string, number | null>();
+  /**
+   * reservas: ids já guardados (RESERVA). acabou: a nuvem já mandou tudo o que tinha, então o que ainda falta
+   * não vem mais (foi apagado de vez): quem aponta para ele não precisa esperar.
+   */
+  constructor(private reservas = new Map<string, number>(), private acabou = false) {}
   async gid(tabela: string, id: unknown): Promise<string | null> {
     if (typeof id !== 'number') return null;
     const k = `${tabela}:${id}`;
@@ -133,9 +152,26 @@ class Tradutor {
     const k = `${tabela}:${gid}`;
     if (!this.idPorGid.has(k) || this.idPorGid.get(k) == null) {
       const r = (await db.table(tabela).where('gid').equals(gid).first()) as Reg | undefined;
-      this.idPorGid.set(k, (r?.id as number) ?? null);
+      this.idPorGid.set(k, (r?.id as number) ?? (await this.idDeQuemNaoEsta(tabela, gid)));
     }
     return this.idPorGid.get(k)!;
+  }
+  /**
+   * O registro apontado não está neste celular. Apagado na fazenda (está na lixeira): vale o id que ele tinha aqui, ou um
+   * guardado para ele se voltar. Sem isto, tudo o que usou uma fórmula ou um insumo apagado (os tratos, as batidas e o
+   * estoque deles) ficava esperando para sempre num celular novo, e as contas saíam diferentes de um celular para o outro.
+   */
+  private async idDeQuemNaoEsta(tabela: string, gid: string): Promise<number | null> {
+    const lx = await db.lixeira.get([tabela, gid]);
+    if (lx?.idLocal != null) return lx.idLocal;
+    const k = `${tabela}:${gid}`;
+    const guardado = this.reservas.get(k);
+    if (guardado != null) return guardado;
+    if (!lx && !this.acabou) return null;
+    const id = await reservarId(tabela);
+    if (lx) await db.lixeira.put({ ...lx, idLocal: id });
+    else { this.reservas.set(k, id); await gravarEstado(RESERVA + k, id); }
+    return id;
   }
   lembrar(tabela: string, id: number, gid: string) { this.idPorGid.set(`${tabela}:${gid}`, id); this.gidPorId.set(`${tabela}:${id}`, gid); }
 }
@@ -214,12 +250,29 @@ const emMs = (s?: string | Date | null) => {
   return Number.isFinite(t) ? t : undefined;
 };
 
-async function aplicar(linhas: LinhaRemota[], rel: RelatorioSinc) {
+/** Mesmo conteúdo? (campo vazio e campo que não existe são a mesma coisa) */
+function igual(a: unknown, b: unknown): boolean {
+  if (a === b || (a == null && b == null)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a == null || b == null || Array.isArray(a) !== Array.isArray(b)) return false;
+  const x = a as Reg, y = b as Reg;
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => igual(x[k], y[k]));
+}
+
+interface ModoAplicar {
+  /** A nuvem já mandou tudo: o que ainda está esperando outro registro entra assim mesmo (ver Tradutor). */
+  acabou?: boolean;
+  /** Relendo o que já tinha descido (conferir): não mexe no que mudou aqui, nem no que o servidor recusou. */
+  conferindo?: boolean;
+}
+
+async function aplicar(linhas: LinhaRemota[], rel: RelatorioSinc, { acabou = false, conferindo = false }: ModoAplicar = {}) {
   await semAnotar(TABS_SINC, async () => {
-    const espera = (await db.sincEspera.toArray()).map((e) => e.linha as LinhaRemota);
+    // O que este app não entendeu (erro) é tentado uma vez por sincronização, não de novo no fim dela.
+    const espera = (await db.sincEspera.toArray()).filter((e) => !(acabou && e.erro)).map((e) => e.linha as LinhaRemota);
     const fila = [...espera, ...linhas].filter((l) => (TABELAS as readonly string[]).includes(l.tabela))
       .sort((a, b) => ordem(a.tabela) - ordem(b.tabela) || Number(a.versao) - Number(b.versao));
-    const tr = new Tradutor();
+    const reservas = new Map((await db.sincEstado.where('chave').startsWith(RESERVA).toArray()).map((r) => [r.chave.slice(RESERVA.length), r.valor as number]));
+    const tr = new Tradutor(reservas, acabou);
     for (const l of fila) {
       const tab = db.table(l.tabela);
       const cfg = l.tabela === 'config';
@@ -230,6 +283,8 @@ async function aplicar(linhas: LinhaRemota[], rel: RelatorioSinc) {
       const pend = chave != null ? await db.pendentes.get([l.tabela, chave])
         : lx?.idLocal != null ? await db.pendentes.get([l.tabela, lx.idLocal]).then((p) => (p?.op === 'del' && p.gid === l.gid ? p : undefined)) : undefined;
       if (pend && !pend.erro) { await db.sincEspera.delete([l.tabela, l.gid]); continue; } // a mudança daqui ainda vai subir
+      if (pend && conferindo) continue; // recusada: a pessoa ainda vai corrigir
+      const reserva = cfg ? undefined : reservas.get(`${l.tabela}:${l.gid}`);
       if (l.excluido || !l.dados) {
         if (chave != null) await tab.delete(chave);
         // Na lixeira da fazenda: guarda aqui também, para qualquer celular da equipe poder restaurar.
@@ -237,26 +292,32 @@ async function aplicar(linhas: LinhaRemota[], rel: RelatorioSinc) {
         if (!cfg && l.excluido && l.dados && l.lixeira && !SO_DO_SERVIDOR.has(l.tabela)) {
           const por = l.apagado_por ?? lx?.por;
           await db.lixeira.put({
-            tabela: l.tabela, gid: l.gid, pacote: l.lixeira, dados: l.dados, idLocal: (chave as number | undefined) ?? lx?.idLocal,
+            tabela: l.tabela, gid: l.gid, pacote: l.lixeira, dados: l.dados, idLocal: (chave as number | undefined) ?? lx?.idLocal ?? reserva,
             em: emMs(l.apagado_em) ?? lx?.em ?? Date.now(), ...(por ? { por } : {}),
           });
         }
       } else {
         const { reg, faltou } = await traduzir(l.tabela, l.dados, 'local', tr);
         if (faltou) { await db.sincEspera.put({ tabela: l.tabela, gid: l.gid, linha: l }); continue; }
-        // Alguém restaurou da lixeira: volta com o id que tinha neste celular, se ainda estiver livre.
+        if (conferindo && local && igual(local, cfg ? reg : { ...reg, id: chave, gid: l.gid })) { await db.sincEspera.delete([l.tabela, l.gid]); continue; }
+        // Alguém restaurou da lixeira: volta com o id que tinha neste celular (ou o guardado para ele), se ainda estiver livre.
         let id = chave as number | undefined;
-        if (id == null && lx?.idLocal != null && !(await tab.get(lx.idLocal))) id = lx.idLocal;
+        const guardado = lx?.idLocal ?? reserva;
+        if (id == null && guardado != null && !(await tab.get(guardado))) id = guardado;
         try {
           if (cfg) await tab.put(reg);
           else if (id != null) { await tab.put({ ...reg, id, gid: l.gid }); tr.lembrar(l.tabela, id, l.gid); }
           else tr.lembrar(l.tabela, (await tab.add({ ...reg, gid: l.gid })) as number, l.gid);
         } catch (e) {
-          rel.erros.push({ tabela: l.tabela, erro: (e as Error).message });
+          // Não coube nas regras deste app (ex.: feito num app mais novo): fica guardado e tenta de novo, em vez de se perder.
+          const erro = (e as Error).message;
+          rel.erros.push({ tabela: l.tabela, erro });
+          await db.sincEspera.put({ tabela: l.tabela, gid: l.gid, linha: l, erro });
           continue;
         }
         if (lx) await db.lixeira.delete([l.tabela, l.gid]);
       }
+      if (reserva != null) await db.sincEstado.delete(`${RESERVA}${l.tabela}:${l.gid}`);
       if (chave != null) await db.pendentes.delete([l.tabela, chave]);
       await db.sincEspera.delete([l.tabela, l.gid]);
       rel.recebidos++;
@@ -264,18 +325,46 @@ async function aplicar(linhas: LinhaRemota[], rel: RelatorioSinc) {
   });
 }
 
+const maiorVersao = (desde: number, linhas: LinhaRemota[]) => linhas.reduce((m, l) => Math.max(m, Number(l.versao)), desde);
+
 async function baixar(t: Transporte, f: FazendaNuvem, rel: RelatorioSinc) {
+  await conferir(t, f, rel);
   for (let rodada = 0; rodada < 1000; rodada++) {
     const desde = (await lerEstado<number>('versao')) ?? 0;
     const linhas = await t.baixar(f.id, desde, LOTE_BAIXA);
-    if (linhas.length) {
-      await aplicar(linhas, rel);
-      await gravarEstado('versao', Math.max(desde, ...linhas.map((l) => Number(l.versao))));
-    } else if (rodada === 0 && (await db.sincEspera.count())) {
-      await aplicar([], rel); // tenta de novo o que estava esperando
+    // Sem nada novo, tenta uma vez o que estava esperando.
+    if (linhas.length || (rodada === 0 && (await db.sincEspera.count()))) await aplicar(linhas, rel);
+    if (linhas.length) await gravarEstado('versao', maiorVersao(desde, linhas));
+    if (linhas.length < LOTE_BAIXA) {
+      // Baixou tudo. O que ainda espera aponta para algo que a nuvem não tem mais: entra assim mesmo.
+      if (await db.sincEspera.count()) await aplicar([], rel, { acabou: true });
+      return;
     }
-    if (linhas.length < LOTE_BAIXA) return;
   }
+}
+
+/** Mude o número para todos os celulares conferirem de novo, uma vez. */
+const CONFERENCIA = 1;
+/**
+ * Conferência, uma vez por celular: relê da nuvem tudo o que ele já devia ter e acerta só o que estiver diferente.
+ * Até a migração 20261222120000_fila_de_envio.sql, dois celulares enviando ao mesmo tempo podiam fazer um terceiro
+ * pular uma mudança para sempre (o porquê está explicado lá). Aqui ele recupera o que pulou.
+ * Se a internet cair no meio, continua de onde parou na próxima vez.
+ */
+async function conferir(t: Transporte, f: FazendaNuvem, rel: RelatorioSinc) {
+  if ((await lerEstado<number>('conferencia')) === CONFERENCIA) return;
+  const ate = (await lerEstado<number>('versao')) ?? 0;
+  let desde = (await lerEstado<number>('conferindo')) ?? 0;
+  while (desde < ate) {
+    const linhas = await t.baixar(f.id, desde, LOTE_BAIXA);
+    if (!linhas.length) break;
+    await aplicar(linhas, rel, { conferindo: true });
+    desde = maiorVersao(desde, linhas);
+    await gravarEstado('conferindo', desde);
+    if (linhas.length < LOTE_BAIXA) break;
+  }
+  await db.sincEstado.delete('conferindo');
+  await gravarEstado('conferencia', CONFERENCIA);
 }
 
 let rodando: Promise<RelatorioSinc> | null = null;

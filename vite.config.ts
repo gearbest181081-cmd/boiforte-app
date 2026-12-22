@@ -49,7 +49,7 @@ export default defineConfig(({ command, mode }) => ({
   // Tudo no app é relativo ('./'), então ele não muda nada por estar numa pasta.
   plugins: [react(), serviceWorker(), politicaDeConexao(mode)],
   // No site publicado não sai nada no console do navegador (nem do app, nem das bibliotecas): quem inspeciona
-  // a página não vê mensagem de erro com dado da fazenda ou do servidor. O teste e2e/site.cjs confere.
+  // a página não vê mensagem de erro com dado da fazenda ou do servidor. scripts/conferirVazamento.mjs confere.
   ...(command === 'build' ? { esbuild: { drop: ['console', 'debugger'] as ('console' | 'debugger')[] } } : {}),
   build: {
     outDir: 'dist/app',
