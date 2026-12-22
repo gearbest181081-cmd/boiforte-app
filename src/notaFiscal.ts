@@ -474,9 +474,11 @@ export function formatarDoc(d: string | null | undefined): string | null {
 
 /** Texto curto para as observações do lote (fica guardado junto com o lote). */
 export function resumoParaObs(d: DadosNota): string {
+  // O vaqueiro também lê a observação do lote: CPF de pessoa não vai nela (CNPJ de empresa é público).
+  const doc = d.docFornecedor && d.docFornecedor.replace(/\D/g, '').length !== 11 ? ` (${d.docFornecedor})` : '';
   const partes = [
     `Compra pela NF ${d.numero ?? '?'}${d.serie ? ` série ${d.serie}` : ''}${d.emissao ? ` de ${d.emissao.split('-').reverse().join('/')}` : ''}`,
-    d.fornecedor ? `Vendedor: ${d.fornecedor}${d.docFornecedor ? ` (${d.docFornecedor})` : ''}` : null,
+    d.fornecedor ? `Vendedor: ${d.fornecedor}${doc}` : null,
     d.origem ? `Origem: ${d.origem}` : null,
     d.gta.length ? `GTA: ${d.gta.join(', ')}` : null,
     d.chave ? `Chave: ${d.chave}` : null,

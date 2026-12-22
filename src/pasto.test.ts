@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   alvosPiquete, analisarNdvi, entrarNoPiquete, estadoPiquete, lotacaoAlta, lotacaoModulo, ocupacaoIdeal, pressaoPastejo,
-  quemEstaNoPiquete, referenciaCapim, sairDoPiquete, sugerirProximo, ua, resumoPasto, excluirOcupacao, fecharDeQuemSaiu, mudarDePiquete, ocupantesAtuais,
+  quemEstaNoPiquete, referenciaCapim, sairDoPiquete, sugerirProximo, ua, resumoPasto, excluirOcupacao, atualizarLote, fecharDeQuemSaiu, mudarDePiquete, ocupantesAtuais,
   atualizarModulo, atualizarPiquete, conferirAreaModulo, conferirAreaPiquete, dicaAreaPiquete, novoModulo, novoPiquete, usoDaArea,
 } from './pasto';
 import { areaHa, aceitarPonto, lerContorno, limparContorno, paraGeoJson } from './pastoGeo';
@@ -257,6 +257,18 @@ describe('entrada e saída de piquete (celular)', () => {
     await mudarDePiquete({ tipo: 'lote', id: l1 }, { data: '2026-11-10', altura: 40 }, { piqueteId: pq2, data: '2026-11-10', cabecas: 30 });
     expect((await db.lotes.get(l1))!.piqueteId).toBe(pq2);
     expect((await db.ocupacoes.where('piqueteId').equals(pq1).first())).toMatchObject({ saida: '2026-11-10', alturaSaida: 40 });
+  });
+
+  it('editar o lote: muda só o que foi mudado, e trocar de fazenda tira do piquete da antiga', async () => {
+    await entrarNoPiquete({ tipo: 'lote', ocupanteId: l1, piqueteId: pq1, data: '2026-11-01', cabecas: 30 });
+    await registrarSaida(l1, { data: '2026-11-05', tipo: 'morte', cabecas: 1 });
+    expect(await atualizarLote(l1, { nome: 'Novo nome' })).toBe(false);
+    expect(await db.lotes.get(l1)).toMatchObject({ nome: 'Novo nome', qtdCabecas: 29, piqueteId: pq1 });
+    const outra = await db.propriedades.add({ nome: 'G', criadoEm: 0 });
+    expect(await atualizarLote(l1, { propriedadeId: outra }, '2026-11-20')).toBe(true);
+    expect(await db.lotes.get(l1)).toMatchObject({ propriedadeId: outra, piqueteId: null });
+    expect((await db.ocupacoes.toArray())[0].saida).toBe('2026-11-20');
+    await expect(atualizarLote(999, { nome: 'x' })).rejects.toThrow('não existe mais');
   });
 
   it('os mesmos animais não entram num piquete em data em que estavam noutro (o servidor recusaria)', async () => {

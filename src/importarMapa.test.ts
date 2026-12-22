@@ -29,6 +29,10 @@ ${linha('RAIO PRAÇA 400MT')}
 </Folder></Document></kml>`;
 
 describe('ler o mapa do Google Earth', () => {
+  it('nome com código de letra inválido não derruba a leitura', () => {
+    const [m] = lerMapa(strToU8(`<kml><Document>${lugar('Pasto &#99999999; &#67;&amp;D', ret(L0, O0, 100, 100))}</Document></kml>`));
+    expect(m.original).toBe('Pasto &#99999999; C&D');
+  });
   it('limpa o nome: tira a área escrita, "_" e a extensão', () => {
     expect(limparNome('PIQUETE_1 ROTACIONADO_2 ( 5,76ha )')).toBe('PIQUETE 1 ROTACIONADO 2');
     expect(limparNome('MÓDULO ROTÁCIONADO_1 ( 11,4 ha )')).toBe('MÓDULO ROTÁCIONADO 1');

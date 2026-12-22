@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db';
 import { NOMES_TABELA } from '../nuvem/nomes';
 import {
-  aceitarConvite, apagarMinhaConta, cancelarConvite, convitesPendentes, criarConvite, criarFazenda, equipe, minhasFazendas, mudarPapel, nuvemConfigurada,
+  ErroServidor,  aceitarConvite, apagarMinhaConta, cancelarConvite, convitesPendentes, criarConvite, criarFazenda, equipe, minhasFazendas, mudarPapel, nuvemConfigurada,
   NOME_PLANO, planoDaFazenda, PRECO_PESSOA_EXTRA, removerMembro, sair, type ConvitePendente, type Membro, type MinhaFazenda, type PlanoFazenda,
 } from '../nuvem/cliente';
 import { mensagemConvite, PAPEIS, type Papel } from '../nuvem/esquema';
@@ -95,7 +95,8 @@ function Escolher({ email, aoSair }: { email: string; aoSair: () => void }) {
     try {
       guardarNome();
       const id = await aceitarConvite(cod, nome.trim());
-      const f = (await minhasFazendas()).find((x) => x.fazenda_id === id)!;
+      const f = (await minhasFazendas()).find((x) => x.fazenda_id === id);
+      if (!f) throw new ErroServidor('O convite foi aceito, mas a fazenda ainda não apareceu na sua lista. Espere um pouco e abra esta tela de novo.', '');
       await ligarFazenda({ id, nome: f.nome, papel: f.papel }, 'baixar');
       await sincronizarAgora();
       aviso(`Você entrou na fazenda ${f.nome} como ${PAPEIS[f.papel].nome.toLowerCase()}.`);

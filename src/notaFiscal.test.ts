@@ -51,6 +51,9 @@ describe('PDF da nota (DANFE)', () => {
     expect(d.gta).toEqual(['123456 série E']);
     expect(nomeSugerido(d)).toBe('Compra NF 4521 - Agropecuaria Boa Vista');
     expect(resumoParaObs(d)).toContain('GTA: 123456 série E');
+    // a observação do lote vai para o vaqueiro: CNPJ da empresa pode, CPF de pessoa não
+    expect(resumoParaObs(d)).toContain('12.345.678/0001-90');
+    expect(resumoParaObs({ ...d, fornecedor: 'JOSE', docFornecedor: '987.654.321-00' })).toContain('Vendedor: JOSE. ');
   });
 
   it('nota de entrada (emitida pelo comprador), por kg, machos e fêmeas', async () => {

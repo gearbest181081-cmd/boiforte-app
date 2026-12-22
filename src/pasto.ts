@@ -527,6 +527,21 @@ export async function entrarNoPiquete(d: DadosEntrada): Promise<number> {
 }
 
 /**
+ * Altera o cadastro do lote só no que a pessoa mudou (o resto pode ter sido mudado em outro celular enquanto a tela
+ * estava aberta: venda, trato, pesagem). Trocou de fazenda: sai do piquete da antiga. Devolve true se ficou sem piquete.
+ */
+export async function atualizarLote(id: number, mud: Partial<Lote>, hoje = hojeISO()): Promise<boolean> {
+  return db.transaction('rw', tabelasMov(), async () => {
+    const lote = await db.lotes.get(id);
+    if (!lote) throw new ErroValidacao('Este lote não existe mais. Outra pessoa pode ter apagado. Veja na lixeira.');
+    const saiu = mud.propriedadeId != null && mud.propriedadeId !== lote.propriedadeId && lote.piqueteId != null;
+    if (saiu && !lote.encerrado) await sairDoPiquete('lote', id, { data: hoje });
+    await db.lotes.update(id, { ...mud, ...(saiu ? { piqueteId: null } : {}) });
+    return saiu;
+  });
+}
+
+/**
  * Muda o gado de piquete numa gravação só: a saída do piquete antigo e a entrada no novo. Se a entrada for recusada
  * (o piquete estava ocupado nesse dia), a saída também não vale: o gado continua onde estava.
  */

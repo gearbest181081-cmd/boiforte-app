@@ -2,28 +2,41 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { criarLote, db, FASES, registrarCompraLote, type Controle, type Fase, type Sexo } from '../db';
+import { criarLote, db, FASES, registrarCompraLote, type Controle, type Fase, type Lote, type Sexo } from '../db';
 import { nomeSugerido, resumoParaObs, type DadosNota } from '../notaFiscal';
 import { ImportarNota, type ViaNota } from '../components/ImportarNota';
 import { rs } from './Nutricao';
 import { fmtData, fmtNum, hojeISO } from '../calc';
 import { TIPOS } from '../nutricao';
 import { GMD_SUGERIDO, PESO_ALVO_SUGERIDO, usaPesoAlvo } from '../fases';
-import { entrarNoPiquete, quemEstaNoPiquete } from '../pasto';
+import { atualizarLote, entrarNoPiquete, quemEstaNoPiquete } from '../pasto';
 import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { idDaRota } from '../navegacao';
 import { mensagemDeErro } from '../erros';
 
 export { GMD_SUGERIDO, PESO_ALVO_SUGERIDO };
 
+interface CamposLote {
+  nome: string; propriedadeId: number; piqueteId: number; fase: Fase; sexo: Sexo; controle: Controle; qtd: string; data: string;
+  pesoEntrada: string; pesoAlvo: string; gmdMeta: string; obs: string; formulaId: number; consumo: string;
+}
+/** O que está na tela, do jeito que vai para o banco. */
+const paraLote = (f: CamposLote) => ({
+  nome: f.nome.trim(), propriedadeId: f.propriedadeId, fase: f.fase, sexo: f.sexo, controle: f.controle,
+  qtdCabecas: Math.round(num(f.qtd) ?? 0), dataEntrada: f.data, pesoAlvo: usaPesoAlvo(f.fase) ? num(f.pesoAlvo) : null, gmdMeta: num(f.gmdMeta), obs: f.obs.trim() || undefined,
+  formulaId: f.formulaId || null, consumoPctPV: num(f.consumo) ? num(f.consumo)! / 100 : null,
+});
+
 export function LoteForm() {
   const { id } = useParams();
   const editando = id != null;
+  // lote como estava quando a tela abriu (undefined: lendo; null: não existe)
+  const [inicio, setInicio] = useState<CamposLote | null | undefined>(undefined);
   const nav = useNavigate();
   const aviso = useAviso();
   const props = useLiveQuery(() => db.propriedades.toArray());
   const formulas = useLiveQuery(() => db.formulas.toArray());
-  const [f, setF] = useState({
+  const [f, setF] = useState<CamposLote>({
     nome: '', propriedadeId: 0, piqueteId: 0, fase: 'rip' as Fase, sexo: 'macho' as Sexo, controle: 'lote' as Controle,
     qtd: '', data: hojeISO(), pesoEntrada: '', pesoAlvo: String(PESO_ALVO_SUGERIDO.rip), gmdMeta: String(GMD_SUGERIDO.rip).replace('.', ','), obs: '', formulaId: 0, consumo: '',
   });
@@ -64,19 +77,21 @@ export function LoteForm() {
   useEffect(() => {
     if (!editando) return;
     db.lotes.get(idDaRota(id)).then((l) => {
-      if (!l) return;
-      setF({
+      if (!l) return setInicio(null);
+      const campos: CamposLote = {
         nome: l.nome, propriedadeId: l.propriedadeId, piqueteId: l.piqueteId ?? 0, fase: l.fase, sexo: l.sexo, controle: l.controle,
-        qtd: String(l.qtdCabecas), data: l.dataEntrada, pesoEntrada: '', pesoAlvo: l.pesoAlvo ? String(l.pesoAlvo) : '',
+        qtd: String(l.qtdCabecas), data: l.dataEntrada, pesoEntrada: '', pesoAlvo: l.pesoAlvo ? String(l.pesoAlvo).replace('.', ',') : '',
         gmdMeta: l.gmdMeta ? String(l.gmdMeta).replace('.', ',') : '', obs: l.obs ?? '',
         formulaId: l.formulaId ?? 0, consumo: l.consumoPctPV ? String(+(l.consumoPctPV * 100).toFixed(4)).replace('.', ',') : '',
-      });
+      };
+      setF(campos);
+      setInicio(campos);
     });
   }, [editando, id]);
 
   useEffect(() => {
-    if (props && props.length && !f.propriedadeId) setF((x) => ({ ...x, propriedadeId: props[0].id! }));
-  }, [props, f.propriedadeId]);
+    if (!editando && props && props.length && !f.propriedadeId) setF((x) => ({ ...x, propriedadeId: props[0].id! }));
+  }, [editando, props, f.propriedadeId]);
 
   const piquetes = useLiveQuery(async () => {
     if (!f.propriedadeId) return [];
@@ -95,6 +110,8 @@ export function LoteForm() {
   // Na Cria não tem peso alvo (a venda segue outros critérios): o campo some e o lote fica sem.
   const trocarFase = (fase: Fase) => setF((x) => ({ ...x, fase, gmdMeta: String(GMD_SUGERIDO[fase]).replace('.', ','), pesoAlvo: usaPesoAlvo(fase) ? String(PESO_ALVO_SUGERIDO[fase]) : '' }));
 
+  if (editando && inicio === undefined) return <Topo titulo="Editar lote" voltar />;
+  if (editando && inicio === null) return (<><Topo titulo="Editar lote" voltar /><main><p>Lote não encontrado. Se foi apagado, veja na <Link to="/lixeira">Lixeira</Link>.</p></main></>);
   if (props && props.length === 0) {
     return (
       <>
@@ -112,36 +129,36 @@ export function LoteForm() {
     if (!f.nome.trim()) return aviso('Dê um nome para o lote. Ex.: "Lote 1 - Machos".', true);
     if (f.controle === 'lote' && !(qtd > 0)) return aviso('Informe quantas cabeças tem o lote.', true);
     if (!f.propriedadeId) return aviso('Escolha a fazenda.', true);
-    const dados = {
-      nome: f.nome.trim(), propriedadeId: f.propriedadeId, fase: f.fase, sexo: f.sexo, controle: f.controle,
-      qtdCabecas: Math.round(qtd), dataEntrada: f.data, pesoAlvo: usaPesoAlvo(f.fase) ? num(f.pesoAlvo) : null, gmdMeta: num(f.gmdMeta), obs: f.obs.trim() || undefined,
-      formulaId: f.formulaId || null, consumoPctPV: num(f.consumo) ? num(f.consumo)! / 100 : null,
-    };
+    const dados = paraLote(f);
     try {
-    if (editando) {
-      await db.lotes.update(Number(id), dados);
-      aviso('Lote atualizado.');
-      nav(`/lotes/${id}`, { replace: true });
-    } else {
+      if (editando) {
+        const antes = paraLote(inicio!);
+        const mud = Object.fromEntries(Object.entries(dados).filter(([k, v]) => v !== antes[k as keyof typeof antes])) as Partial<Lote>;
+        const semPiquete = await atualizarLote(idDaRota(id), mud);
+        aviso(semPiquete ? 'Lote atualizado. Ele saiu do piquete da outra fazenda: escolha o novo em “Mudar de piquete”.' : 'Lote atualizado.');
+        nav(`/lotes/${id}`, { replace: true });
+        return;
+      }
       const peso = f.controle === 'lote' ? num(f.pesoEntrada) : null;
       const novo = await criarLote({ ...dados, piqueteId: null }, peso);
+      const problemas: string[] = [];
       // o piquete entra pela ocupação (um lote por piquete, com o histórico de entrada e saída)
       if (f.piqueteId) {
         try {
           await entrarNoPiquete({ tipo: 'lote', ocupanteId: novo, piqueteId: f.piqueteId, data: f.data, cabecas: Math.round(qtd), pesoMedio: peso });
-        } catch (e) { aviso(`Lote salvo, mas sem piquete: ${mensagemDeErro(e)}`, true); }
+        } catch (e) { problemas.push(`ficou sem piquete: ${mensagemDeErro(e)}`); }
       }
       // compra do gado: lança no dinheiro do lote (preço por cabeça + comissão + frete + NF/GTA)
       const preco = numReais(compra.preco);
-      // vale para a nota lida e para o lote digitado campo a campo
-      if (f.controle === 'lote' && preco && preco > 0) {
+      const temCompra = f.controle === 'lote' && preco != null && preco > 0; // da nota lida ou digitada campo a campo
+      if (temCompra) {
         try {
           await registrarCompraLote(novo, { data: f.data, precoCab: preco, comissaoPct: (num(compra.com) ?? 0) / 100, frete: numReais(compra.frete) ?? 0, nfGta: numReais(compra.nfGta) ?? 0 });
-        } catch (e) { aviso(`Lote salvo, mas a compra não entrou: ${mensagemDeErro(e)}`, true); }
+        } catch (e) { problemas.push(`a compra não entrou: ${mensagemDeErro(e)} Lance em Dinheiro do lote.`); }
       }
-      aviso(f.controle === 'lote' && preco && preco > 0 ? 'Lote e compra salvos no celular.' : 'Lote salvo no celular.');
+      if (problemas.length) aviso(`Lote salvo, mas ${problemas.join(' E ')}`, true);
+      else aviso(temCompra ? 'Lote e compra salvos no celular.' : 'Lote salvo no celular.');
       nav(f.controle === 'individual' ? `/pesar/${novo}` : `/lotes/${novo}`, { replace: true });
-    }
     } catch (e) { aviso(mensagemDeErro(e), true); }
   };
 
