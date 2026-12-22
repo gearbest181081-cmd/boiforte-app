@@ -135,7 +135,8 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
   daquela tela. Na tela de entrada, **Precisa de ajuda para entrar?** mostra o contato.
 - **11 vídeos passo a passo** (`public/suporte/<id>.mp4`): começar, lote, pesagem, trato, ração, vacina, venda, pasto, dinheiro,
   Cria e Lixeira. Ao lado do vídeo, a lista de passos com o minuto de cada um: tocar num passo leva àquele ponto.
-  A narração é a voz do próprio celular (de graça, sem internet), lendo cada passo enquanto o vídeo mostra.
+  A narração vem gravada dentro do vídeo, com a voz pt-BR-AntonioNeural do Microsoft Edge TTS (edge-tts); o botão
+  **Narração** liga e desliga o som. Sem internet, tocar num passo faz o celular ler o passo escrito.
 - **Qual é a sua dúvida?** Escrevendo ou falando ("pesei o lote todo junto na balança"), o app mostra a resposta e o botão
   **Ver no vídeo**, que abre no segundo certo. Sem internet o vídeo não abre, mas o passo a passo escrito continua.
 - **Fale com a gente:** WhatsApp, ligar e e-mail (`CONTATO_SUPORTE` em `src/suporte.ts`), já com a dúvida e a tela na mensagem.
