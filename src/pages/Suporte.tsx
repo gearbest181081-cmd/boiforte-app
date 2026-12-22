@@ -4,7 +4,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Entrada, Topo } from '../components/ui';
-import { desbloquearVoz, VideoAjuda } from '../components/VideoAjuda';
+import { VideoAjuda } from '../components/VideoAjuda';
 import { FaleComAGente } from '../components/FaleComAGente';
 import { leituraDisponivel, lerEmVozAlta, pararLeitura } from '../consultor';
 import { podeVer, procurarNoMenu, itensVisiveis } from '../menu';
@@ -41,7 +41,6 @@ export function Suporte() {
   const abrirVideo = (codigo: string) => {
     const a = acharPasso(codigo, prontos);
     if (!a) return;
-    desbloquearVoz();
     const novo = new URLSearchParams(params);
     novo.set('video', a.video.id); novo.set('passo', a.passo.id);
     setParams(novo);
