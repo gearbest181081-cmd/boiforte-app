@@ -1,8 +1,22 @@
 // Dados de exemplo baseados na planilha de recria/TIP. Os pesos são ilustrativos.
-import { comprarInsumo, criarLote, db, garantirLembretesPadrao, registrarCompraLote, salvarEventoSanitario, garantirIngredientesPadrao, registrarBatida, registrarFornecimento, registrarPesagemIndividual } from './db';
+//
+// Modo exemplo (pedido do Luiz, 2026-12-20: no primeiro acesso, perguntar se quer abrir um exemplo pronto para testar):
+// o exemplo abre num banco SEPARADO (BANCO_EXEMPLO, escolhido ao abrir o app em db.ts). Os dados de verdade não mudam,
+// nada do exemplo vai para a nuvem e, ao sair, o banco do exemplo é apagado. Entrar e sair recarregam a página.
+import Dexie from 'dexie';
+import { comprarInsumo, criarLote, db, garantirLembretesPadrao, registrarCompraLote, salvarEventoSanitario, garantirIngredientesPadrao, registrarBatida, registrarFornecimento, registrarPesagemIndividual, BANCO_EXEMPLO, CHAVE_MODO_EXEMPLO, MODO_EXEMPLO } from './db';
 import { hojeISO, pesoEstimado, somaDias } from './calc';
 import { pontosDoLote } from './db';
 import { entrarNoPiquete } from './pasto';
+import { apagarDadosDoCelular } from './nuvem/sinc';
+import { NUCLEO_EXEMPLO, SAL_MINERAL_EXEMPLO } from './ingredientesExemplo';
+import type { IngredienteNut } from './nutricao';
+
+/** Cadastra o núcleo ou o sal mineral do exemplo (ou usa o mesmo, se o exemplo for aberto de novo). */
+async function produtoDoExemplo(p: Omit<IngredienteNut, 'id'>): Promise<number> {
+  const ja = await db.ingredientes.where('nome').equals(p.nome).first();
+  return ja?.id ?? (await db.ingredientes.add({ ...p, ativo: true, diasAlerta: 7, criadoEm: Date.now() }));
+}
 
 export async function carregarExemplo() {
   const pid = await db.propriedades.add({ nome: 'Fazenda Exemplo', municipio: 'Exemplo', uf: 'TO', areaHa: 120, criadoEm: Date.now() });
@@ -30,20 +44,23 @@ export async function carregarExemplo() {
 
   // Nutrição: fórmulas da planilha, compras, batida e o trato de ontem
   await garantirIngredientesPadrao();
+  // Núcleo e sal mineral não vêm prontos no app (cada fabricante tem o seu): o exemplo cadastra os dele.
+  const nucleo = await produtoDoExemplo(NUCLEO_EXEMPLO);
+  const sal = await produtoDoExemplo(SAL_MINERAL_EXEMPLO);
   const ings = await db.ingredientes.toArray();
   const ing = (p: string) => ings.find((i) => i.nome.startsWith(p))!.id!;
   const hoje = hojeISO();
   const rip = await db.formulas.add({ nome: 'RIP fêmeas (planilha)', tipo: 'rip', unidade: 'kg', modo: 'batida', consumoPctPV: 0.007,
-    itens: [{ ingredienteId: ing('Milho'), qtd: 575 }, { ingredienteId: ing('Farelo de soja'), qtd: 275 }, { ingredienteId: ing('Núcleo TIP'), qtd: 150 }], criadoEm: Date.now() });
+    itens: [{ ingredienteId: ing('Milho'), qtd: 575 }, { ingredienteId: ing('Farelo de soja'), qtd: 275 }, { ingredienteId: nucleo, qtd: 150 }], criadoEm: Date.now() });
   const pe = await db.formulas.add({ nome: 'Proteico energético machos', tipo: 'proteico_energetico', unidade: 'pct', modo: 'direto', consumoPctPV: 0.003,
-    itens: [{ ingredienteId: ing('Milho'), qtd: 58 }, { ingredienteId: ing('Farelo de soja'), qtd: 25 }, { ingredienteId: ing('Ureia'), qtd: 3 }, { ingredienteId: ing('Sal mineral'), qtd: 14 }], criadoEm: Date.now() });
+    itens: [{ ingredienteId: ing('Milho'), qtd: 58 }, { ingredienteId: ing('Farelo de soja'), qtd: 25 }, { ingredienteId: ing('Ureia'), qtd: 3 }, { ingredienteId: sal, qtd: 14 }], criadoEm: Date.now() });
   await db.lotes.update(femeas, { formulaId: rip });
   await db.lotes.update(machos, { formulaId: pe });
   const d = somaDias(hoje, -6);
   await comprarInsumo(ing('Milho'), d, 1500, 1800);
   await comprarInsumo(ing('Farelo de soja'), d, 600, 1602);
-  await comprarInsumo(ing('Núcleo TIP'), d, 150, 450);
-  await comprarInsumo(ing('Sal mineral'), d, 120, 384);
+  await comprarInsumo(nucleo, d, 150, 450);
+  await comprarInsumo(sal, d, 120, 384);
   await comprarInsumo(ing('Ureia'), d, 25, 112.5);
   await registrarBatida(rip, somaDias(hoje, -5), 950);
   for (const [loteId, n] of [[machos, 30], [femeas, 8]] as const) {
@@ -71,4 +88,94 @@ export async function carregarExemplo() {
   await salvarEventoSanitario({ loteId: femeas, data: somaDias(hoje, -3), feito: true, tipo: 'carrapaticida', produto: 'Fluazuron pour-on', qtdAnimais: 8, custo: 72, carenciaDias: 42 });
   await garantirLembretesPadrao();
   return pid;
+}
+
+// ---------- Modo exemplo ----------
+
+/** Contas (id) que já responderam à pergunta do primeiro acesso neste celular: não pergunta de novo. */
+export const CHAVE_PERGUNTA_EXEMPLO = 'boiforte-pergunta-exemplo';
+/** Marca, só desta aba, para o aviso "você saiu do exemplo" depois de recarregar. */
+const CHAVE_SAIU = 'boiforte-saiu-do-exemplo';
+/** Em sincEstado do banco do exemplo: o exemplo terminou de ser montado. */
+const EXEMPLO_PRONTO = 'exemploPronto';
+
+/**
+ * Pergunta do primeiro acesso: "quer abrir um exemplo pronto?". Só quando o celular está vazio, sem fazenda ligada,
+ * a conta não tem fazenda na nuvem (essa é oferecida para baixar, em OferecerFazenda) e ainda não respondeu.
+ * fazendasNaConta null = não deu para saber (sem internet): não pergunta agora, pergunta numa próxima vez.
+ */
+export function devePerguntarExemplo(x: { noExemplo: boolean; ligado: boolean; temDados: boolean; fazendasNaConta: number | null; jaRespondeu: boolean }): boolean {
+  return !x.noExemplo && !x.ligado && !x.temDados && x.fazendasNaConta === 0 && !x.jaRespondeu;
+}
+
+function lerRespostas(): string[] {
+  try { const l = JSON.parse(localStorage.getItem(CHAVE_PERGUNTA_EXEMPLO) ?? '[]'); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+export function jaRespondeuExemplo(conta: string): boolean { return lerRespostas().includes(conta); }
+export function guardarRespostaExemplo(conta: string) {
+  try { localStorage.setItem(CHAVE_PERGUNTA_EXEMPLO, JSON.stringify([...new Set([...lerRespostas(), conta])])); } catch { /* sem armazenamento */ }
+}
+
+/** Apaga o banco do exemplo. Se outra aba estiver com ele aberto, o navegador espera: não trava por isso. */
+async function apagarBancoExemplo() {
+  if (MODO_EXEMPLO) db.close();
+  await Promise.race([Dexie.delete(BANCO_EXEMPLO).catch(() => {}), new Promise((ok) => setTimeout(ok, 4000))]);
+}
+
+/** Recarrega o app no Início: o banco (de verdade ou do exemplo) é escolhido ao abrir. */
+function recarregarNoInicio() {
+  history.replaceState(null, '', location.pathname + location.search + '#/');
+  location.reload();
+}
+
+/** Abre o exemplo, sempre do zero (um exemplo de antes, mexido por outra pessoa, não volta). Recarrega o app. */
+export async function abrirExemplo(): Promise<void> {
+  await apagarBancoExemplo();
+  localStorage.setItem(CHAVE_MODO_EXEMPLO, '1');
+  recarregarNoInicio();
+}
+
+/**
+ * Sai do exemplo: o exemplo (e o que a pessoa mexeu nele) é apagado e o app volta aos dados de verdade, que não mudaram.
+ * avisar: mostra "Pronto, você saiu do exemplo" depois de recarregar (não quando é outra conta entrando no celular).
+ */
+export async function sairDoExemplo({ avisar = true }: { avisar?: boolean } = {}): Promise<void> {
+  try { localStorage.removeItem(CHAVE_MODO_EXEMPLO); } catch { /* sem armazenamento */ }
+  try { if (avisar) sessionStorage.setItem(CHAVE_SAIU, '1'); } catch { /* sem armazenamento */ }
+  await apagarBancoExemplo();
+  recarregarNoInicio();
+}
+
+/** Acabou de sair do exemplo nesta aba? (lê uma vez só) */
+export function acabouDeSairDoExemplo(): boolean {
+  try {
+    const saiu = sessionStorage.getItem(CHAVE_SAIU) === '1';
+    sessionStorage.removeItem(CHAVE_SAIU);
+    return saiu;
+  } catch { return false; }
+}
+
+/** O exemplo já está montado neste banco? */
+export async function exemploMontado(): Promise<boolean> {
+  return !!(await db.sincEstado.get(EXEMPLO_PRONTO));
+}
+
+let preparando: Promise<boolean> | null = null;
+/**
+ * No exemplo: monta a fazenda de exemplo na primeira vez (o banco do exemplo começa vazio).
+ * Se o app foi fechado no meio da montagem, começa de novo. Devolve true quando montou agora.
+ */
+export function prepararExemplo(): Promise<boolean> {
+  if (!MODO_EXEMPLO) return Promise.resolve(false);
+  if (!preparando) {
+    preparando = (async () => {
+      if (await exemploMontado()) return false;
+      await apagarDadosDoCelular(); // só o banco do exemplo: o de verdade nem está aberto
+      await carregarExemplo();
+      await db.sincEstado.put({ chave: EXEMPLO_PRONTO, valor: Date.now() });
+      return true;
+    })();
+    preparando.catch(() => { preparando = null; }); // deu erro: pode tentar de novo
+  }
+  return preparando;
 }

@@ -165,6 +165,21 @@ describe('mudar a assinatura pelo painel', () => {
     expect(a).toMatchObject({ situacao: 'encerrada', vale: false, renovacao_automatica: false });
   });
 
+  it('cortesia Pro e cortesia Básico: sem cobrança, a fazenda acompanha o plano (com e sem IA)', async () => {
+    const { dono, f } = await donoComEquipe('presente@e', 1);
+    const plano = async () => (await q<{ plano: string }>('select plano from public.fazendas where id = $1', [f]))[0].plano;
+    const r = await s.rpc<{ assinatura: Record<string, unknown>; fazendas_mudadas: number }>(adm, 'admin_mudar_assinatura', { p_usuario: dono, p_situacao: 'cortesia', p_plano: 'pro' });
+    expect(r.fazendas_mudadas).toBe(1);
+    expect(r.assinatura).toMatchObject({ situacao: 'cortesia', plano: 'pro', valor_mensal: null, pago_ate: null, renovacao_automatica: false });
+    expect(await plano()).toBe('pro');
+    expect(await s.rpc(dono, 'minha_assinatura', {})).toMatchObject({ situacao: 'cortesia', plano: 'pro', vale: true, vai_cobrar: false });
+    await s.rpc(adm, 'admin_mudar_assinatura', { p_usuario: dono, p_situacao: 'cortesia', p_plano: 'basico' });
+    expect(await plano()).toBe('basico');
+    expect(await s.rpc(dono, 'minha_assinatura', {})).toMatchObject({ situacao: 'cortesia', plano: 'basico', vale: true, vai_cobrar: false });
+    // cortesia precisa dizer o plano
+    await expect(s.rpc(adm, 'admin_mudar_assinatura', { p_usuario: dono, p_situacao: 'cortesia' })).rejects.toThrow(/plano/i);
+  });
+
   it('sem "aplicar nas fazendas", só a assinatura muda', async () => {
     const { dono, f } = await donoComEquipe('soassinatura@e', 1);
     const r = await s.rpc<{ fazendas_mudadas: number }>(adm, 'admin_mudar_assinatura', { p_usuario: dono, p_situacao: 'cortesia', p_plano: 'pro', p_aplicar_fazendas: false });

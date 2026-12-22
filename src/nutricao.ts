@@ -319,7 +319,10 @@ export function batida(r: ResultadoFormula, kgBatida: number): { ingredienteId: 
  * Ingredientes de partida (valores médios de tabela, na matéria natural). O produtor ajusta preço e composição.
  * Fibra bruta, cobre, manganês e sódio: médias aproximadas das tabelas de composição de alimentos (CQBAL/UFV e NASEM 2016).
  * Sal comum tem 39% de sódio (NaCl). Nenhum ingrediente simples tem monensina.
- * Núcleo e sal mineral ficam sem esses valores de propósito: variam muito e devem ser copiados do rótulo.
+ * Núcleo e sal mineral NÃO vêm prontos (pedido do Luiz, 20/12/2026): mudam muito de fabricante para fabricante e de
+ * região para região, então o produtor cadastra o que usa, copiando o rótulo ou pela foto. Só entra aqui o que é igual
+ * em qualquer lugar (grão, farelo, ureia, calcário, sal comum). O núcleo e o sal da fazenda de exemplo estão em
+ * src/ingredientesExemplo.ts. Quem instalou antes continua com os que já tinha: nada é apagado.
  */
 export const INGREDIENTES_PADRAO: Omit<IngredienteNut, 'id'>[] = [
   { nome: 'Milho grão moído', ms: 88, pb: 8, ndt: 78, ca: 0.03, p: 0.25, preco: 1.2, fb: 2.2, cobre: 3, manganes: 7, sodio: 0.02, monensina: 0 },
@@ -333,6 +336,12 @@ export const INGREDIENTES_PADRAO: Omit<IngredienteNut, 'id'>[] = [
   { nome: 'Ureia pecuária', ms: 98, pb: 281, ndt: 0, ca: 0, p: 0, preco: 4.5, ureia: true, fb: 0, cobre: 0, manganes: 0, sodio: 0, monensina: 0 },
   { nome: 'Calcário calcítico', ms: 100, pb: 0, ndt: 0, ca: 37, p: 0, preco: 0.4, fb: 0, cobre: 0, manganes: 0, sodio: 0.05, monensina: 0 },
   { nome: 'Sal comum (cloreto de sódio)', ms: 100, pb: 0, ndt: 0, ca: 0, p: 0, preco: 1.0, fb: 0, cobre: 0, manganes: 0, sodio: 39, monensina: 0 },
-  { nome: 'Núcleo TIP (preencha pelo rótulo)', ms: 95, pb: 30, ndt: 20, ca: 8, p: 2.5, preco: 3.0 },
-  { nome: 'Sal mineral 80 (preencha pelo rótulo)', ms: 99, pb: 0, ndt: 0, ca: 15, p: 8, preco: 3.2 },
 ];
+
+/**
+ * O produtor já cadastrou algum núcleo ou sal mineral? Como eles não vêm prontos, enquanto não houver nenhum a Nutrição
+ * e a Nova fórmula mostram onde cadastrar. Cadastro antigo, sem o tipo do produto, conta pelo nome.
+ */
+export function temNucleoOuSalMineral(ings: Pick<IngredienteNut, 'nome' | 'categoria'>[]): boolean {
+  return ings.some((i) => i.categoria === 'nucleo' || i.categoria === 'sal_mineral' || i.categoria === 'sal_adensado' || /n[uú]cleo|sal mineral|premix/i.test(i.nome));
+}

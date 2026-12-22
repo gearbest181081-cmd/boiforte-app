@@ -15,6 +15,8 @@ import { linkWhatsApp } from '../exportar';
 import { CampoEscolha, CampoTexto, Topo, useAviso } from '../components/ui';
 import { Entrar } from '../components/Entrar';
 import { marcarDono, useSessao } from '../nuvem/sessao';
+import { MODO_EXEMPLO } from '../db';
+import { BotaoSairDoExemplo } from '../components/Exemplo';
 
 export function Nuvem() {
   // Quem entrou vem da sessão guardada no celular (a tela de entrada do app já pediu o e-mail).
@@ -23,7 +25,17 @@ export function Nuvem() {
   const recarregar = useCallback(() => {}, []);
 
   let corpo;
-  if (!nuvemConfigurada()) {
+  if (MODO_EXEMPLO) {
+    // No exemplo (banco separado) a nuvem fica desligada: nada dele pode subir para uma fazenda de verdade.
+    corpo = (
+      <>
+        <div className="alerta atencao" data-testid="nuvemNoExemplo"><span className="ic">🧪</span><div>
+          <b>Você está no exemplo.</b>A nuvem e a equipe ficam desligadas no exemplo, para nada dele ir para a sua fazenda. Saia do exemplo para usar a nuvem.
+        </div></div>
+        <BotaoSairDoExemplo />
+      </>
+    );
+  } else if (!nuvemConfigurada()) {
     corpo = (
       <div className="cartao">
         <h3>Nuvem ainda não ligada</h3>

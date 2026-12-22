@@ -15,6 +15,8 @@ import { AceitarTermos } from '../components/AceitarTermos';
 import { PortaPagamento } from '../components/PortaPagamento';
 import { LinksDocs } from '../components/Documento';
 import { useAceite } from '../legal/aceite';
+import { MODO_EXEMPLO } from '../db';
+import { sairDoExemplo } from '../exemplo';
 
 /**
  * Porta do app: sem entrar com o e-mail, só aparece a tela de entrada.
@@ -176,6 +178,9 @@ function OutraConta({ antes, agora, aoResolver }: { antes: Conta; agora: Conta; 
   const [temDados, setTemDados] = useState<boolean | null>(null);
   const [ocupado, setOcupado] = useState(false);
   useEffect(() => {
+    // O celular estava no exemplo de quem usava antes: o exemplo sai (sem aviso) e o app recarrega nos dados de verdade,
+    // que são os que esta conferência protege. Sem isso, quem entrou veria os dados da outra conta ao sair do exemplo.
+    if (MODO_EXEMPLO) { sairDoExemplo({ avisar: false }).catch(() => {}); return; }
     Promise.all([temDadosLocais(), fazendaLigada()]).then(([d, f]) => {
       if (!d && !f) { marcarDono(agora); aoResolver(); } // celular vazio: não há o que esconder
       else setTemDados(true);

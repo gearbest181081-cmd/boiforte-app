@@ -64,7 +64,7 @@ export const ITENS_MENU: ItemMenu[] = [
   { id: 'whatsapp', icone: '💬', titulo: 'WhatsApp do Dono', curto: 'WhatsApp', descricao: 'Resumo do dia e avisos importantes no WhatsApp, sem abrir o app, ou em PDF para imprimir', para: '/whatsapp', secao: 'dia',
     palavras: 'whatsapp zap zapzap resumo diario semanal semana aviso alerta mensagem dono receber mandar enviar celular relatorio pdf imprimir' },
   { id: 'venda', icone: '💰', titulo: 'Vender ou lançar morte', curto: 'Venda ou morte', descricao: 'Escolha o lote e lance a saída dos animais', para: '/lotes?escolher=venda', secao: 'dia', acesso: 'gerencia',
-    palavras: 'vender venda vendi morte morreu morreram baixa saida abate frigorifico boi gordo' },
+    palavras: 'vender venda vendi morte morreu morreram baixa saida abate frigorifico boi gordo nota fiscal nf xml romaneio funrural' },
 
   // ---------- Gado e pasto ----------
   { id: 'lotes', icone: '🐮', titulo: 'Lotes', descricao: 'Todos os lotes, com peso, ganho e previsão de saída', para: '/lotes', secao: 'rebanho',
@@ -146,7 +146,7 @@ export const ITENS_MENU: ItemMenu[] = [
   { id: 'instalar', icone: '📲', titulo: 'Instalar no celular', descricao: 'Pôr o app na tela inicial do celular e abrir sem internet', para: '/mais?ver=instalar', secao: 'dados',
     palavras: 'instalar tela inicial icone atalho baixar app aplicativo iphone ipad safari compartilhar android' },
   { id: 'exemplo', icone: '🧪', titulo: 'Ver um exemplo pronto', descricao: 'Fazenda de exemplo para conhecer o app', para: '/mais?ver=exemplo', secao: 'dados',
-    palavras: 'exemplo conhecer testar demonstracao treinar aprender' },
+    palavras: 'exemplo conhecer testar teste demonstracao treinar aprender sair do exemplo' },
   { id: 'suporte', icone: '🛟', titulo: 'Suporte e ajuda', curto: 'Ajuda', descricao: 'Vídeos passo a passo, tire sua dúvida, pergunte à IA ou fale com a gente', para: '/suporte', secao: 'dados',
     palavras: 'suporte ajuda duvida video videos tutorial aprender ensinar como usar passo a passo atendimento contato falar whatsapp telefone ligar email problema nao consigo nao sei socorro' },
   { id: 'voz', icone: '🎤', titulo: 'Como escrever falando', descricao: 'Toque no microfone verde de qualquer campo e fale', para: '/mais?ver=voz', secao: 'dados',

@@ -4,6 +4,7 @@ import {
   BoiForteDB, usarBanco, db, criarLote, garantirIngredientesPadrao, comprarInsumo, saldoIngrediente, saldoMistura,
   entradaPelaFormula, desfazerBatida, registrarBatida, registrarFornecimento,
 } from './db';
+import { NUCLEO_EXEMPLO } from './ingredientesExemplo';
 import { custoMedioEstoque } from './estoque';
 import { listarLixeira, restaurar } from './lixeira';
 
@@ -12,9 +13,10 @@ beforeEach(async () => { usarBanco(new BoiForteDB('tef-' + n++)); });
 
 async function montar(modo: 'direto' | 'batida') {
   await garantirIngredientesPadrao();
+  const nucleo = await db.ingredientes.add({ ...NUCLEO_EXEMPLO, ativo: true, diasAlerta: 7, criadoEm: 0 }); // núcleo não vem pronto: o produtor cadastra o seu
   const ings = await db.ingredientes.toArray();
   const id = (p: string) => ings.find((i) => i.nome.startsWith(p))!.id!;
-  const milho = id('Milho'), soja = id('Farelo de soja'), nucleo = id('Núcleo TIP');
+  const milho = id('Milho'), soja = id('Farelo de soja');
   const formulaId = await db.formulas.add({ nome: 'RIP', tipo: 'rip', unidade: 'kg', modo, consumoPctPV: 0.007, itens: [{ ingredienteId: milho, qtd: 575 }, { ingredienteId: soja, qtd: 275 }, { ingredienteId: nucleo, qtd: 150 }], criadoEm: 0 });
   const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
   const loteId = await criarLote({ propriedadeId: pid, nome: 'Fêmeas', fase: 'rip', sexo: 'femea', controle: 'lote', qtdCabecas: 40, dataEntrada: '2026-10-01', formulaId }, 250);

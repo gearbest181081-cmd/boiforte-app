@@ -7,6 +7,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { assinaturaGuardada, avisoDaAssinatura, avisoJaRegistrado, avisoParaLoja, guardarAssinatura, marcarAvisoRegistrado } from '../assinatura';
 import { definirParada, estaParada, ouvirParada, assinaturaParada } from '../bloqueio';
+import { MODO_EXEMPLO } from '../db';
 import { emAppDeLoja } from '../loja';
 import { minhaAssinatura, nuvemConfigurada, registrarAvisoAssinatura, type AssinaturaServidor } from '../nuvem/cliente';
 import { useSessao } from '../nuvem/sessao';
@@ -69,6 +70,8 @@ export function ControleAssinatura() {
   const est = useEstadoNuvem();
   const fazenda = est?.fazenda;
   useEffect(() => {
+    // No exemplo (banco separado, só no celular) a trava não vale: com ela, nem dá para montar a fazenda de exemplo.
+    if (MODO_EXEMPLO) { definirParada(false); return; }
     if (!nuvemConfigurada()) return;
     const ver = () => definirParada(estaParada(a, fazenda ? { id: fazenda.id, papel: fazenda.papel } : null, Date.now()));
     ver();

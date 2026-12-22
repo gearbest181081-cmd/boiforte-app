@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { calcularFormula, INGREDIENTES_PADRAO, type IngredienteNut } from './nutricao';
+import { calcularFormula, type IngredienteNut } from './nutricao';
+import { INGREDIENTES_PARA_TESTE } from './ingredientesExemplo';
 import { avaliarNutrientes, faixasDoTipo, textoFaixa } from './faixas';
 import { avaliarFormula } from './nutricao';
 
-const ing = (id: number, nome: string, extra: Partial<IngredienteNut> = {}): IngredienteNut => ({ id, ...INGREDIENTES_PADRAO.find((i) => i.nome.startsWith(nome))!, ...extra });
+const ing = (id: number, nome: string, extra: Partial<IngredienteNut> = {}): IngredienteNut => ({ id, ...INGREDIENTES_PARA_TESTE.find((i) => i.nome.startsWith(nome))!, ...extra });
 const milho = ing(1, 'Milho'), soja = ing(2, 'Farelo de soja');
-const nucleo = ing(3, 'Núcleo TIP', { cobre: 400, manganes: 500, fb: 4 });
+const nucleo = ing(3, 'Núcleo RIP', { cobre: 400, manganes: 500, fb: 4 });
 const rip = [{ ingredienteId: 1, qtd: 575 }, { ingredienteId: 2, qtd: 275 }, { ingredienteId: 3, qtd: 150 }];
 const por = (t: ReturnType<typeof avaliarNutrientes>, k: string) => t.find((a) => a.chave === k)!;
 
@@ -50,9 +51,9 @@ describe('avaliação dos nutrientes da fórmula', () => {
     expect(avaliarFormula('rip', r, 0.007).map((x) => x.nivel)).toEqual(['bom']);
   });
   it('núcleo sem cobre no cadastro: mostra "sem dado" só se ninguém informar; senão conta parcial', () => {
-    const semNucleo = calcularFormula(rip, [milho, soja, ing(3, 'Núcleo TIP')]);
+    const semNucleo = calcularFormula(rip, [milho, soja, ing(3, 'Núcleo RIP')]);
     expect(por(avaliarNutrientes('rip', semNucleo, 0.007), 'cobre')).toMatchObject({ status: 'incompleto', critico: false, semDado: 1 });
-    const so = calcularFormula([{ ingredienteId: 3, qtd: 100 }], [ing(3, 'Núcleo TIP')]);
+    const so = calcularFormula([{ ingredienteId: 3, qtd: 100 }], [ing(3, 'Núcleo RIP')]);
     expect(por(avaliarNutrientes('rip', so, 0.007), 'cobre').status).toBe('sem_dado');
   });
   it('ingrediente de partida antigo (sem os campos novos) usa o valor de tabela', () => {

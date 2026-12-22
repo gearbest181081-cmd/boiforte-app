@@ -609,7 +609,21 @@ const middlewarePendentes: Middleware<DBCore> = {
   },
 };
 
-export let db = new BoiForteDB();
+/**
+ * Modo exemplo (src/exemplo.ts): a fazenda de exemplo fica num banco SEPARADO, para nunca misturar com os dados
+ * de verdade (que ficam em "boiforte") nem ir para a nuvem. O app escolhe o banco uma vez, ao abrir;
+ * entrar e sair do exemplo recarregam a página.
+ */
+export const BANCO_EXEMPLO = 'boiforte-exemplo';
+/** Chave no localStorage: "1" = o app abre no exemplo. */
+export const CHAVE_MODO_EXEMPLO = 'boiforte-modo-exemplo';
+function lerModoExemplo(): boolean {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(CHAVE_MODO_EXEMPLO) === '1'; } catch { return false; }
+}
+/** Esta página abriu no exemplo? (fixo até recarregar, igual ao banco aberto) */
+export const MODO_EXEMPLO = lerModoExemplo();
+
+export let db = new BoiForteDB(MODO_EXEMPLO ? BANCO_EXEMPLO : 'boiforte');
 /** Só para testes: troca o banco por outro isolado. */
 export function usarBanco(novo: BoiForteDB) { db = novo; }
 

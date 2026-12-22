@@ -109,6 +109,8 @@ describe('procurar a dúvida (escrita ou falada)', () => {
     expect(primeira('troquei de celular')).toBe('trocarCelular');
     expect(primeira('morreu um boi')).toBe('morte');
     expect(primeira('vender o gado')).toBe('vender');
+    expect(primeira('lançar a venda pela nota fiscal')).toBe('vendaNota');
+    expect(primeira('nota do frigorífico')).toBe('vendaNota');
   });
   it('sem acento e com maiúscula também acha', () => {
     expect(primeira('BALANCA LOTE TODO')).toBe('loteTodo');

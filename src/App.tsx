@@ -34,6 +34,7 @@ import { RoloNoTopo } from './navegacao';
 import { SessaoProvider } from './nuvem/sessao';
 import { Porta } from './pages/Login';
 import { OferecerFazenda } from './components/OferecerFazenda';
+import { AvisoSaiuDoExemplo, ExemploPronto, PerguntarExemplo } from './components/Exemplo';
 import { FazendaDocs } from './pages/FazendaDocs';
 import { GtaForm, Rastreabilidade } from './pages/Rastreabilidade';
 import { TrazerDados } from './pages/TrazerDados';
@@ -59,8 +60,11 @@ export function App() {
             <SincAutomatica />
             <ControleAssinatura />
             <OferecerFazenda />
+            <PerguntarExemplo />
+            <AvisoSaiuDoExemplo />
             <RoloNoTopo />
             <ErroNaTela>
+            <ExemploPronto>
             <Routes>
               <Route path="/" element={<Inicio />} />
               <Route path="/lotes" element={<Lotes />} />
@@ -121,6 +125,7 @@ export function App() {
               <Route path="/suporte" element={<Suporte />} />
               <Route path="*" element={<Inicio />} />
             </Routes>
+            </ExemploPronto>
             </ErroNaTela>
             <nav className="baixo" aria-label="Menu principal">
               <NavLink to="/" end><Icone nome="casa" />Início</NavLink>

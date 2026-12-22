@@ -11,15 +11,62 @@ export interface Roteiro {
 
 const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-/** Abre a fazenda de exemplo e volta para o Início sem o aviso "Exemplo carregado" na tela. */
+/**
+ * Abre a fazenda de exemplo e volta para o Início sem o aviso "Exemplo carregado" na tela.
+ * O app abre o exemplo num banco separado e com a faixa "Você está no exemplo" (src/exemplo.ts). Os vídeos ensinam
+ * o app de verdade, então o gravador copia o exemplo para o banco de verdade do celular simulado e sai do exemplo.
+ */
 async function exemplo(page: Page, url: string) {
   await page.getByRole('button', { name: /abrir um exemplo/i }).click();
   // espera o exemplo terminar de gravar (o aviso só aparece no fim): recarregar antes perde parte dos dados
   await page.getByText('Exemplo carregado.').waitFor({ timeout: 30000 });
   await espera(800);
+  await page.evaluate(copiarExemploParaOBancoDeVerdade);
   await page.goto(url);
   await page.getByText('Lotes ativos').waitFor();
+  if (await page.getByTestId('faixaExemplo').count()) throw new Error('o app continuou no exemplo');
   await espera(600);
+}
+
+/** Roda no celular simulado: copia o banco do exemplo para o de verdade (criado ao abrir o app) e desliga o exemplo. */
+async function copiarExemploParaOBancoDeVerdade() {
+  const abrir = (nome: string) => new Promise<IDBDatabase>((ok, falha) => {
+    const r = indexedDB.open(nome);
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => falha(r.error);
+  });
+  const fim = (t: IDBTransaction) => new Promise<void>((ok, falha) => {
+    t.oncomplete = () => ok();
+    t.onerror = () => falha(t.error);
+    t.onabort = () => falha(t.error);
+  });
+  const de = await abrir('boiforte-exemplo');
+  const para = await abrir('boiforte');
+  const tabelas = Array.from(de.objectStoreNames);
+  const faltam = tabelas.filter((t) => !para.objectStoreNames.contains(t));
+  if (faltam.length) throw new Error('o banco de verdade não tem as tabelas ' + faltam.join(', '));
+  const ler = de.transaction(tabelas, 'readonly');
+  const dados: { tabela: string; valores: unknown[]; chaves: IDBValidKey[] }[] = [];
+  for (const tabela of tabelas) {
+    const st = ler.objectStore(tabela);
+    const valores = st.getAll();
+    const chaves = st.getAllKeys();
+    chaves.onsuccess = () => dados.push({ tabela, valores: valores.result, chaves: chaves.result });
+  }
+  await fim(ler);
+  const gravar = para.transaction(tabelas, 'readwrite');
+  for (const { tabela, valores, chaves } of dados) {
+    const st = gravar.objectStore(tabela);
+    st.clear();
+    valores.forEach((v, i) => {
+      if (tabela === 'sincEstado' && (v as { chave?: string }).chave === 'exemploPronto') return; // marca só do banco do exemplo
+      if (st.keyPath === null) st.put(v, chaves[i]); else st.put(v);
+    });
+  }
+  await fim(gravar);
+  de.close();
+  para.close();
+  localStorage.removeItem('boiforte-modo-exemplo');
 }
 
 /** Muda um registro direto no banco do celular (só para deixar o exemplo pronto antes de gravar). */
@@ -192,7 +239,7 @@ export const ROTEIROS: Record<string, Roteiro> = {
       await g.tocar(page.getByTestId('faseFormula').getByRole('radio', { name: /^RIP/ }), 700);
       await g.escolher(page.locator('select[name=tipo]'), 'rip');
       await g.passo('ingredientes');
-      const receita: [string, string][] = [['Milho grão moído', '575'], ['Farelo de soja', '275'], ['Núcleo TIP (preencha pelo rótulo)', '150']];
+      const receita: [string, string][] = [['Milho grão moído', '575'], ['Farelo de soja', '275'], ['Núcleo RIP (exemplo)', '150']]; // núcleo da fazenda de exemplo (src/ingredientesExemplo.ts)
       for (let i = 0; i < receita.length; i++) {
         if (i > 0) await g.tocar(page.getByRole('button', { name: '+ Ingrediente' }), 500);
         await g.escolher(page.getByLabel(`Ingrediente ${i + 1}`, { exact: true }), receita[i][0]);

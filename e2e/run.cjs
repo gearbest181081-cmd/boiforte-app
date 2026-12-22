@@ -416,13 +416,33 @@ function confere(cond, msg) {
     confere(true, 'cópia restaurada depois de apagar tudo');
 
     console.log('10. Formulação (Etapa 2)');
+    // Núcleo e sal mineral não vêm prontos (pedido do Luiz, 20/12/2026: mudam de fabricante para fabricante): o app
+    // zerado diz onde cadastrar e o produtor cadastra o núcleo que usa (aqui, o da planilha: R$ 3,00/kg).
+    await page.goto(URL + '#/nutricao/formula/nova');
+    await page.getByTestId('dicaNucleoFormula').waitFor();
+    confere((await page.getByTestId('dicaNucleoFormula').innerText()).includes('não vêm prontos'), 'Nova fórmula diz onde cadastrar o núcleo, que não vem pronto');
+    await page.goto(URL + '#/nutricao');
+    await page.getByRole('radio', { name: /^Ingredientes/ }).click();
+    const listaIng = await page.locator('table.tab').innerText();
+    confere(listaIng.includes('Milho grão moído') && !/n[uú]cleo|sal mineral|preencha pelo/i.test(listaIng), 'app zerado não traz núcleo nem sal mineral pronto nos ingredientes');
+    confere((await page.getByTestId('dicaIngredientes').innerText()).includes('Núcleo e sal mineral não vêm prontos'), 'Ingredientes explica que núcleo e sal mineral não vêm prontos');
+    await page.getByRole('radio', { name: /^Fórmulas/ }).click();
+    await page.getByTestId('dicaCadastrarNucleo').getByRole('link', { name: '+ Cadastrar meu núcleo' }).click();
+    await page.locator('input[name=ingNome]').waitFor();
+    confere(await page.locator('select[name=ingCategoria]').inputValue() === 'nucleo', '"+ Cadastrar meu núcleo" abre o cadastro já no tipo Núcleo');
+    await page.locator('input[name=ingNome]').fill('Meu núcleo RIP');
+    for (const [k, v] of [['ms', '95'], ['pb', '30'], ['ndt', '20'], ['ca', '8'], ['p', '2,5'], ['preco', '3']]) await page.locator(`input[name=ing_${k}]`).fill(v);
+    await page.getByRole('button', { name: 'Salvar ingrediente' }).click();
+    await page.waitForURL((u) => !u.hash.includes('ingrediente'));
+    await page.getByTestId('dicaCadastrarNucleo').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
+    confere(await page.getByTestId('dicaCadastrarNucleo').count() === 0, 'com o núcleo cadastrado, a Nutrição para de pedir o cadastro');
     await page.goto(URL + '#/nutricao/formula/nova');
     await page.locator('input[name=formulaNome]').fill('RIP teste');
     const fase = (n) => page.getByTestId('faseFormula').getByRole('radio', { name: new RegExp('^' + n) }).click();
     await fase('RIP');
     confere(await page.locator('select[name=tipo] option[value=creep]').count() === 0, 'fase RIP não oferece creep no tipo');
     await page.locator('select[name=tipo]').selectOption('rip');
-    const receita = [['Milho grão moído', '575'], ['Farelo de soja', '275'], ['Núcleo TIP (preencha pelo rótulo)', '150']];
+    const receita = [['Milho grão moído', '575'], ['Farelo de soja', '275'], ['Meu núcleo RIP', '150']];
     for (let i = 0; i < receita.length; i++) {
       if (i > 0) await page.getByRole('button', { name: '+ Ingrediente' }).click();
       await page.getByLabel(`Ingrediente ${i + 1}`, { exact: true }).selectOption({ label: receita[i][0] });
@@ -430,6 +450,7 @@ function confere(cond, msg) {
     }
     confere((await page.getByTestId('custoKg').innerText()).includes('1,874'), 'custo da RIP = R$ 1,874/kg (igual à planilha)');
     confere(await page.getByText('Fórmula dentro das faixas de referência.').isVisible(), 'RIP dentro das faixas');
+    confere(await page.getByTestId('dicaNucleoFormula').count() === 0, 'com o núcleo cadastrado, a Nova fórmula não mostra mais a dica');
     confere((await page.getByTestId('nut-pb').innerText()).includes('Faixa: 16 a 24%'), 'faixa adequada da PB para RIP embaixo do resultado');
     const cu = await page.getByTestId('nut-cobre').innerText();
     confere(cu.includes('Faixa:') && cu.includes('Incompleto'), 'cobre aparece com faixa e avisa que o núcleo não informou');
@@ -530,7 +551,7 @@ function confere(cond, msg) {
     await page.locator('input[name=entradaKg]').fill('1000');
     await page.getByLabel('Preço de Milho grão moído', { exact: true }).fill('1,30');
     await page.getByLabel('Preço de Farelo de soja', { exact: true }).fill('2,50');
-    await page.getByLabel('Preço de Núcleo TIP (preencha pelo rótulo)', { exact: true }).fill('4');
+    await page.getByLabel('Preço de Meu núcleo RIP', { exact: true }).fill('4');
     // 575 × 1,30 + 275 × 2,50 + 150 × 4 = 2.035,00 → R$ 2,035/kg
     confere((await page.getByTestId('formEntradaFormula').innerText()).includes('2,035'), 'entrada pela fórmula mostra o custo da ração (R$ 2,035/kg)');
     await page.locator('input[name=maoDeObra]').fill('100');
@@ -648,7 +669,7 @@ function confere(cond, msg) {
     confere(/Folha deste mês: R\$\s2\.866,67/.test(await page.getByTestId('folhaTotal').innerText()), 'folha do mês na lista');
     await foto('16c-funcionarios');
     await page.getByRole('button', { name: 'Voltar' }).click();
-    await page.getByRole('button', { name: 'Carregar exemplo' }).waitFor();
+    await page.getByRole('button', { name: 'Abrir o exemplo' }).waitFor();
     confere(true, 'botão voltar sai dos funcionários');
     await page.goto(URL + '#/financeiro');
     await page.getByRole('radio', { name: 'Tudo' }).click();
@@ -790,7 +811,7 @@ function confere(cond, msg) {
     for (let i = 0; i < 50 && !(carregou = await mini.evaluate((im) => im.complete && im.naturalWidth > 0)); i++) await page.waitForTimeout(100);
     confere(carregou, 'miniatura da foto aparece na lista');
     const foto1 = await page.evaluate(() => new Promise((ok) => {
-      const r = indexedDB.open('boiforte');
+      const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte');
       r.onsuccess = () => {
         const g = r.result.transaction('fotosAnotacao').objectStore('fotosAnotacao').getAll();
         g.onsuccess = () => ok(g.result.map((f) => ({ estado: f.estado, kb: f.dados.byteLength / 1024, jpeg: new Uint8Array(f.dados)[0] === 0xff })));
@@ -820,8 +841,14 @@ function confere(cond, msg) {
     await ctx.setOffline(false);
 
     console.log('18. Exemplo e tela escura');
+    // Antes de abrir o exemplo: a Lixeira dos dados de verdade guardou a cópia de antes de "Apagar todos os dados" (parte 9).
+    // Depois, no exemplo, a Lixeira é a do exemplo (banco separado).
     await page.getByRole('link', { name: 'Menu', exact: true }).click();
-    await page.getByRole('button', { name: 'Carregar exemplo' }).click();
+    await page.getByTestId('menu-lixeira').click();
+    await page.getByTestId('item-lixeira').filter({ hasText: 'Apagar todos os dados' }).first().waitFor({ timeout: 8000 }).catch(() => {});
+    confere(await page.getByTestId('item-lixeira').filter({ hasText: 'Apagar todos os dados' }).count() === 1, 'a Lixeira guardou a cópia de antes de "Apagar todos os dados"');
+    await page.getByRole('link', { name: 'Menu', exact: true }).click();
+    await page.getByRole('button', { name: 'Abrir o exemplo' }).click();
     await page.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
     confere(true, 'exemplo carregado');
     await foto('08-inicio-exemplo');
@@ -935,7 +962,7 @@ function confere(cond, msg) {
     await foto('41-cria-foto-da-galeria');
     await page.getByRole('button', { name: 'Salvar' }).click();
     await page.getByRole('heading', { name: 'Crias e reprodução' }).waitFor();
-    confere(await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction(['animais', 'fotosAnotacao']); const g = tx.objectStore('animais').getAll(); g.onsuccess = () => { const a = g.result.find((x) => x.brinco === '9001'); if (!a?.foto) return ok(false); const f = tx.objectStore('fotosAnotacao').get(a.foto); f.onsuccess = () => ok(!!f.result?.dados); }; }; })), 'Cria: foto da galeria salva junto com o animal');
+    confere(await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const tx = r.result.transaction(['animais', 'fotosAnotacao']); const g = tx.objectStore('animais').getAll(); g.onsuccess = () => { const a = g.result.find((x) => x.brinco === '9001'); if (!a?.foto) return ok(false); const f = tx.objectStore('fotosAnotacao').get(a.foto); f.onsuccess = () => ok(!!f.result?.dados); }; }; })), 'Cria: foto da galeria salva junto com o animal');
     confere(/Permanência: 120 meses/.test(await page.locator('main').innerText()), 'matriz com período de permanência no lugar do peso alvo');
     await page.goto(URL + '#/cria/animal/novo?categoria=touro');
     await page.locator('select[name=criaGrupo]').selectOption({ label: 'Vacas do retiro' });
@@ -957,7 +984,7 @@ function confere(cond, msg) {
     confere(/Mãe: 9001/.test(fichaBz) && /Desmama prevista/.test(fichaBz), 'parto cria o bezerro com a mãe e a projeção da desmama');
     await foto('24-cria-bezerro');
     // bezerro de 7 meses para desmamar
-    await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const st = r.result.transaction('animais', 'readwrite').objectStore('animais'); const g = st.getAll(); g.onsuccess = () => { const b = g.result.find((a) => a.brinco === '9001-1'); const d = new Date(Date.now() - 215 * 864e5).toISOString().slice(0, 10); st.put({ ...b, nascimento: d }).onsuccess = ok; }; }; }));
+    await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const st = r.result.transaction('animais', 'readwrite').objectStore('animais'); const g = st.getAll(); g.onsuccess = () => { const b = g.result.find((a) => a.brinco === '9001-1'); const d = new Date(Date.now() - 215 * 864e5).toISOString().slice(0, 10); st.put({ ...b, nascimento: d }).onsuccess = ok; }; }; }));
     await page.goto(URL + '#/cria');
     await page.reload(); // a mudança foi direto no IndexedDB: recarrega para o app ler
     await page.getByRole('radio', { name: 'Desmama' }).click();
@@ -1011,7 +1038,7 @@ function confere(cond, msg) {
       const item = page.getByTestId('item-lixeira').filter({ hasText: `Lote ${LOTE}` });
       await item.waitFor();
       confere(/Junto: .*pesage/.test(await item.innerText()), 'a Lixeira mostra o lote e o que foi junto (pesagens...)');
-      confere(await page.getByTestId('item-lixeira').filter({ hasText: 'Apagar todos os dados' }).count() === 1, 'a Lixeira guardou a cópia de antes de "Apagar todos os dados"');
+      confere(await page.getByTestId('item-lixeira').filter({ hasText: 'Apagar todos os dados' }).count() === 0, 'no exemplo, a Lixeira é só do exemplo (a cópia dos dados de verdade não aparece)');
       await foto('27-lixeira');
       await item.getByRole('button', { name: /Restaurar/ }).click();
       await page.getByText(`Pronto, voltou: Lote ${LOTE}.`).waitFor();
@@ -1095,12 +1122,12 @@ function confere(cond, msg) {
       await p2.goto(URL);
       if (nuvemNoBuild) { await p2.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('11111111-1111-4111-8111-111111111111', 'produtor@exemplo.com')); await p2.reload(); }
       await p2.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p2.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p2.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p2.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
-      const loteId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
-      const formulaId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('formulas').objectStore('formulas').getAll(); t.onsuccess = () => ok(t.result[0]?.id ?? 'nova'); }; }));
-      const propId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
-      const animalId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('animais').objectStore('animais').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
+      const loteId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
+      const formulaId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('formulas').objectStore('formulas').getAll(); t.onsuccess = () => ok(t.result[0]?.id ?? 'nova'); }; }));
+      const propId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
+      const animalId = await p2.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('animais').objectStore('animais').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
       const telas = ['/lotes', '/lotes/novo', `/lotes/${loteId}`, `/lotes/${loteId}/editar`, `/lotes/${loteId}/relatorio`, '/pesar', `/pesar/${loteId}`, '/fazenda', '/mais', '/nutricao',
         `/nutricao/formula/${formulaId}`, '/nutricao/formula/nova', '/nutricao/ingrediente/novo', '/estoque', '/trato', '/financeiro', '/sanidade', '/simular', '/relatorios', '/nuvem', '/funcionarios', '/funcionarios/novo', '/anotacoes', '/anotacoes/nova', '/pasto', '/pasto/mover', '/pasto/mapa',
         '/cria', '/cria/grupo/novo', '/cria/animal/novo', '/cria/evento/cobertura', '/cria/evento/diagnostico', '/cria/evento/parto', '/cria/pesar', '/cria/desmama', '/cria/simular',
@@ -1142,7 +1169,7 @@ function confere(cond, msg) {
       confere(!(await p2.getByRole('button', { name: 'Voltar', exact: true }).count()), 'Início não tem Voltar');
       await p2.goto(URL + '#/fazenda');
       await p2.getByRole('button', { name: 'Voltar', exact: true }).click();
-      await p2.getByRole('button', { name: 'Carregar exemplo' }).waitFor();
+      await p2.getByRole('heading', { name: 'Ajustes' }).waitFor();
       confere(true, 'aberto direto na Fazenda, o Voltar leva ao Menu');
       await p2.getByRole('link', { name: 'Menu', exact: true }).click();
       await p2.getByTestId('menu-fazenda').click();
@@ -1150,7 +1177,7 @@ function confere(cond, msg) {
       await p2.getByRole('button', { name: 'Cancelar' }).click();
       confere(await p2.getByRole('button', { name: '+ Outra fazenda' }).isVisible(), 'cadastro de outra fazenda tem Cancelar');
       await p2.getByRole('button', { name: 'Voltar', exact: true }).click();
-      await p2.getByRole('button', { name: 'Carregar exemplo' }).waitFor();
+      await p2.getByRole('heading', { name: 'Ajustes' }).waitFor();
       confere(true, 'Voltar da Fazenda volta para o Menu');
 
       // Microfone: explicação nas 3 primeiras vezes
@@ -1276,7 +1303,7 @@ function confere(cond, msg) {
       confere(!(await p2.getByTestId('editarFazendaForm').count()), 'Fazenda: o botão Editar muda o município e o estado');
       // Vaqueiro: celular ligado à fazenda com esse papel (o servidor fica fora do ar no teste)
       await p2.evaluate(() => new Promise((ok, erro) => {
-        const r = indexedDB.open('boiforte');
+        const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte');
         r.onsuccess = () => {
           const t = r.result.transaction('sincEstado', 'readwrite');
           t.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '00000000-0000-4000-8000-000000000001', nome: 'Fazenda Exemplo', papel: 'vaqueiro' } });
@@ -1305,7 +1332,7 @@ function confere(cond, msg) {
       await p3.goto(URL);
       if (nuvemNoBuild) { await p3.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('22222222-2222-4222-8222-222222222222', 'rastro@exemplo.com')); await p3.reload(); }
       await p3.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p3.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p3.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p3.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       await p3.goto(URL + '#/rastreabilidade');
       await p3.getByTestId('notaRastro').waitFor();
@@ -1346,7 +1373,7 @@ function confere(cond, msg) {
 
       console.log('22. Passaporte do boi: SISBOV, ERAS e conferência para a União Europeia');
       const iso = (dias) => { const d = new Date(Date.now() - dias * 864e5 - new Date().getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 10); };
-      const propId3 = await p3.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
+      const propId3 = await p3.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('propriedades').objectStore('propriedades').getAll(); t.onsuccess = () => ok(t.result[0].id); }; }));
       await p3.goto(URL + '#/rastreabilidade/gta/nova');
       await p3.locator('input[name=gtaNumero]').fill('777888');
       await p3.locator('input[name=gtaFemeas]').fill('8');
@@ -1403,7 +1430,7 @@ function confere(cond, msg) {
       await p4.goto(URL);
       if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'trazer@exemplo.com')); await p4.reload(); }
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p4.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p4.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
       await p4.goto(URL + '#/trazer');
@@ -1422,11 +1449,11 @@ function confere(cond, msg) {
       await p4.getByTestId('trazerConfirmar').click();
       await p4.getByTestId('trazidoPronto').waitFor();
       await p4.screenshot({ path: path.join(FOTOS, '28-trazer-pronto.png'), fullPage: true });
-      const lido = await p4.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction(['lotes', 'pesagens']); const a = t.objectStore('lotes').getAll(); const b = t.objectStore('pesagens').getAll(); t.oncomplete = () => { const l = a.result.find((x) => x.nome === 'Garrotes da planilha'); ok({ l, ps: l ? b.result.filter((p) => p.loteId === l.id) : [] }); }; }; }));
+      const lido = await p4.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction(['lotes', 'pesagens']); const a = t.objectStore('lotes').getAll(); const b = t.objectStore('pesagens').getAll(); t.oncomplete = () => { const l = a.result.find((x) => x.nome === 'Garrotes da planilha'); ok({ l, ps: l ? b.result.filter((p) => p.loteId === l.id) : [] }); }; }; }));
       confere(lido.l && lido.l.qtdCabecas === 3 && lido.l.controle === 'individual' && lido.ps.length === 2, 'lote criado com 3 cabeças e 2 pesagens por brinco');
       await p4.getByTestId('desfazerTrazer').click();
       await p4.getByText(/Importação desfeita\. Foi para a Lixeira/).waitFor();
-      const sobrou = await p4.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.some((x) => x.nome === 'Garrotes da planilha')); }; }));
+      const sobrou = await p4.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.some((x) => x.nome === 'Garrotes da planilha')); }; }));
       confere(!sobrou, 'Desfazer tira tudo o que entrou (vai para a Lixeira)');
       // Planilha modelo do Excel: baixa, traz de volta e escolhe a aba de dinheiro.
       await p4.getByTestId('escolherPlanilha').waitFor();
@@ -1453,7 +1480,7 @@ function confere(cond, msg) {
       await p4.goto(URL);
       if (nuvemNoBuild) { await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'nota@exemplo.com')); await p4.reload(); }
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p4.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p4.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       const notas = path.join(__dirname, '..', 'src', '__notas__');
       await p4.goto(URL + '#/lotes/novo');
@@ -1474,7 +1501,7 @@ function confere(cond, msg) {
       await p4.getByRole('button', { name: 'Salvar lote' }).click();
       await p4.getByRole('heading', { name: 'Compra NF 4521 - Agropecuaria Boa Vista' }).waitFor();
       const compra = await p4.evaluate(async () => {
-        const req = indexedDB.open('boiforte');
+        const req = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte');
         const db = await new Promise((ok) => { req.onsuccess = () => ok(req.result); });
         return new Promise((ok) => { const r = db.transaction('lancamentos').objectStore('lancamentos').getAll(); r.onsuccess = () => ok(r.result.filter((l) => l.origem === 'compra_lote').map((l) => l.valor)); });
       });
@@ -1520,6 +1547,103 @@ function confere(cond, msg) {
       confere(true, 'programa com nome de nota.pdf: bloqueado (tipo real conferido pelos bytes)');
     }
 
+    // 23b. Venda do lote pela nota fiscal de venda (pedido do Luiz, 20/12/2026). Os lotes têm data de entrada fixa
+    // porque as notas de exemplo são de dezembro de 2026.
+    {
+      console.log('23b. Venda do lote pela nota fiscal: PDF do frigorífico (arroba) e XML do produtor (cabeça)');
+      const ctxV = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctxV.route(/supabase\.co/, (r) => r.abort());
+      const pV = await ctxV.newPage();
+      pV.on('pageerror', (e) => erros.push(e.message));
+      pV.on('dialog', (d) => d.accept());
+      await pV.goto(URL);
+      if (nuvemNoBuild) { await pV.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('34343434-3434-4343-8343-343434343434', 'venda@exemplo.com')); await pV.reload(); }
+      await pV.getByRole('link', { name: 'Menu', exact: true }).click();
+      // "Carregar exemplo" hoje; "Abrir o exemplo" (banco separado boiforte-exemplo) quando o PR do exemplo no primeiro acesso entrar
+      await pV.getByRole('button', { name: /^(Carregar|Abrir o) exemplo$/ }).click();
+      await pV.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
+      const notas = path.join(__dirname, '..', 'src', '__notas__');
+      const idDoLote = (nome) => pV.evaluate((n) => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.find((l) => l.nome === n).id); }; }), nome);
+      const vendasDoLote = (id) => pV.evaluate((i) => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('vendas').objectStore('vendas').getAll(); t.onsuccess = () => ok(t.result.filter((v) => v.loteId === i)); }; }), id);
+      const novoLote = async (nome, cab, peso) => {
+        await pV.goto(URL + '#/lotes');
+        await pV.goto(URL + '#/lotes/novo');
+        await pV.locator('input[name=nome]').fill(nome);
+        await pV.locator('input[name=qtd]').fill(String(cab));
+        await pV.locator('input[type=date]').first().fill('2026-06-01');
+        await pV.locator('input[name=pesoEntrada]').fill(String(peso));
+        await pV.getByRole('button', { name: 'Salvar lote' }).click();
+        await pV.getByRole('heading', { name: nome }).waitFor();
+        return idDoLote(nome);
+      };
+      const campo = (n) => pV.locator(`input[name=${n}]`).inputValue();
+      const liquido = async () => (/Líquido: (R\$\s[\d.,]+)/.exec(await pV.locator('main').innerText()) || [])[1] || '';
+
+      // nota do frigorífico (nota de entrada dele), em arroba: 20 cabeças, e o lote só tem 18
+      const gordo = await novoLote('Boi gordo NF', 18, 420);
+      await pV.goto(URL + '#/lotes/' + gordo + '?aba=dinheiro&acao=venda');
+      await pV.getByRole('button', { name: /Importar Nota de Venda/ }).waitFor();
+      await pV.screenshot({ path: path.join(FOTOS, '45-venda-importar-nota.png'), fullPage: true });
+      await pV.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-venda-arroba.pdf'));
+      await pV.getByTestId('resumoNotaVenda').waitFor({ timeout: 20000 });
+      confere(await campo('saidaCab') === '20' && await campo('saidaPreco') === '310' && await campo('saidaArrobas') === '412,35', `nota em arroba: 20 cabeças, 412,35 @ a R$ 310 (${await campo('saidaCab')} cab, ${await campo('saidaArrobas')} @, R$ ${await campo('saidaPreco')})`);
+      confere(await campo('saidaPeso') === '596', `peso vivo de saída pelo peso da nota: 11.920 kg ÷ 20 = 596 kg (${await campo('saidaPeso')})`);
+      confere(await campo('saidaOutros') === '1917,43', `Funrural + RAT + SENAR da nota nos descontos: R$ 1.917,43 (${await campo('saidaOutros')})`);
+      confere(await campo('saidaComprador') === 'FRIGORIFICO BOI BOM LTDA', 'comprador = o frigorífico que emitiu a nota de entrada');
+      confere(await pV.locator('input[name=saidaData]').inputValue() === '2026-12-09', 'data da venda = data da saída da nota');
+      confere(await pV.locator('input[name=saidaRend]').count() === 0 && /51,9%/.test(await pV.getByTestId('rendimentoDaNota').innerText()), 'com as @ da nota, o rendimento sai da conta (412,35 @ × 15 ÷ 20 ÷ 596 kg = 51,9%)');
+      await pV.locator('input[name=saidaComissao]').fill('0');
+      confere(await liquido() === 'R$\u00a0125.911,07', `líquido = 127.828,50 da nota − 1.917,43 de descontos (${await liquido()})`);
+      confere(await pV.getByTestId('notaCabecasDemais').isVisible(), 'nota com 20 cabeças num lote de 18: avisa');
+      await pV.screenshot({ path: path.join(FOTOS, '46-venda-nota-arroba.png'), fullPage: true });
+      await pV.getByTestId('usarCabecasDoLote').click();
+      await pV.getByTestId('notaParte').waitFor();
+      confere(await campo('saidaCab') === '18' && await campo('saidaArrobas') === '371,12' && await campo('saidaOutros') === '1725,69', `só as 18 do lote: @ e descontos proporcionais (${await campo('saidaArrobas')} @, R$ ${await campo('saidaOutros')})`);
+      // 371,115 @ × 310 = 115.045,65 − 1.725,687 = 113.319,96
+      confere(await liquido() === 'R$\u00a0113.319,96', `líquido das 18 cabeças (${await liquido()})`);
+      confere(await pV.getByTestId('vendaDiferenteNota').count() === 0, 'a venda continua batendo com a nota');
+      await pV.getByTestId('resumoNotaVenda').screenshot({ path: path.join(FOTOS, '47-venda-nota-quadro.png') });
+      await pV.getByRole('button', { name: 'Salvar', exact: true }).click();
+      await pV.getByRole('heading', { name: 'Saídas' }).waitFor();
+      confere(await pV.getByText(/FRIGORIFICO BOI BOM LTDA · NF 98765/).count() > 0, 'saídas mostram o comprador e o número da nota');
+      const [vg] = await vendasDoLote(gordo);
+      confere(vg && vg.valorBruto === 115045.65 && vg.valorLiquido === 113319.96 && vg.modo === 'arroba' && vg.preco === 310, `venda gravada igual à nota (${vg && [vg.valorBruto, vg.valorLiquido, vg.modo, vg.preco].join(' · ')})`);
+      confere(vg && /^Venda pela NF 98765 série 1 de 09\/12\/2026\..*Chave: 50261233444555000177550010000987651876543215/.test(vg.obs), 'número, comprador e chave da nota guardados na venda');
+      await pV.screenshot({ path: path.join(FOTOS, '48-venda-nota-salva.png'), fullPage: true });
+
+      // nota do produtor (XML), por cabeça, com o Funrural no XML
+      const garrotes = await novoLote('Garrotes NF', 30, 250);
+      await pV.goto(URL + '#/lotes/' + garrotes + '?aba=dinheiro&acao=venda');
+      await pV.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-venda-cabeca.xml'));
+      await pV.getByTestId('resumoNotaVenda').waitFor({ timeout: 20000 });
+      confere((await pV.getByRole('radio', { name: 'Por cabeça' }).getAttribute('aria-checked')) === 'true', 'nota por cabeça: venda por cabeça');
+      confere(await campo('saidaCab') === '25' && await campo('saidaPreco') === '4200' && await campo('saidaPeso') === '375', `25 cabeças a R$ 4.200, 375 kg (${await campo('saidaCab')} · ${await campo('saidaPreco')} · ${await campo('saidaPeso')})`);
+      confere(await campo('saidaOutros') === '1575' && await campo('saidaComprador') === 'AGROPECUARIA SANTA FE LTDA', 'Funrural do XML e comprador = destinatário da nota');
+      await pV.locator('input[name=saidaComissao]').fill('0');
+      confere(await liquido() === 'R$\u00a0103.425,00', `líquido = 105.000 − 1.575 (${await liquido()})`);
+      // trocar para arroba: o preço da @ muda e o valor continua o da nota
+      await pV.getByRole('radio', { name: 'Por arroba' }).click();
+      confere(await liquido() === 'R$\u00a0103.425,00' && await pV.getByTestId('vendaDiferenteNota').count() === 0, `por arroba, o valor continua o da nota (${await liquido()})`);
+      await pV.getByRole('radio', { name: 'Por cabeça' }).click();
+      await pV.screenshot({ path: path.join(FOTOS, '49-venda-nota-cabeca.png'), fullPage: true });
+      await pV.getByRole('button', { name: 'Salvar', exact: true }).click();
+      await pV.getByRole('heading', { name: 'Saídas' }).waitFor();
+      const [vc] = await vendasDoLote(garrotes);
+      confere(vc && vc.valorBruto === 105000 && vc.valorLiquido === 103425 && vc.outros === 1575 && vc.data === '2026-12-12', `venda por cabeça gravada (${vc && [vc.valorBruto, vc.valorLiquido, vc.outros, vc.data].join(' · ')})`);
+
+      // a nota do frigorífico de novo, em outro lote: avisa que já foi lançada
+      await pV.getByRole('button', { name: 'Venda ou morte' }).click();
+      await pV.getByTestId('arquivoNota').setInputFiles(path.join(notas, 'nota-venda-arroba.pdf'));
+      await pV.getByTestId('notaVendaRepetida').waitFor({ timeout: 20000 });
+      confere((await pV.getByTestId('notaVendaRepetida').innerText()).includes('Boi gordo NF'), 'nota já lançada: avisa em qual lote');
+      await pV.getByTestId('resumoNotaVenda').screenshot({ path: path.join(FOTOS, '50-venda-nota-repetida.png') });
+      // digitar sem a nota: volta o campo do rendimento
+      await pV.getByTestId('digitarSemNota').click();
+      await pV.getByTestId('resumoNotaVenda').waitFor({ state: 'detached' });
+      confere(await campo('saidaRend') === '51,89', `sem a nota, o rendimento volta a ser digitado, com o da nota (${await campo('saidaRend')})`);
+      await ctxV.close();
+    }
+
     console.log('24. BoiForteApp Consultor: pergunta falada, resposta na tela e limites');
     if (nuvemNoBuild) {
       const ctx4 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
@@ -1551,10 +1675,10 @@ function confere(cond, msg) {
       await p4.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('33333333-3333-4333-8333-333333333333', 'consultor@exemplo.com'));
       await p4.reload();
       await p4.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p4.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p4.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p4.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       // Celular ligado a uma fazenda Pro (de mentira).
-      await p4.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '44444444-4444-4444-8444-444444444444', nome: 'Fazenda Teste', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
+      await p4.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '44444444-4444-4444-8444-444444444444', nome: 'Fazenda Teste', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
       await p4.goto(URL + '#/mais');
       await p4.getByTestId('menu-consultor').click();
       await p4.getByRole('heading', { name: 'BoiForteApp Consultor' }).waitFor();
@@ -1608,7 +1732,7 @@ function confere(cond, msg) {
       await p5.goto(URL);
       if (nuvemNoBuild) { await p5.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('55555555-5555-4555-8555-555555555555', 'dono@exemplo.com')); await p5.reload(); }
       await p5.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p5.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p5.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p5.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       // fases: só Cria, RIP, TIP e Confinamento (Recria e Engorda a pasto saíram)
       await p5.goto(URL + '#/lotes/novo');
@@ -1756,7 +1880,7 @@ function confere(cond, msg) {
       await p6.goto(URL);
       if (nuvemNoBuild) { await p6.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('66666666-6666-4666-8666-666666666666', 'dono@exemplo.com')); await p6.reload(); }
       await p6.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p6.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p6.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p6.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
 
       // Núcleo de confinamento com sódio e monensina, digitados como no rótulo
@@ -1874,7 +1998,7 @@ function confere(cond, msg) {
       await p7.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('55555555-5555-4555-8555-555555555555', 'galeria@exemplo.com'));
       await p7.reload();
       await p7.getByRole('link', { name: 'Menu', exact: true }).waitFor();
-      await p7.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '66666666-6666-4666-8666-666666666666', nome: 'Fazenda Galeria', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
+      await p7.evaluate(() => new Promise((ok, falha) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const tx = r.result.transaction('sincEstado', 'readwrite'); tx.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '66666666-6666-4666-8666-666666666666', nome: 'Fazenda Galeria', papel: 'dono' } }); tx.oncomplete = () => ok(); tx.onerror = falha; }; }));
       await p7.goto(URL + '#/nutricao/ingrediente/novo');
       const botaoGaleria = p7.getByRole('button', { name: /Escolher foto da galeria/ });
       await botaoGaleria.waitFor();
@@ -1913,7 +2037,7 @@ function confere(cond, msg) {
       await p7.goto(URL);
       if (nuvemNoBuild) { await p7.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('77777777-7777-4777-8777-777777777777', 'dono@exemplo.com')); await p7.reload(); }
       await p7.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p7.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p7.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p7.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       await p7.goto(URL + '#/lotes');
       // Espera a tela Lotes: logo depois do exemplo o Início ainda pode estar na tela, com avisos que também citam o lote
@@ -1976,7 +2100,7 @@ function confere(cond, msg) {
       await p8.goto(URL);
       if (nuvemNoBuild) { await p8.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('88888888-8888-4888-8888-888888888888', 'dono@exemplo.com')); await p8.reload(); }
       await p8.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p8.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p8.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p8.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
       // link cortado ou digitado errado: antes o app inteiro sumia (tela branca, sem a barra de baixo)
       for (const [rota, texto] of [['lotes/abc', 'Lote não encontrado.'], ['lotes/abc/fase', 'Lote não encontrado.'], ['pasto/piquete/abc', 'Piquete não encontrado.'], ['rastreabilidade/gta/abc', 'GTA não encontrada.']]) {
@@ -2013,7 +2137,7 @@ function confere(cond, msg) {
       await p8.goto(URL + '#/nutricao');
       await p8.getByRole('heading', { name: 'Nutrição' }).waitFor();
       const fid = await p8.evaluate(async () => {
-        const d = await new Promise((ok, f) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => ok(r.result); r.onerror = f; });
+        const d = await new Promise((ok, f) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => ok(r.result); r.onerror = f; });
         const ings = await new Promise((ok) => { const q = d.transaction('ingredientes').objectStore('ingredientes').getAll(); q.onsuccess = () => ok(q.result); });
         const f = { gid: crypto.randomUUID(), nome: 'Batida de 2 t', tipo: 'confinamento', fase: 'tip', unidade: 'kg', modo: 'batida', consumoPctPV: 0.022,
           itens: [{ ingredienteId: ings[0].id, qtd: 1400 }, { ingredienteId: ings[1].id, qtd: 600 }], criadoEm: Date.now() };
@@ -2022,12 +2146,14 @@ function confere(cond, msg) {
       await p8.goto(URL + '#/nutricao/formula/' + fid);
       await p8.reload();
       await p8.locator('main input').nth(1).waitFor();
-      const qtdCampo = await p8.locator('main input').nth(1).inputValue();
+      // a fórmula chega do banco logo depois que a tela abre: espera o campo ser preenchido (sem waitForFunction: CSP)
+      let qtdCampo = '';
+      for (let i = 0; i < 40 && !(qtdCampo = await p8.locator('main input').nth(1).inputValue()); i++) await p8.waitForTimeout(100);
       confere(qtdCampo === '1400', `fórmula em kg abre com 1400 no campo (${qtdCampo})`);
       await p8.getByRole('button', { name: /Salvar/ }).first().click();
       await p8.getByText('Fórmula salva').first().waitFor({ timeout: 8000 }).catch(() => {});
       const itens = await p8.evaluate(async (id) => {
-        const d = await new Promise((ok, f) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => ok(r.result); r.onerror = f; });
+        const d = await new Promise((ok, f) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => ok(r.result); r.onerror = f; });
         return await new Promise((ok) => { const q = d.transaction('formulas').objectStore('formulas').get(id); q.onsuccess = () => ok(q.result.itens.map((i) => i.qtd)); });
       }, fid);
       confere(itens[0] === 1400 && itens[1] === 600, `salvar sem mexer mantém 1400 kg e 600 kg (${itens.join(' e ')})`);
@@ -2045,9 +2171,9 @@ function confere(cond, msg) {
       await p9.goto(URL);
       if (nuvemNoBuild) { await p9.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('99999999-9999-4999-8999-999999999999', 'dono@exemplo.com')); await p9.reload(); }
       await p9.getByRole('link', { name: 'Menu', exact: true }).click();
-      await p9.getByRole('button', { name: 'Carregar exemplo' }).click();
+      await p9.getByRole('button', { name: 'Abrir o exemplo' }).click();
       await p9.getByText('Macho — 1º lote', { exact: true }).first().waitFor();
-      const machos = await p9.evaluate(() => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.find((l) => l.nome.startsWith('Macho')).id); }; }));
+      const machos = await p9.evaluate(() => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('lotes').objectStore('lotes').getAll(); t.onsuccess = () => ok(t.result.find((l) => l.nome.startsWith('Macho')).id); }; }));
       await p9.goto(URL + '#/lotes/' + machos);
       await p9.getByTestId('acrescentarAnimais').click();
       await p9.getByRole('heading', { name: 'Acrescentar animais' }).waitFor();
@@ -2068,7 +2194,7 @@ function confere(cond, msg) {
       confere(await p9.getByTestId('grupo-comeco').count() === 1 && await p9.getByTestId('grupo-novo').count() === 1, 'antes × depois: os 30 do começo e os 10 novos, cada um com o custo por cabeça');
       confere((await p9.getByTestId('grupo-novo').innerText()).match(/compra R\$\s2\.850/) != null, 'compra por cabeça dos novos: (28.000 + 500) ÷ 10');
       confere((await p9.getByTestId('diasArroba').innerText()) !== 'Sem ganho', 'o peso mais leve dos novos não vira perda de peso no GMD');
-      const pes = await p9.evaluate((id) => new Promise((ok) => { const r = indexedDB.open('boiforte'); r.onsuccess = () => { const t = r.result.transaction('pesagens').objectStore('pesagens').getAll(); t.onsuccess = () => ok(t.result.filter((x) => x.loteId === id && (x.obs || '').startsWith('Entrada de 10'))); }; }), machos);
+      const pes = await p9.evaluate((id) => new Promise((ok) => { const r = indexedDB.open(localStorage.getItem('boiforte-modo-exemplo') === '1' ? 'boiforte-exemplo' : 'boiforte'); r.onsuccess = () => { const t = r.result.transaction('pesagens').objectStore('pesagens').getAll(); t.onsuccess = () => ok(t.result.filter((x) => x.loteId === id && (x.obs || '').startsWith('Entrada de 10'))); }; }), machos);
       confere(pes.length === 1 && pes[0].qtdPesada === 40, 'pesagem do lote juntado gravada com 40 cabeças');
       await p9.getByTestId('entradasDoLote').scrollIntoViewIfNeeded();
       await p9.screenshot({ path: path.join(FOTOS, '42-lote-com-entrada.png'), fullPage: true });
@@ -2259,11 +2385,17 @@ function confere(cond, msg) {
       await po.locator('header.topo h1').waitFor();
       await po.waitForTimeout(1500);
       confere(!(await po.getByTestId('oferecerFazenda').count()), '"Agora não": não pergunta de novo neste celular');
+      confere(!(await po.getByTestId('perguntarExemplo').count()), 'conta com fazenda na nuvem: não pergunta do exemplo (oferece a fazenda)');
       // celular com dados: não pergunta (nada daqui é trocado)
       await po.evaluate(() => localStorage.removeItem('boiforte-oferta-fazenda'));
-      await po.getByRole('link', { name: 'Menu', exact: true }).click();
-      await po.getByRole('button', { name: 'Carregar exemplo' }).click();
-      await po.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
+      await po.evaluate(() => new Promise((ok, falha) => {
+        const r = indexedDB.open('boiforte');
+        r.onsuccess = () => {
+          const t = r.result.transaction('propriedades', 'readwrite');
+          t.objectStore('propriedades').add({ gid: crypto.randomUUID(), nome: 'Sítio do celular', criadoEm: Date.now() });
+          t.oncomplete = () => { r.result.close(); ok(); }; t.onerror = () => falha(t.error);
+        };
+      }));
       await po.reload();
       await po.locator('header.topo h1').waitFor();
       await po.waitForTimeout(1500);
@@ -2413,6 +2545,12 @@ function confere(cond, msg) {
       // a lista do Menu só aparece depois de ler o papel da pessoa, que pode vir depois do cartão
       const itemAdmin = await pa.getByTestId('menu-admin').waitFor({ timeout: 10000 }).then(() => true, () => false);
       confere(itemAdmin && await pa.getByTestId('menu-admin').count() === 1, 'administrador: Painel do administrador no Menu (cartão no alto e item em Conta, equipe e dados)');
+      // e no quadro da conta (botão redondo do topo), junto de Assinatura e Meus dados (pedido do Luiz, 21/12/2026)
+      await pa.getByRole('button', { name: /^Perfil de/ }).click();
+      const noPerfil = await pa.getByTestId('perfilAdmin').waitFor({ timeout: 10000 }).then(() => true, () => false);
+      confere(noPerfil && await pa.getByTestId('perfilAdmin').getAttribute('href') === '#/admin', 'administrador: botão Painel do administrador no quadro da conta, junto de Assinatura e Meus dados');
+      await pa.locator('.perfil').screenshot({ path: printAdm('4-botao-no-quadro-da-conta.png') });
+      await pa.locator('.perfil').getByRole('button', { name: 'Fechar' }).click();
       await pa.getByTestId('cartaoAdmin').click();
       await pa.getByTestId('resumoAdmin').waitFor({ timeout: 10000 });
       const resumoTxt = await pa.getByTestId('resumoAdmin').innerText();
@@ -2467,12 +2605,137 @@ function confere(cond, msg) {
       await pn.getByTestId('menu-privacidade').waitFor({ timeout: 10000 }); // a lista do Menu já apareceu (o admin viria logo antes)
       await pn.waitForTimeout(800);
       confere(await pn.getByTestId('cartaoAdmin').count() === 0 && await pn.getByTestId('menu-admin').count() === 0, 'quem não é administrador não vê o painel no Menu');
+      await pn.getByRole('button', { name: /^Perfil de/ }).click();
+      await pn.locator('.perfil').getByText('Meus dados').waitFor();
+      await pn.waitForTimeout(800);
+      confere(await pn.getByTestId('perfilAdmin').count() === 0, 'nem no quadro da conta');
+      await pn.locator('.perfil').getByRole('button', { name: 'Fechar' }).click();
       await pn.goto(URL + '#/admin');
       await pn.getByTestId('erroAdmin').waitFor({ timeout: 10000 });
       confere((await pn.getByTestId('erroAdmin').innerText()).includes('só do administrador'), 'abrindo o endereço direto, o servidor recusa e a tela explica');
       confere(await pn.getByTestId('resumoAdmin').count() === 0, 'e nenhuma conta aparece');
       await pn.screenshot({ path: printAdm('3-quem-nao-e-administrador.png') });
       await cn.close();
+    }
+
+    // 35. Exemplo pronto no primeiro acesso (pedido do Luiz, 20/12/2026): pergunta, abre separado dos dados de verdade, sai e apaga
+    if (nuvemNoBuild) {
+      console.log('35. Primeiro acesso: pergunta se quer abrir um exemplo pronto; o exemplo fica separado e sai com um toque');
+      const jsonEx = (body) => (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+      // conta nova (nenhuma fazenda na nuvem), já entrou e aceitou os termos; o resto do servidor fica fora do ar
+      const celularNovo = async (id, email) => {
+        const c = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+        await c.route(/supabase\.co/, (r) => (r.request().method() === 'OPTIONS'
+          ? r.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS' } })
+          : r.abort()));
+        await c.route(/\/rest\/v1\/rpc\/tenho_senha/, jsonEx(true));
+        await c.route(/\/rest\/v1\/rpc\/minhas_fazendas/, jsonEx([]));
+        await c.addInitScript(([v, usuario, versao]) => {
+          if (localStorage.getItem('boiforte-sessao')) return;
+          localStorage.setItem('boiforte-sessao', v);
+          localStorage.setItem('boiforte-termos-aceitos', JSON.stringify([{ usuario, versao, em: new Date().toISOString(), enviado: true }]));
+        }, [sessaoFalsa(id, email), id, VERSAO_LEGAL]);
+        const p = await c.newPage();
+        p.on('pageerror', (e) => erros.push(e.message));
+        p.on('dialog', (d) => d.accept());
+        return [c, p];
+      };
+      // quantas fazendas há no banco de verdade e no do exemplo (fecha a conexão: senão o app não consegue apagar o exemplo)
+      const contarFazendas = (pg) => pg.evaluate(async () => {
+        const contar = (nome) => new Promise((ok) => {
+          const r = indexedDB.open(nome);
+          r.onsuccess = () => {
+            const d = r.result;
+            if (!d.objectStoreNames.contains('propriedades')) { d.close(); return ok(0); }
+            const q = d.transaction('propriedades').objectStore('propriedades').count();
+            q.onsuccess = () => { d.close(); ok(q.result); };
+          };
+        });
+        const nomes = (await indexedDB.databases()).map((d) => d.name);
+        return { verdade: await contar('boiforte'), exemplo: nomes.includes('boiforte-exemplo') ? await contar('boiforte-exemplo') : null };
+      });
+      const sairDoExemplo = async (pg) => {
+        await pg.getByTestId('faixaExemplo').getByRole('button', { name: 'Sair do exemplo' }).click();
+        await pg.getByTestId('sairDoExemplo').waitFor();
+      };
+
+      let [ce, pe] = await celularNovo('34343434-3434-4434-8434-343434343434', 'novo@exemplo.com');
+      await pe.goto(URL);
+      const pergunta = pe.getByTestId('perguntarExemplo');
+      await pergunta.waitFor({ timeout: 10000 });
+      const txtPergunta = await pergunta.innerText();
+      confere(/exemplo pronto/.test(txtPergunta) && /fica separado/.test(txtPergunta) && /nem vai para a nuvem/.test(txtPergunta), 'primeiro acesso: pergunta se quer abrir um exemplo pronto e explica que ele fica separado');
+      await pe.screenshot({ path: path.join(FOTOS, 'exemplo-1-pergunta.png') });
+      await pergunta.getByRole('button', { name: 'Sim, abrir o exemplo' }).click();
+      await pe.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor({ timeout: 30000 });
+      await pe.getByTestId('faixaExemplo').waitFor();
+      confere(/Você está no exemplo/.test(await pe.getByTestId('faixaExemplo').innerText()), '"Sim": abre a fazenda de exemplo, com a faixa "Você está no exemplo" no alto da tela');
+      await pe.getByText('Exemplo carregado.').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+      await pe.screenshot({ path: path.join(FOTOS, 'exemplo-2-no-exemplo.png') });
+      let bancos = await contarFazendas(pe);
+      confere(bancos.verdade === 0 && bancos.exemplo === 1, `o exemplo fica num banco separado (fazendas: de verdade ${bancos.verdade}, exemplo ${bancos.exemplo})`);
+      // no exemplo a nuvem fica desligada e a cópia de segurança não mexe nos dados de verdade
+      await pe.goto(URL + '#/nuvem');
+      await pe.getByTestId('nuvemNoExemplo').waitFor();
+      confere(!(await pe.getByRole('button', { name: 'Criar fazenda na nuvem' }).count()) && !(await pe.getByRole('button', { name: 'Entrar na equipe' }).count()),
+        'no exemplo: a nuvem fica desligada (nada do exemplo sobe para uma fazenda de verdade)');
+      await pe.screenshot({ path: path.join(FOTOS, 'exemplo-3-nuvem-desligada.png') });
+      await pe.goto(URL + '#/mais?ver=copia');
+      await pe.getByTestId('copiaNoExemplo').waitFor();
+      confere(!(await pe.getByRole('button', { name: 'Restaurar cópia' }).count()) && !(await pe.getByRole('button', { name: 'Apagar todos os dados' }).count()), 'no exemplo: sem restaurar cópia nem apagar todos os dados');
+      // a faixa fica no alto de outras telas também
+      await pe.goto(URL + '#/lotes');
+      await pe.getByTestId('faixaExemplo').waitFor();
+      confere(true, 'a faixa do exemplo aparece em outras telas (Lotes)');
+      // sair: pergunta antes e apaga o exemplo
+      await pe.goto(URL);
+      await sairDoExemplo(pe);
+      confere(/dados de verdade não mudam/.test(await pe.getByTestId('sairDoExemplo').innerText()), 'sair do exemplo: avisa que o exemplo é apagado e os dados de verdade não mudam');
+      await pe.screenshot({ path: path.join(FOTOS, 'exemplo-4-sair.png') });
+      await pe.getByTestId('confirmarSairDoExemplo').click();
+      await pe.getByText('Pronto, você saiu do exemplo. Agora é só cadastrar a sua fazenda.').waitFor({ timeout: 15000 });
+      await pe.getByRole('link', { name: /cadastrar minha fazenda/i }).waitFor();
+      confere(!(await pe.getByTestId('faixaExemplo').count()) && !(await pe.getByText('Fêmea — 4º lote', { exact: true }).count()), 'saiu do exemplo: volta para o app vazio, pronto para cadastrar a fazenda');
+      await pe.screenshot({ path: path.join(FOTOS, 'exemplo-5-saiu.png') });
+      bancos = await contarFazendas(pe);
+      confere(bancos.exemplo === null && bancos.verdade === 0, 'saiu do exemplo: o exemplo é apagado do celular');
+      // já respondeu: não pergunta de novo
+      await pe.reload();
+      await pe.getByRole('link', { name: /cadastrar minha fazenda/i }).waitFor();
+      await pe.waitForTimeout(1500);
+      confere(!(await pe.getByTestId('perguntarExemplo').count()), 'já respondeu: não pergunta de novo neste celular');
+      // quem já tem a fazenda de verdade pode abrir o exemplo pelo Menu: nada se mistura e a fazenda continua lá depois
+      await pe.getByRole('link', { name: /cadastrar minha fazenda/i }).click();
+      await pe.locator('input[name=fazendaNome]').fill('Sítio Real');
+      await pe.getByRole('button', { name: 'Salvar fazenda' }).click();
+      await pe.getByRole('heading', { name: 'Sítio Real' }).waitFor();
+      await pe.getByRole('link', { name: 'Menu', exact: true }).click();
+      await pe.getByTestId('menu-exemplo').click();
+      await pe.getByRole('button', { name: 'Abrir o exemplo' }).click();
+      await pe.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor({ timeout: 30000 });
+      await pe.goto(URL + '#/fazenda');
+      await pe.getByRole('heading', { name: 'Fazenda Exemplo' }).waitFor();
+      confere(!(await pe.getByText('Sítio Real').count()), 'pelo Menu: o exemplo abre sem a fazenda de verdade junto');
+      await pe.goto(URL);
+      await sairDoExemplo(pe);
+      await pe.getByTestId('confirmarSairDoExemplo').click();
+      await pe.getByText('Pronto, você saiu do exemplo. Seus dados estão aqui, do jeito que estavam.').waitFor({ timeout: 15000 });
+      await pe.getByRole('heading', { name: 'Sítio Real' }).waitFor();
+      bancos = await contarFazendas(pe);
+      confere(bancos.verdade === 1 && bancos.exemplo === null && !(await pe.getByText('Fêmea — 4º lote', { exact: true }).count()), 'saiu do exemplo: a fazenda de verdade está como estava e o exemplo sumiu');
+      await ce.close();
+
+      // "Agora não": fecha e não pergunta de novo
+      [ce, pe] = await celularNovo('35353535-3535-4535-8535-353535353535', 'outro.novo@exemplo.com');
+      await pe.goto(URL);
+      await pe.getByTestId('perguntarExemplo').getByRole('button', { name: 'Agora não' }).click();
+      await pe.getByRole('link', { name: /cadastrar minha fazenda/i }).waitFor();
+      confere(!(await pe.getByTestId('perguntarExemplo').count()) && !(await pe.getByTestId('faixaExemplo').count()), '"Agora não": fecha a pergunta e o app fica vazio para cadastrar a fazenda');
+      await pe.reload();
+      await pe.getByRole('link', { name: /cadastrar minha fazenda/i }).waitFor();
+      await pe.waitForTimeout(1500);
+      confere(!(await pe.getByTestId('perguntarExemplo').count()), '"Agora não": não pergunta de novo');
+      await ce.close();
     }
 
     // 36. Cobrança pela Asaas (pedido do Luiz, 20/12/2026): no começo do teste grátis cadastra a forma de pagamento (Básico de
@@ -2631,6 +2894,9 @@ function confere(cond, msg) {
       erros.splice(errosAntes); // a gravação recusada é esperada aqui
       confere(recusou, 'sem pagamento: lançar algo novo é recusado no celular, com o aviso');
       await pc.screenshot({ path: printCob('8-lancar-recusado.png') });
+      await pc.goto(URL + '#/mais');
+      await pc.getByTestId('faixaParada').waitFor({ timeout: 10000 });
+      confere(await pc.getByTestId('abrirExemplo').count() === 0, 'assinatura parada: o Menu não oferece "Abrir o exemplo" (o exemplo não vira jeito de usar sem pagar)');
       await cc.close();
 
       // 5) App da Play Store: nada de preço, forma de pagamento ou convite para pagar (regra das lojas)

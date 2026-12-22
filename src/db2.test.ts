@@ -5,15 +5,18 @@ import {
   registrarBatida, desfazerBatida, registrarFornecimento, desfazerFornecimento, ajustarEstoque, excluirFormula, excluirIngrediente,
   importarBackup, exportarBackup, lerArquivoBackup, excluirLote,
 } from './db';
+import { NUCLEO_EXEMPLO } from './ingredientesExemplo';
+import { temNucleoOuSalMineral } from './nutricao';
 
 let n = 0;
 beforeEach(async () => { usarBanco(new BoiForteDB('t2-' + n++)); });
 
 async function montar(modo: 'direto' | 'batida') {
   await garantirIngredientesPadrao();
+  const nucleo = await db.ingredientes.add({ ...NUCLEO_EXEMPLO, ativo: true, diasAlerta: 7, criadoEm: 0 }); // núcleo não vem pronto: o produtor cadastra o seu
   const ings = await db.ingredientes.toArray();
   const id = (p: string) => ings.find((i) => i.nome.startsWith(p))!.id!;
-  const milho = id('Milho'), soja = id('Farelo de soja'), nucleo = id('Núcleo TIP');
+  const milho = id('Milho'), soja = id('Farelo de soja');
   const formulaId = await db.formulas.add({ nome: 'RIP', tipo: 'rip', unidade: 'kg', modo, consumoPctPV: 0.007, itens: [{ ingredienteId: milho, qtd: 575 }, { ingredienteId: soja, qtd: 275 }, { ingredienteId: nucleo, qtd: 150 }], criadoEm: 0 });
   const pid = await db.propriedades.add({ nome: 'F', criadoEm: 0 });
   const loteId = await criarLote({ propriedadeId: pid, nome: 'Fêmeas', fase: 'rip', sexo: 'femea', controle: 'lote', qtdCabecas: 40, dataEntrada: '2026-10-01', formulaId }, 250);
@@ -28,6 +31,29 @@ describe('nutrição e estoque no banco', () => {
     await garantirIngredientesPadrao();
     expect(c).toBeGreaterThan(10);
     expect(await db.ingredientes.count()).toBe(0); // produtor apagou, não volta sozinho
+  });
+
+  it('app zerado não traz núcleo nem sal mineral pronto: cada fabricante tem o seu, o produtor cadastra (pedido do Luiz)', async () => {
+    await garantirIngredientesPadrao();
+    const ings = await db.ingredientes.toArray();
+    expect(ings.map((i) => i.nome)).toEqual(expect.arrayContaining(['Milho grão moído', 'Farelo de soja', 'Ureia pecuária', 'Sal comum (cloreto de sódio)']));
+    expect(ings.filter((i) => /n[uú]cleo|sal mineral|preencha pelo r[oó]tulo/i.test(i.nome))).toEqual([]);
+    expect(ings.filter((i) => i.categoria && i.categoria !== 'ingrediente')).toEqual([]);
+    expect(temNucleoOuSalMineral(ings)).toBe(false); // a Nutrição e a Nova fórmula mostram onde cadastrar
+    await db.ingredientes.add({ ...NUCLEO_EXEMPLO, ativo: true, diasAlerta: 7, criadoEm: 0 });
+    expect(temNucleoOuSalMineral(await db.ingredientes.toArray())).toBe(true); // cadastrou o seu: a dica some
+  });
+
+  it('quem já tinha o núcleo e o sal que vinham prontos continua com eles (nada é apagado)', async () => {
+    const antigos = [
+      { nome: 'Núcleo TIP (preencha pelo rótulo)', ms: 95, pb: 30, ndt: 20, ca: 8, p: 2.5, preco: 3.0 },
+      { nome: 'Sal mineral 80 (preencha pelo rótulo)', ms: 99, pb: 0, ndt: 0, ca: 15, p: 8, preco: 3.2 },
+    ];
+    await db.ingredientes.bulkAdd(antigos.map((i) => ({ ...i, ativo: true, diasAlerta: 7, criadoEm: 0 })));
+    await garantirIngredientesPadrao();
+    const nomes = (await db.ingredientes.toArray()).map((i) => i.nome);
+    expect(nomes).toEqual(antigos.map((i) => i.nome)); // não some nada e não entra nada por cima
+    expect(temNucleoOuSalMineral(antigos)).toBe(true); // cadastro antigo, sem o tipo, conta pelo nome
   });
 
   it('compra atualiza saldo e preço médio', async () => {
