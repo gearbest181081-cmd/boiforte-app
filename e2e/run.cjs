@@ -2096,6 +2096,79 @@ const sessaoFalsa = (id, email) => {
       await ctx7.close();
     }
 
+    console.log('28b. Revisão geral: venda por brinco, toque duplo, data futura, GPS em graus e o que o consultor vê');
+    {
+      const ctxR = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await ctxR.route(/supabase\.co/, (r) => r.abort());
+      const pr = await ctxR.newPage();
+      pr.on('pageerror', (e) => erros.push(e.message));
+      pr.on('dialog', (d) => d.accept());
+      await pr.goto(URL);
+      if (nuvemNoBuild) { await pr.evaluate((v) => localStorage.setItem('boiforte-sessao', v), sessaoFalsa('28282828-2828-4828-8828-282828282828', 'dono@exemplo.com')); await pr.reload(); }
+      await pr.getByRole('link', { name: 'Menu', exact: true }).click();
+      await pr.getByRole('button', { name: 'Abrir o exemplo' }).click();
+      await pr.getByText('Fêmea — 4º lote', { exact: true }).first().waitFor();
+      const doBanco = (tabela) => pr.evaluate((t) => new Promise((ok, falha) => {
+        const r = indexedDB.open('boiforte-exemplo');
+        r.onsuccess = () => { const q = r.result.transaction(t).objectStore(t).getAll(); q.onsuccess = () => { r.result.close(); ok(q.result); }; q.onerror = () => falha(q.error); };
+      }), tabela);
+      const femeas = (await doBanco('lotes')).find((l) => l.nome.startsWith('Fêmea'));
+
+      // Venda de 2 dos 8 animais, dizendo quais; o Salvar é tocado duas vezes seguidas (celular lento)
+      await pr.goto(URL + `#/lotes/${femeas.id}?aba=dinheiro&acao=venda`);
+      await pr.getByRole('button', { name: 'Marcar os brincos que saíram' }).click();
+      await pr.getByRole('checkbox', { name: '101', exact: true }).check();
+      await pr.getByRole('checkbox', { name: '102', exact: true }).check();
+      confere(await pr.locator('input[name=saidaCab]').inputValue() === '2', 'venda por brinco: marcar os brincos já conta as cabeças');
+      await pr.screenshot({ path: path.join(FOTOS, 'revisao-1-venda-por-brinco.png') });
+      await pr.getByRole('button', { name: 'Salvar', exact: true }).evaluate((b) => { b.click(); b.click(); });
+      await pr.locator('.toast', { hasText: 'Venda lançada.' }).waitFor();
+      await pr.waitForTimeout(600);
+      const vendasDoLote = (await doBanco('vendas')).filter((v) => v.loteId === femeas.id);
+      const depois = (await doBanco('lotes')).find((l) => l.id === femeas.id);
+      confere(vendasDoLote.length === 1 && depois.qtdCabecas === 6, `toque duplo no Salvar lança uma venda só (${vendasDoLote.length} venda, ${depois.qtdCabecas} cabeças no lote)`);
+      await pr.goto(URL + `#/pesar/${femeas.id}`);
+      await pr.getByLabel('Brinco 1', { exact: true }).waitFor();
+      confere(await pr.getByLabel('Brinco 1', { exact: true }).inputValue() === '103' && (await pr.getByTestId('contaPesados').innerText()).includes('0'), 'quem foi vendido sai da lista da pesagem');
+
+      // Pesagem com data que ainda não chegou
+      const amanha = await pr.evaluate(() => { const d = new Date(Date.now() + 864e5); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); });
+      await pr.getByLabel('Peso 1', { exact: true }).fill('260');
+      await pr.locator('input[name=pesagemData]').fill(amanha);
+      await pr.getByRole('button', { name: 'Salvar pesagem' }).click();
+      await pr.locator('.toast', { hasText: 'ainda não chegou' }).waitFor();
+      confere(await pr.getByLabel('Peso 1', { exact: true }).inputValue() === '260', 'pesagem com data futura é recusada e o peso digitado continua na tela');
+
+      // GPS em graus, minutos e segundos (como vem no CAR e no aparelho de GPS)
+      await pr.goto(URL + `#/fazenda/${femeas.propriedadeId}/documentos`);
+      await pr.locator('summary', { hasText: 'Digitar as coordenadas' }).click();
+      await pr.locator('input[name=lat]').fill('20°28\'11"S');
+      await pr.locator('input[name=lon]').fill('54°37\'12"W');
+      await pr.getByRole('button', { name: 'Salvar coordenadas' }).click();
+      await pr.getByTestId('sede').waitFor();
+      const sede = (await doBanco('propriedades')).find((x) => x.id === femeas.propriedadeId);
+      confere(Math.abs(sede.lat + 20.46972) < 0.001 && Math.abs(sede.lon + 54.62) < 0.001, `coordenada em graus, minutos e segundos é lida inteira (${sede.lat}; ${sede.lon})`);
+
+      // Consultor: só olha (o servidor também recusa; aqui é para ninguém digitar à toa)
+      await pr.evaluate(() => new Promise((ok, falha) => {
+        const r = indexedDB.open('boiforte-exemplo');
+        r.onsuccess = () => {
+          const t = r.result.transaction('sincEstado', 'readwrite');
+          t.objectStore('sincEstado').put({ chave: 'fazenda', valor: { id: '00000000-0000-4000-8000-000000000002', nome: 'Fazenda Exemplo', papel: 'consultor' } });
+          t.oncomplete = () => { r.result.close(); ok(); }; t.onerror = () => falha(t.error);
+        };
+      }));
+      await pr.goto(URL + '#/fazenda');
+      await pr.reload();
+      await pr.getByRole('heading', { name: 'Fazenda Exemplo' }).waitFor();
+      confere(!(await pr.getByRole('button', { name: 'Apagar fazenda' }).count()) && !(await pr.getByRole('button', { name: '+ Módulo' }).count()), 'consultor: a tela Fazenda não mostra apagar nem cadastrar');
+      await pr.goto(URL + '#/sanidade');
+      await pr.getByRole('heading', { name: 'Sanidade' }).first().waitFor();
+      await pr.waitForTimeout(500);
+      confere(!(await pr.getByTestId('sanLancar').count()), 'consultor: a Sanidade não mostra botão de lançar');
+      await ctxR.close();
+    }
+
     console.log('29. Endereço com número errado e gravação recusada: a pessoa sempre vê um aviso (nada de tela branca ou silêncio)');
     {
       const ctx8 = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
