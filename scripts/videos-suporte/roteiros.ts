@@ -192,7 +192,7 @@ export const ROTEIROS: Record<string, Roteiro> = {
       await g.tocar(page.getByTestId('faseFormula').getByRole('radio', { name: /^RIP/ }), 700);
       await g.escolher(page.locator('select[name=tipo]'), 'rip');
       await g.passo('ingredientes');
-      const receita: [string, string][] = [['Milho grão moído', '575'], ['Farelo de soja', '275'], ['Núcleo TIP (preencha pelo rótulo)', '150']];
+      const receita: [string, string][] = [['Milho grão moído', '575'], ['Farelo de soja', '275'], ['Núcleo RIP (exemplo)', '150']]; // núcleo da fazenda de exemplo (src/ingredientesExemplo.ts)
       for (let i = 0; i < receita.length; i++) {
         if (i > 0) await g.tocar(page.getByRole('button', { name: '+ Ingrediente' }), 500);
         await g.escolher(page.getByLabel(`Ingrediente ${i + 1}`, { exact: true }), receita[i][0]);

@@ -233,9 +233,7 @@ var INGREDIENTES_PADRAO = [
   { nome: "Silagem de milho", ms: 32, pb: 2.4, ndt: 21, ca: 0.08, p: 0.07, preco: 0.25, fb: 7, cobre: 1.5, manganes: 9, sodio: 5e-3, monensina: 0 },
   { nome: "Ureia pecu\xE1ria", ms: 98, pb: 281, ndt: 0, ca: 0, p: 0, preco: 4.5, ureia: true, fb: 0, cobre: 0, manganes: 0, sodio: 0, monensina: 0 },
   { nome: "Calc\xE1rio calc\xEDtico", ms: 100, pb: 0, ndt: 0, ca: 37, p: 0, preco: 0.4, fb: 0, cobre: 0, manganes: 0, sodio: 0.05, monensina: 0 },
-  { nome: "Sal comum (cloreto de s\xF3dio)", ms: 100, pb: 0, ndt: 0, ca: 0, p: 0, preco: 1, fb: 0, cobre: 0, manganes: 0, sodio: 39, monensina: 0 },
-  { nome: "N\xFAcleo TIP (preencha pelo r\xF3tulo)", ms: 95, pb: 30, ndt: 20, ca: 8, p: 2.5, preco: 3 },
-  { nome: "Sal mineral 80 (preencha pelo r\xF3tulo)", ms: 99, pb: 0, ndt: 0, ca: 15, p: 8, preco: 3.2 }
+  { nome: "Sal comum (cloreto de s\xF3dio)", ms: 100, pb: 0, ndt: 0, ca: 0, p: 0, preco: 1, fb: 0, cobre: 0, manganes: 0, sodio: 39, monensina: 0 }
 ];
 
 // src/estoque.ts

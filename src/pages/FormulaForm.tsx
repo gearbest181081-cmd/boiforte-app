@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirFormula, garantirIngredientesPadrao, lerConfig, salvarFormulaComPrecos } from '../db';
-import { batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, EB_REFERENCIA_CONFINAMENTO, eTerminacao, faseProvavel, FASES_FORMULA, kgCabDia, LISTA_FASES_FORMULA, maoDeObraKg, perfilDe, rendimentoGanhoPadrao, TIPOS, TIPOS_DA_FASE, type FaseFormula, type TipoFormula } from '../nutricao';
+import { batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, EB_REFERENCIA_CONFINAMENTO, eTerminacao, faseProvavel, FASES_FORMULA, kgCabDia, LISTA_FASES_FORMULA, maoDeObraKg, perfilDe, rendimentoGanhoPadrao, temNucleoOuSalMineral, TIPOS, TIPOS_DA_FASE, type FaseFormula, type TipoFormula } from '../nutricao';
 import { DIAS_ESCALA, referenciaDaFase } from '../sugestoesFormula';
 import { EscalaDaFormula, SugestoesFormula } from '../components/SugestoesFormula';
 import { fmtNum } from '../calc';
@@ -207,6 +207,12 @@ export function FormulaForm() {
             );
           })}
           <button className="btn sec pequeno" onClick={() => setLinhas((ls) => [...ls, { ingredienteId: 0, qtd: '' }])}>+ Ingrediente</button>
+          {/* Núcleo e sal mineral não vêm prontos (cada fabricante tem o seu): enquanto não houver nenhum, diz onde cadastrar.
+              Sem link de propósito: sair daqui perde a fórmula que ainda não foi salva. */}
+          {podeMudar && ingredientes && !temNucleoOuSalMineral(ingredientes) && (
+            <p className="mudo" style={{ fontSize: 14 }} data-testid="dicaNucleoFormula">Não achou o seu <b>núcleo ou sal mineral</b>? Eles não vêm prontos, porque cada fabricante tem o seu.
+              Salve a fórmula, cadastre o seu em <b>Ingredientes › + Novo ingrediente</b> e depois abra a fórmula de novo para pôr ele.</p>
+          )}
           {mudaPreco && <p className="mudo" style={{ fontSize: 14, marginBottom: 0 }}>Do lado da quantidade vai o <b>preço do kg</b> de cada insumo. Pagou diferente? Mude ali: o custo da ração já refaz a conta e, ao salvar, o preço novo fica no insumo (vale para as outras fórmulas também).</p>}
         </div>
 
