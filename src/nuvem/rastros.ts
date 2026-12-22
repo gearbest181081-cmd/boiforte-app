@@ -14,7 +14,7 @@ export const RASTROS_DA_CONTA = [
 export const FICAM_NO_APARELHO = [
   'boiforte-sessao', 'boiforte-conta-do-celular', 'boiforte-cadastrar-senha', 'boiforte-tem-senha', 'boiforte-termos-aceitos', 'boiforte-provedores',
   'boiforte-oferta-fazenda', 'boiforte-pergunta-exemplo', 'boiforte-modo-exemplo', 'boiforte-saiu-do-exemplo', 'boiforte-loja', 'boiforte-mic-usos',
-  'boiforte-galeria-ok', 'boiforte-aviso-instalar', 'boiforte-aviso-cookies', 'boiforte-ajuda-narrar', 'boiforte-abrir-perfil',
+  'boiforte-galeria-ok', 'boiforte-aviso-instalar', 'boiforte-aviso-cookies', 'boiforte-ajuda-som', 'boiforte-abrir-perfil',
 ] as const;
 /** Fotos do satélite dos piquetes (Cache do navegador). */
 export const CACHE_SATELITE = 'boiforte-satelite';

@@ -24,7 +24,10 @@ O que já está protegido:
 | Arquivo disfarçado (programa com nome de .pdf, .xml, planilha ou mapa) | O app decide o que o arquivo é pelos primeiros bytes (`src/tipoArquivo.ts`), não pelo nome nem pelo tipo que o celular informa. Programa e página da internet disfarçados são recusados em toda tela que recebe arquivo. |
 | PDF malicioso na nota fiscal anexada | Conferido em duas etapas (`src/pdfSeguro.ts`). **Antes de abrir**, pelos bytes: tamanho (até 15 MB), tipo real, arquivo completo, nada grudado depois do fim do PDF, e recusa JavaScript, ações que rodam sozinhas ao abrir (`/OpenAction` que não seja ir para uma página, `/AA`), abrir programa (`/Launch`), arquivo escondido dentro (`/EmbeddedFile`, anexos, programa do Windows), formulário XFA, vídeo/som/Flash, envio de dados (`/SubmitForm`, `/ImportData`), abrir outro arquivo (`/GoToR`, `/GoToE`), inclusive disfarçados com `#xx` no nome ou dentro de objetos compactados (`/ObjStm`, abertos com teto contra "bomba" de 64 MB); compactação incomum nesses objetos é tratada como disfarce. **Depois de aberto**, pelo próprio leitor (pdf.js): anexos, JavaScript do documento, das páginas e das anotações, ação automática, XFA, portfólio, anotação de arquivo ou mídia, e no máximo 60 páginas. O leitor abre sem JavaScript, sem XFA, sem `eval` e sem carregar as fontes do PDF no navegador. O PDF não sai do celular. Testes com PDFs perigosos de mentira em `src/pdfSeguro.test.ts`. |
 | XML malicioso na nota | Só XML de texto até 2 MB; recusa `DOCTYPE`/`ENTITY` (que "explodem" o arquivo), script e folha de estilo. A nota é lida por busca de texto, sem interpretador de XML. |
-| Foto ou áudio estranho vindo da nuvem | Antes de guardar no celular, o app confere pelos bytes que é JPEG ou um dos áudios que ele mesmo grava; o resto é descartado. Toda foto escolhida pela pessoa é redesenhada pelo app (o que estiver escondido nela fica para trás). |
+| Foto ou áudio estranho vindo da nuvem | Antes de guardar no celular, o app confere pelos bytes que é JPEG ou um dos áudios que ele mesmo grava; o resto é descartado. Toda foto escolhida pela pessoa é redesenhada pelo app (`src/imagem.ts`; o que estiver escondido nela, inclusive o lugar onde foi tirada, fica para trás). |
+| Mensagem técnica na tela | Nenhum erro do navegador, do banco do celular ou de biblioteca aparece cru: tudo passa por `mensagemDeErro` (`src/erros.ts`), que mostra só textos simples em português. Teste em `src/avisosDeErro.test.ts`. |
+| Dados de uma conta na mão de outra | Trocou de conta no mesmo celular, apagou todos os dados ou apagou a conta: além do banco, somem a conversa do Consultor, o WhatsApp do dono, o nome, a assinatura guardada e as fotos do satélite (`src/nuvem/rastros.ts`). Toda chave nova do `localStorage` tem que ser classificada ali; o teste `src/nuvem/rastros.test.ts` falha se esquecer. |
+| Microfone ligado sem querer | Ao sair da tela a gravação para e o microfone é desligado. |
 
 ### Tela de entrada (login)
 
@@ -34,6 +37,9 @@ A tela de entrada protege a **tela**, não os dados: quem protege os dados da nu
 a sessão em cada chamada. Os dados guardados no próprio celular não são criptografados.
 Se outra conta entrar no mesmo celular, o app não mostra os dados de quem usava antes: pede para apagá-los do celular
 ou voltar para a outra conta.
+
+O que o papel não deixa fazer (vaqueiro, consultor) também é recusado no próprio celular, com aviso na hora, e os botões
+somem da tela. Isso é só para não perder o que a pessoa digitou: quem decide continua sendo o servidor.
 
 ### Dependências
 
@@ -52,6 +58,7 @@ Os testes `src/nuvem/servidor.test.ts` sobem essas mesmas migrações e tentam f
 | Papel burlado (vaqueiro, consultor) | Conferido em cada registro enviado: vaqueiro só grava pesagem, trato, sanidade, animais, movimentos e a contagem de cabeças; consultor só lê. O vaqueiro não recebe as tabelas de dinheiro e, nas tabelas do trato, recebe os preços e custos zerados (preço de ingrediente, custo de estoque, de batida, de trato e o valor das compras) e não recebe o preço da @ nem outras configurações de dinheiro. O custo do trato que ele marca é calculado no servidor; o lançamento de vacina dele vira sempre despesa de sanidade com o valor da aplicação. A tabela de registros não pode ser lida direto pela API, só por `baixar_alteracoes`, que aplica esse filtro. |
 | Salário dos funcionários | A tabela de funcionários não vai para o vaqueiro (nem lida direto, nem por `baixar_alteracoes`) e ele não grava nela; consultor só lê. Dono e gerente cadastram, mas só o dono liga um funcionário a uma conta do app, e só a quem já é da equipe (uma conta por funcionário). Ninguém além do dono mexe no próprio cadastro, então ninguém aumenta o próprio salário. Toda gravação fica na auditoria (só o dono lê), com o salário de antes e de depois. Travas em `supabase/migrations/20261123160000_funcionarios.sql`. |
 | Dado inválido | As regras de `src/validar.ts` são geradas em SQL (`npm run gerar-sql`, conferido em teste) e validadas no banco: tipo, faixa, data, texto, listas; campos desconhecidos descartados. |
+| Dois celulares enviando ao mesmo tempo | Um envio por vez em cada fazenda (trava só da transação, `20261222120000_fila_de_envio.sql`): sem isso, um terceiro celular podia pular para sempre a mudança de quem estava com internet lenta. Teste em `src/nuvem/filaDeEnvio.servidor.test.ts`. |
 | Valor de dinheiro adulterado | Venda (bruto e líquido), compra do lote e custo da batida são recalculados no servidor; o app recebe o valor corrigido. |
 | Excesso de uso / força bruta | Limites contados no banco: envio 120/min (até 500 itens e 4 MB), fazendas 5/dia, convites 30/dia, tentar código de convite 10/hora, foto 30/dia; até 2 milhões de registros por fazenda. Códigos de convite de 10 caracteres, válidos por 7 dias e de uso único. |
 | Fazenda sem dono / exclusão acidental | O último dono não pode sair nem ser rebaixado; apagar a fazenda exige o nome exato. |
@@ -70,7 +77,7 @@ Os testes `src/nuvem/servidor.test.ts` sobem essas mesmas migrações e tentam f
 | WhatsApp do Dono | Tabela `whatsapp` sem acesso pela API (nem leitura): tudo por funções (`20261201120000_whatsapp.sql`). Só dono e gerente não pausados cadastram e recebem; saiu da equipe, o número sai junto; virou vaqueiro/consultor, para de receber. O número só recebe depois de confirmado com um código de 6 números mandado pelo próprio WhatsApp (sorteio seguro na função, só o hash sha256 fica no banco, vale 10 minutos e 5 tentativas; pedidos de código: 3 por hora e 8 por dia). O resumo é montado no servidor com os registros do banco (nunca com texto vindo do celular). Avisos na hora: das 7h às 20h, até 3 por dia, 2 horas entre eles, o mesmo aviso só depois de 7 dias; até 5 números por fazenda; teste: 3 por dia. Token da Meta só nos segredos do servidor; rodada agendada com cabeçalho secreto comparado em tempo constante. Testes em `src/nuvem/whatsapp.servidor.test.ts`. |
 | Painel do administrador | Quem é administrador fica na tabela `administradores`, que só o servidor muda (`definir_administrador`, SQL Editor ou chave de serviço); o app não lê nem grava nela. Toda função do painel (`admin_contas`, `admin_mudar_assinatura`) confere pela sessão, com e-mail confirmado, se quem chama é administrador; o app só pergunta (`sou_administrador`, que responde só sobre a própria conta) para mostrar o botão no Menu e no quadro da conta. A lista traz só o necessário para cobrar e atender (e-mail, nome, datas, assinatura, termos aceitos e, de cada fazenda, nome, papel, plano, equipe e fotos do mês): nada do rebanho, do dinheiro da fazenda nem IP. Mudar a assinatura confere cada campo (situação, plano, 0 a 48 pessoas a mais, valor, datas dentro do normal, contrato só pago e com o preço mês a mês) e usa `definir_assinatura` e `definir_plano`, com o histórico de sempre. Cada abertura da lista e cada mudança ficam em `registro_admin` (quem, quando, conta mexida, antes e depois), sem acesso pela API; limites de 120 listas e 60 mudanças por hora. Testes em `src/nuvem/admin.servidor.test.ts`. |
 | Cotações | Gravadas só pela função agendada (cabeçalho secreto comparado em tempo constante, chave de serviço); números fora da faixa plausível são descartados no banco. O app só lê. |
-| Página adulterada / scripts de fora | Content-Security-Policy: só scripts do próprio site; conexões só com o próprio site e o Supabase. |
+| Página adulterada / scripts de fora | Content-Security-Policy: só scripts do próprio site; conexões só com o próprio site e com o endereço do projeto no Supabase (antes valia qualquer endereço `*.supabase.co`). |
 | LGPD | Exportação pela cópia de segurança; "Apagar minha conta" apaga conta e fazendas só da pessoa (de verdade, fora da Lixeira), e apagar a fazenda da nuvem também. Ver `PRIVACIDADE.md`. |
 
 ## E-mail de primeiro acesso e convite da equipe
@@ -92,11 +99,17 @@ Os testes `src/nuvem/servidor.test.ts` sobem essas mesmas migrações e tentam f
   no servidor (seções acima). Copiar a tela não dá acesso aos dados de ninguém nem ao servidor.
 - **Código publicado sem o original:** o site publica só o código final, compactado, sem "source map" (o CI falha se aparecer um `.map`),
   com aviso de direitos autorais no topo de cada arquivo.
+- **O que aparece ao inspecionar o site (F12):** o código da tela compactado, o endereço do projeto no Supabase e a chave **pública** dele
+  (feita para ficar no app; sozinha não lê nem grava nada, `anon` não executa nenhuma função), o e-mail e o WhatsApp do suporte e o nome e
+  endereço do responsável (exigidos pelo Decreto 7.962/2013). Nenhum registro no console: o build tira `console.*` e `debugger`.
+  `scripts/conferirVazamento.mjs` olha todos os arquivos prontos antes de publicar e **para a publicação** se achar chave secreta, e-mail de
+  gente, registro no console ou o código original. Testes em `src/vazamento.test.ts`.
+- **Publicação:** no GitHub Actions, só a etapa que publica tem permissão de publicar; a etapa que instala pacotes e roda testes só lê.
 - **Licença:** `LICENSE` (todos os direitos reservados, Lei 9.609/1998) e `package.json` com `"license": "UNLICENSED"`.
 - **Repositório:** enquanto o repositório no GitHub for público, qualquer pessoa pode ver e baixar o código-fonte e o histórico (a licença
   proíbe usar, mas não impede de ver). Deixar o repositório privado fecha isso daqui para a frente; o GitHub Pages em repositório privado
   exige um plano pago do GitHub (ou outra hospedagem que publique de repositório privado). Nenhuma chave secreta está no repositório nem
-  no histórico (conferido em 14/12/2026): a chave do Supabase que vai no app é a pública, e o GitHub está com a busca de segredos ligada.
+  no histórico (conferido em 14/12/2026 e, commit por commit, em 22/12/2026): a chave do Supabase que vai no app é a pública, e o GitHub está com a busca de segredos ligada.
 
 ### Pendências conhecidas
 

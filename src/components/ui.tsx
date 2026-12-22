@@ -74,7 +74,8 @@ export { mensagemDeErro };
 // ---------- Botão de gravar ----------
 /**
  * Botão que grava. Toque duplo (comum em celular lento) não grava duas vezes: enquanto o primeiro toque ainda grava, e
- * por um instante depois, os outros não fazem nada. Usar em todo "Salvar" que cria registro.
+ * por um instante depois, os outros não fazem nada. Mexeu num campo (corrigiu o que faltava), o próximo toque já vale.
+ * Usar em todo "Salvar" que cria registro.
  */
 export function BotaoGravar({ aoGravar, className = 'btn', children, ...resto }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & { aoGravar: () => unknown }) {
   const ocupado = useRef(false);
@@ -82,7 +83,11 @@ export function BotaoGravar({ aoGravar, className = 'btn', children, ...resto }:
     if (ocupado.current) return;
     ocupado.current = true;
     try { await aoGravar(); }
-    finally { window.setTimeout(() => { ocupado.current = false; }, 400); }
+    finally {
+      const soltar = () => { ocupado.current = false; window.clearTimeout(espera); document.removeEventListener('input', soltar, true); };
+      const espera = window.setTimeout(soltar, 400);
+      document.addEventListener('input', soltar, true);
+    }
   };
   return <button type="button" {...resto} className={className} onClick={() => void tocar()}>{children}</button>;
 }
