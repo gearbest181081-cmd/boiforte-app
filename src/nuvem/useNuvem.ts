@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db';
+import { db, MODO_EXEMPLO } from '../db';
 import { armazemNuvem, nuvemConfigurada, transporteNuvem, usuarioAtual } from './cliente';
 import { fazendaLigada, sincronizar, type FazendaNuvem } from './sinc';
 import { limparFotosAntigas, sincronizarFotos } from '../anotacoes';
@@ -31,7 +31,8 @@ export function useEstadoNuvem(): EstadoNuvem | undefined {
 
 /** Roda uma sincronização e guarda o resultado para a tela mostrar. */
 export async function sincronizarAgora() {
-  if (!nuvemConfigurada() || !(await usuarioAtual())) return null;
+  // No exemplo (banco separado) nada sobe nem desce.
+  if (MODO_EXEMPLO || !nuvemConfigurada() || !(await usuarioAtual())) return null;
   await db.sincEstado.put({ chave: 'rodando', valor: true });
   try {
     const r = await sincronizar(transporteNuvem);
