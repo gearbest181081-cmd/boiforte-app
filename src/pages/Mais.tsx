@@ -9,7 +9,7 @@ import { apagarTodosOsDados, trocarPeloArquivo } from '../lixeira';
 import { desligarFazenda, fazendaLigada, mudancasSemEnviar } from '../nuvem/sinc';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { useSouAdmin } from '../nuvem/useAdmin';
-import { CampoNumero, mostrarDicaMicDeNovo, num, numReais, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoNumero, mostrarDicaMicDeNovo, num, numReais, Topo, useAviso } from '../components/ui';
 import { limparRastros, RASTROS_DA_FAZENDA } from '../nuvem/rastros';
 import { ERRO_SEM_ESPACO, semEspaco } from '../erros';
 
@@ -182,7 +182,7 @@ function Mercado() {
         <CampoNumero rotulo="Preço da @" valor={vA} aoMudar={setArroba} unidade="R$" nome="precoArroba" />
         <CampoNumero rotulo="Rendimento de carcaça" valor={vR} aoMudar={setRend} unidade="%" nome="rendimento" />
       </div>
-      <button className="btn sec pequeno" onClick={salvar}>Salvar</button>
+      <BotaoGravar className="btn sec pequeno" aoGravar={salvar}>Salvar</BotaoGravar>
     </div>
   );
 }
@@ -211,7 +211,7 @@ function ConfigFinanceira() {
         <CampoNumero rotulo="Juros do dinheiro" valor={vO} aoMudar={setOp} unidade="% ao mês" nome="oportunidadeMes" />
         <CampoNumero rotulo="Comissão de venda" valor={vC} aoMudar={setCom} unidade="%" nome="comissaoVenda" />
       </div>
-      <button className="btn sec pequeno" onClick={salvar}>Salvar</button>
+      <BotaoGravar className="btn sec pequeno" aoGravar={salvar}>Salvar</BotaoGravar>
     </div>
   );
 }

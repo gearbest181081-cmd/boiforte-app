@@ -5,7 +5,7 @@ import { db, type EntradaAnimais, type Lancamento, type Lote } from '../db';
 import { fmtData, fmtGmd, fmtKg } from '../calc';
 import { compraDaEntrada, desfazerEntrada, lancarCompraEntrada, nomeGrupo, nomePeriodo, NOTA_ANTES_DEPOIS, valorCompraEntrada } from '../entradas';
 import type { AntesDepois, CustoFase } from '../financeiro';
-import { CampoNumero, num, numReais, paraCampo, useAviso } from './ui';
+import { BotaoGravar, CampoNumero, num, numReais, paraCampo, useAviso } from './ui';
 import { rs } from '../pages/Nutricao';
 import { mensagemDeErro } from '../erros';
 
@@ -94,7 +94,7 @@ function FormCompraEntrada({ lote, e, compra, aoTerminar }: { lote: Lote; e: Ent
       <CampoNumero rotulo="Frete" valor={frete} aoMudar={setFrete} unidade="R$" nome="entradaCompraFrete" />
       <CampoNumero rotulo="NF + GTA" valor={nf} aoMudar={setNf} unidade="R$" nome="entradaCompraNf" />
       {c.precoCab > 0 && <p style={{ margin: 0 }}><b>Total: {rs(valorCompraEntrada(e.cabecas, c))}</b></p>}
-      <div className="botoes"><button className="btn pequeno" onClick={salvar}>Salvar compra</button><button className="btn sec pequeno" onClick={aoTerminar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar className="btn pequeno" aoGravar={salvar}>Salvar compra</BotaoGravar><button className="btn sec pequeno" onClick={aoTerminar}>Cancelar</button></div>
     </div>
   );
 }

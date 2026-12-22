@@ -9,7 +9,7 @@ import { documentoPassaporte, fmtSisbov, listaUe, montarPassaporte, situacaoUe, 
 import { numeroGta, outroLadoGta, sisbovValido, type AnimalId } from '../rastreabilidade';
 import { TIPOS_SANIDADE } from '../sanidade';
 import { compartilharArquivo, gerarPdf, linkWhatsApp } from '../exportar';
-import { CampoData, CampoEscolha, CampoTexto, Indicador, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoTexto, Indicador, Topo, useAviso } from '../components/ui';
 import { idadeDias, idadeTexto } from '../cria';
 import { usePapel } from '../nuvem/useNuvem';
 import { ErroValidacao } from '../validar';
@@ -309,7 +309,7 @@ function Identificacao({ a }: { a: AnimalId }) {
             <CampoData rotulo="Chegou na fazenda" valor={f.entrada} aoMudar={m('entrada')} nome="entradaPassaporte" dica="Só para animal comprado." />
           </div>
           <div className="botoes">
-            <button className="btn" onClick={salvar}>Salvar</button>
+            <BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar>
             <button className="btn sec" onClick={() => setAbrir(false)}>Cancelar</button>
           </div>
         </>}

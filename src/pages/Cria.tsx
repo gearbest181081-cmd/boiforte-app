@@ -10,7 +10,7 @@ import {
 } from '../cria';
 import { desfazerDesmama, lotacaoDaCria } from '../criaDb';
 import { fmtData, fmtKg, fmtNum, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoTexto, Entrada, Indicador, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoTexto, Entrada, Indicador, Opcoes, Topo, useAviso } from '../components/ui';
 import { BotaoFoto } from '../components/Foto';
 import { carregarTudo, custoCriaPeriodo } from '../hooks';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
@@ -208,7 +208,7 @@ function FormEstacao({ fechar, aviso }: { fechar: () => void; aviso: (m: string,
       <CampoEscolha rotulo="Como vai ser" nome="estMetodo" valor={metodo} aoMudar={(v) => setMetodo(v as typeof metodo)}>
         {Object.entries(METODOS_MONTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </CampoEscolha>
-      <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={fechar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec" onClick={fechar}>Cancelar</button></div>
     </div>
   );
 }

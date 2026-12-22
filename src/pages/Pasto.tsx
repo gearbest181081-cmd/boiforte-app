@@ -13,7 +13,7 @@ import { ErroValidacao } from '../validar';
 import { AreaDoModulo, PassouDaArea } from '../components/AreaModulo';
 import { aceitarPonto, areaHa, limparContorno, type Ponto } from '../pastoGeo';
 import { lerMapa, mesmoNome, type AreaMapa } from '../importarMapa';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, Indicador, num, Topo, useAviso, useOnline } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, Indicador, num, Topo, useAviso, useOnline } from '../components/ui';
 import { CapturaMidias, VerMidias } from '../components/Midias';
 import { ATRIBUICAO, enquadrar } from '../mapaSatelite';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
@@ -564,7 +564,7 @@ function EditarPiquete({ p, modulo, irmaos, fechar }: { p: Piquete; modulo?: Mod
       </div>
       <CampoNumero rotulo="Capim por cm de altura" valor={f.kg} aoMudar={set('kg')} unidade="kg MS/ha" nome="pqKg" dica={`Usado para estimar a massa de capim pela altura. Referência: ${alvos.kgMsCm}.`} />
       <div className="botoes">
-        <button className="btn" onClick={salvar}>Salvar</button>
+        <BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar>
         <button className="btn sec" onClick={fechar}>Cancelar</button>
         <button className="btn perigo pequeno" onClick={apagar}>Apagar piquete</button>
       </div>
@@ -691,7 +691,7 @@ export function MoverGado() {
         )}
 
         <div className="botoes">
-          <button className="btn largo" onClick={salvar} disabled={salvando} data-testid="salvarMover">{salvando ? 'Salvando…' : 'Salvar'}</button>
+          <BotaoGravar className="btn largo" aoGravar={salvar} disabled={salvando} data-testid="salvarMover">{salvando ? 'Salvando…' : 'Salvar'}</BotaoGravar>
         </div>
       </main>
     </>

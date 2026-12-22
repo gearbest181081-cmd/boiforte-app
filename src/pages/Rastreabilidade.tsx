@@ -7,7 +7,7 @@ import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { fmtData, hojeISO } from '../calc';
 import { cabecasGta, conferirRastreabilidade, fichaLote, FINALIDADES_GTA, notaRastreabilidade, type AnimalId, type ItemRastro } from '../rastreabilidade';
 import { compartilharArquivo, gerarPdf, linkWhatsApp } from '../exportar';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { sigla } from './Fazenda';
 import { usePapel } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
@@ -234,7 +234,7 @@ function FormGta({ gta, propInicial, props, lotes, podeMudar, aoSair, aviso }: {
           <CampoTexto rotulo="Observação" valor={f.obs} aoMudar={m('obs')} nome="gtaObs" multilinha />
           {podeMudar ? (
             <div className="botoes">
-              <button className="btn" onClick={salvar}>Salvar GTA</button>
+              <BotaoGravar aoGravar={salvar}>Salvar GTA</BotaoGravar>
               <button className="btn sec" onClick={aoSair}>Cancelar</button>
               {gta && <button className="btn perigo pequeno" onClick={apagar}>Apagar</button>}
             </div>

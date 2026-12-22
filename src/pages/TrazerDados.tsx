@@ -8,7 +8,7 @@ import { hojeISO } from '../calc';
 import { lerPlanilha, textoCel, type Aba, type Cel } from '../lerPlanilha';
 import {
   abaDaFicha, abasModelo, acharCabecalho, adivinharTipo, carregarExistentes, desfazerImportacao, fraseResumo, gravarPlano,
-  letraColuna, mapearColunas, montarPrevia, ORDEM_TIPOS, PESO_DIA, separarLinhas, TIPOS,
+  letraColuna, mapearColunas, montarPrevia, OBS_FICHA, ORDEM_TIPOS, PESO_DIA, separarLinhas, TIPOS,
   type FichaLida, type Importacao, type Mapa, type Opcoes, type TipoDado,
 } from '../trazerDados';
 import { compartilharArquivo, gerarXlsx } from '../exportar';
@@ -109,7 +109,7 @@ export function TrazerDados() {
     if (!previa || gravando) return;
     setGravando(true);
     try {
-      const r = await gravarPlano(previa.plano, propId, fonte?.deFoto ? 'Trazida da ficha de papel' : 'Trazida da planilha');
+      const r = await gravarPlano(previa.plano, propId, fonte?.deFoto ? OBS_FICHA : undefined);
       setFeito(r);
       window.scrollTo(0, 0);
     } catch (e) { aviso(mensagemDeErro(e), true); } finally { setGravando(false); }

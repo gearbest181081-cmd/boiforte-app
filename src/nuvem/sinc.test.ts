@@ -121,9 +121,15 @@ describe('sincronização entre celulares', () => {
     const lote = (await db.lotes.toArray()).find((l) => l.controle === 'lote' && !l.encerrado)!;
     await registrarFornecimento({ loteId: lote.id!, data: '2030-01-15', kgFornecido: 20, kgPrevisto: 20, cabecas: lote.qtdCabecas, pesoRef: 240 });
     await salvarEventoSanitario({ loteId: lote.id!, data: '2026-11-19', feito: true, tipo: 'vermifugo', produto: 'Ivermectina', qtdAnimais: 10, custo: 80 });
+    // venda e morte são do dono ou do gerente: o celular avisa na hora e não mexe em nada
+    await expect(registrarSaida(lote.id!, { data: '2026-11-19', tipo: 'morte', cabecas: 1 })).rejects.toThrow('Seu acesso não muda isto');
+    expect((await db.lotes.get(lote.id!))!.qtdCabecas).toBe(lote.qtdCabecas);
+    // app adulterado (se dizendo dono): o servidor recusa a venda/morte do mesmo jeito
+    await db.sincEstado.put({ chave: 'fazenda', valor: { ...faz, papel: 'dono' } });
     await registrarSaida(lote.id!, { data: '2026-11-19', tipo: 'morte', cabecas: 1 });
+    await db.sincEstado.put({ chave: 'fazenda', valor: { ...faz, papel: 'vaqueiro' } });
     const r2 = await sincronizar(transporte(caio));
-    expect(r2.erros.map((e) => e.tabela)).toEqual(['vendas']); // a baixa de cabeças no lote passa; a venda/morte, não
+    expect(r2.erros.map((e) => e.tabela)).toEqual(['vendas']);
     // o trato e a vacina chegaram no dono
     usarBanco(A);
     await sincronizar(transporte(ana));

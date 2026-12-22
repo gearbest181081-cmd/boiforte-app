@@ -132,7 +132,9 @@ function formatoEhData(codigo: string): boolean {
 }
 
 /** Número de série do Excel (dias desde 30/12/1899) em AAAA-MM-DD. */
-export function dataDoSerial(serial: number): string | null {
+export function dataDoSerial(serial: number, de1904 = false): string | null {
+  // Planilha feita no Excel antigo do Mac conta os dias desde 01/01/1904: 1462 dias a menos.
+  if (de1904) serial += 1462;
   if (!Number.isFinite(serial) || serial < 1 || serial > 2958465) return null;
   const d = new Date(Math.round((Math.floor(serial) - 25569) * 86400000));
   return d.toISOString().slice(0, 10);
@@ -183,6 +185,8 @@ export function lerXlsx(bytes: Uint8Array): Aba[] {
     return FORMATOS_DATA.has(id) || (formatos.has(id) && formatoEhData(formatos.get(id)!));
   });
 
+  const de1904 = /^(1|true)$/i.test(attr(/<workbookPr\b[^>]*>/.exec(wb)?.[0] ?? '', 'date1904') ?? '');
+
   // Abas na ordem do arquivo, pelo endereço das relações.
   const rels = new Map<string, string>();
   for (const m of txt('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b[^>]*>/g)) {
@@ -196,13 +200,13 @@ export function lerXlsx(bytes: Uint8Array): Aba[] {
     const rid = attr(m[0], 'r:id');
     const caminho = rid ? rels.get(rid) : undefined;
     if (!caminho || !arquivos[caminho]) continue;
-    abas.push({ nome, linhas: lerAba(new TextDecoder().decode(arquivos[caminho]), compartilhados, estiloData) });
+    abas.push({ nome, linhas: lerAba(new TextDecoder().decode(arquivos[caminho]), compartilhados, estiloData, de1904) });
   }
   if (!abas.length) throw new Error('Não achei nenhuma aba com dados nessa planilha.');
   return abas;
 }
 
-function lerAba(xml: string, compartilhados: string[], estiloData: boolean[]): Cel[][] {
+function lerAba(xml: string, compartilhados: string[], estiloData: boolean[], de1904: boolean): Cel[][] {
   const dados = /<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>/.exec(xml)?.[1] ?? '';
   const linhas: Cel[][] = [];
   let proxima = 0;
@@ -232,7 +236,7 @@ function lerAba(xml: string, compartilhados: string[], estiloData: boolean[]): C
       else if (v != null && v !== '') {
         const n = Number(v);
         if (Number.isFinite(n)) {
-          const d = estiloData[s] ? dataDoSerial(n) : null;
+          const d = estiloData[s] ? dataDoSerial(n, de1904) : null;
           valor = d ? { data: d } : n;
         }
       }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { db, excluirIngrediente } from '../db';
-import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
+import { AvisoNutricao, BotaoGravar, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { BotaoFoto } from '../components/Foto';
 import { useVeDinheiro } from '../nuvem/useNuvem';
@@ -154,7 +154,7 @@ export function IngredienteForm() {
           </>
         )}
         <CampoNumero rotulo="Avisar quando o estoque der para menos de" valor={v.diasAlerta} aoMudar={(x) => setV((s) => ({ ...s, diasAlerta: x }))} unidade="dias" />
-        <button className="btn largo" onClick={salvar}>Salvar ingrediente</button>
+        <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar ingrediente</BotaoGravar>
         {editando && <div className="botoes"><button className="btn perigo pequeno" onClick={apagar}>Apagar ingrediente</button></div>}
       </main>
     </>

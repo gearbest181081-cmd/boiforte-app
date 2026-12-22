@@ -7,7 +7,7 @@ import { CATEGORIAS_DESPESA, CATEGORIAS_RECEITA, drePeriodo, fluxoCaixa, folhaCo
 import { fmtData, hojeISO, somaDias } from '../calc';
 import { FASES, type Lote } from '../db';
 import { faseNaData, nomeCurtoFase, periodosDoLote } from '../fases';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, numReais, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { rs } from './Nutricao';
 import { usePapel } from '../nuvem/useNuvem';
 import { useAbaNoEndereco } from '../navegacao';
@@ -184,7 +184,7 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
             <div className="alerta atencao" data-testid="avisoDobro"><span className="ic">⚠️</span><div><b>Cuidado para não contar em dobro</b>
               Este lote já tem {tratosNaFase.length} trato{tratosNaFase.length === 1 ? '' : 's'} marcado{tratosNaFase.length === 1 ? '' : 's'} nessa fase ({rs(tratosNaFase.reduce((s, f) => s + f.custo, 0))}, de {fmtData(tratosNaFase.reduce((m, f) => (f.data < m ? f.data : m), tratosNaFase[0].data))} a {fmtData(tratosNaFase.reduce((m, f) => (f.data > m ? f.data : m), tratosNaFase[0].data))}). A ração do trato já entra no custo. Lance aqui só o que ficou fora do trato, como sal ou suplemento dado direto.</div></div>
           )}
-          <div className="botoes"><button className="btn" onClick={salvar}>Salvar lançamento</button><button className="btn sec" onClick={() => setNovo(false)}>Cancelar</button></div>
+          <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar lançamento</BotaoGravar><button className="btn sec" onClick={() => setNovo(false)}>Cancelar</button></div>
         </div>
       ) : podeLancar && <button className="btn largo" onClick={() => setNovo(true)} style={{ marginBottom: 14 }}>+ Novo lançamento</button>}
       <div className="cartao rolagem">
@@ -275,7 +275,7 @@ function Fixos() {
         <CampoTexto rotulo="Nome" valor={nome} aoMudar={setNome} nome="fixoNome" />
         <CampoNumero rotulo="Valor por mês" valor={valor} aoMudar={setValor} unidade="R$" nome="fixoValor" />
         <CampoData rotulo="Desde" valor={desde} aoMudar={setDesde} nome="fixoDesde" />
-        <button className="btn largo" onClick={salvar}>Salvar custo fixo</button>
+        <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar custo fixo</BotaoGravar>
       </div>
     </>
   );

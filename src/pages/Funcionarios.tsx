@@ -8,7 +8,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirRegistro, type Funcionario } from '../db';
 import { custoMensalFuncionario, folhaAtiva } from '../financeiro';
 import { fmtData, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, numReais, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, numReais, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 import { criarConvite, equipe, mudarPapel, NOME_PLANO, planoDaFazenda, PRECO_PESSOA_EXTRA, removerMembro, type Membro, type PlanoFazenda } from '../nuvem/cliente';
@@ -199,7 +199,7 @@ function Formulario({ f }: { f: Funcionario | null }) {
 
         {podeMudar && (
           <>
-            <button className="btn largo" onClick={salvar}>Salvar</button>
+            <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar</BotaoGravar>
             {f && !f.saida && (
               <button className="btn sec largo" style={{ marginTop: 10 }} onClick={() => { setSaida(hojeISO()); aviso('Data de saída preenchida com hoje. Confira e toque em Salvar.'); }}>Saiu da fazenda</button>
             )}

@@ -9,7 +9,7 @@ import {
 import { darSaida } from '../criaDb';
 import { fmtData, fmtGmd, fmtKg, fmtNum, hojeISO } from '../calc';
 import { GraficoCrescimento } from '../components/Grafico';
-import { CampoData, CampoEscolha, CampoTexto, Indicador, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoTexto, Indicador, Topo, useAviso } from '../components/ui';
 import { FotoTelaCheia, Miniatura } from './Anotacoes';
 import { SanidadeDe } from './Sanidade';
 import { useCria } from './Cria';
@@ -205,7 +205,7 @@ function FormSaida({ a, fechar }: { a: Animal; fechar: () => void }) {
         <option value="venda">Venda</option><option value="descarte">Descarte</option><option value="morte">Morte</option><option value="outro">Outro</option>
       </CampoEscolha>
       <CampoTexto rotulo="Observação" valor={obs} aoMudar={setObs} nome="saidaObs" multilinha />
-      <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={fechar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec" onClick={fechar}>Cancelar</button></div>
     </div>
   );
 }

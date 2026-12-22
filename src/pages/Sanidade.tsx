@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { concluirEventoSanitario, db, excluirEventoSanitario, excluirRegistro, garantirLembretesPadrao, salvarEventoSanitario, type Lote } from '../db';
 import { emCarencia, eventosSanidadeAtivos, pendenciasSanidade, proximaData, TIPOS_SANIDADE, type TipoSanidade } from '../sanidade';
 import { fmtData, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { rs } from './Nutricao';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { mensagemDeErro } from '../erros';
@@ -107,7 +107,7 @@ function FormEvento({ alvo, qtd, aoTerminar }: { alvo: AlvoSanidade; qtd: number
       <CampoNumero rotulo="Custo total" valor={custo} aoMudar={setCusto} unidade="R$" nome="sanCusto" dica="Entra como despesa de sanidade do lote." />
       <CampoNumero rotulo="Carência para abate" valor={carencia} aoMudar={setCarencia} unidade="dias" nome="sanCarencia" dica="Está na bula. O app avisa até quando não pode abater." />
       <CampoNumero rotulo="Repetir a cada" valor={repetir} aoMudar={setRepetir} unidade="dias" nome="sanRepetir" dica="Ex.: reforço em 30 dias, vermífugo a cada 90. Deixe vazio se não repete." />
-      <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
     </div>
   );
 }

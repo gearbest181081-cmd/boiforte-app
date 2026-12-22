@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ajustarEstoque, comprarInsumo, db, desfazerBatida, entradaPelaFormula, garantirIngredientesPadrao, registrarBatida, saldoIngrediente, type Formula } from '../db';
 import { useEstoque, type ItemEstoque } from '../hooks';
 import { fmtData, fmtNum, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, Entrada, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, Entrada, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
@@ -25,7 +25,7 @@ export function Estoque() {
   });
   const racoes = itens?.filter((i) => i.tipo === 'mistura') ?? [];
   const insumos = itens?.filter((i) => i.tipo === 'insumo') ?? [];
-  const abrir = (a: typeof acao) => { if (a !== 'batida') garantirIngredientesPadrao(); setAcao(acao === a ? null : a); };
+  const abrir = (a: typeof acao) => { if (a !== 'batida') garantirIngredientesPadrao().catch(() => {}); setAcao(acao === a ? null : a); };
   return (
     <>
       <Topo titulo="Estoque" voltar />
@@ -168,7 +168,7 @@ function FormEntradaFormula({ aoTerminar }: { aoTerminar: () => void }) {
         </>
       )}
       <div className="botoes">
-        <button className="btn" onClick={salvar} disabled={ocupado || !f}>Confirmar entrada</button>
+        <BotaoGravar aoGravar={salvar} disabled={ocupado || !f}>Confirmar entrada</BotaoGravar>
         <button className="btn sec" onClick={aoTerminar}>Cancelar</button>
       </div>
     </div>
@@ -207,7 +207,7 @@ function CartaoEstoque({ item }: { item: ItemEstoque }) {
         <>
           <Entrada voz="numero" placeholder="kg contados" valor={kg} aoMudar={setKg} aria-label={`Contagem de ${item.nome}`} rotuloVoz="kg contados" unidade="kg" />
           <div className="botoes">
-            <button className="btn pequeno" onClick={salvarContagem}>Salvar contagem</button>
+            <BotaoGravar className="btn pequeno" aoGravar={salvarContagem}>Salvar contagem</BotaoGravar>
             <button className="btn sec pequeno" onClick={() => { setContando(false); setKg(''); }}>Cancelar</button>
           </div>
         </>
@@ -253,7 +253,7 @@ function FormCompra({ aoTerminar }: { aoTerminar: () => void }) {
         <CampoNumero rotulo={modoValor === 'total' ? 'Valor pago (total)' : 'Preço por kg'} valor={valor} aoMudar={setValor} unidade="R$" nome="compraValor" />
         {k > 0 && total > 0 && <p className="mudo">{rs(total)} no total · {rs(total / k, 3)} por kg</p>}
       </>}
-      <div className="botoes"><button className="btn" onClick={salvar}>Lançar compra</button><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar aoGravar={salvar}>Lançar compra</BotaoGravar><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
     </div>
   );
 }
@@ -288,7 +288,7 @@ function FormBatida({ aoTerminar }: { aoTerminar: () => void }) {
       <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="batidaData" />
       <CampoNumero rotulo="Quantos kg foram batidos" valor={kg} aoMudar={setKg} unidade="kg" nome="batidaKg" />
       {veDinheiro && <CampoMaoDeObra m={mao} aoMudar={setMao} kgRacao={num(kg) ?? 0} />}
-      <div className="botoes"><button className="btn" onClick={salvar}>Lançar batida</button><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
+      <div className="botoes"><BotaoGravar aoGravar={salvar}>Lançar batida</BotaoGravar><button className="btn sec" onClick={aoTerminar}>Cancelar</button></div>
     </div>
   );
 }

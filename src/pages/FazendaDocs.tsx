@@ -11,7 +11,7 @@ import {
 import { carValido, cibValido, limparCar, SITUACOES_CAR, anoItrEsperado } from '../rastreabilidade';
 import { compartilharArquivo } from '../exportar';
 import { fmtData, fmtNum, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
 import { usePapel } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
 import { mensagemDeErro } from '../erros';
@@ -120,7 +120,7 @@ function Localizacao({ p }: { p: Propriedade }) {
             <CampoNumero rotulo="Latitude" valor={vLat} aoMudar={setLat} nome="lat" dica="Ex.: −20,469711" />
             <CampoNumero rotulo="Longitude" valor={vLon} aoMudar={setLon} nome="lon" dica="Ex.: −54,620121" />
           </div>
-          <button className="btn sec pequeno" onClick={salvarDigitado}>Salvar coordenadas</button>
+          <BotaoGravar className="btn sec pequeno" aoGravar={salvarDigitado}>Salvar coordenadas</BotaoGravar>
         </details>
       </>}
 
@@ -233,7 +233,7 @@ function Documentos({ p }: { p: Propriedade }) {
         <CampoTexto rotulo="Certificadora" valor={f.certificadora} aoMudar={m('certificadora')} nome="certificadora" maxLength={80} />
         <CampoData rotulo="Última vistoria" valor={f.erasVistoria} aoMudar={m('erasVistoria')} nome="erasVistoria" dica="A aprovação vale 180 dias depois da vistoria (60 dias no confinamento)." />
       </>}
-      {podeMudar ? <button className="btn largo" onClick={salvar}>Salvar documentos</button> : <p className="mudo">Só o dono e o gerente mudam os documentos.</p>}
+      {podeMudar ? <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar documentos</BotaoGravar> : <p className="mudo">Só o dono e o gerente mudam os documentos.</p>}
     </div>
   );
 }

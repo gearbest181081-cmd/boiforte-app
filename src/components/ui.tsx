@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AVISO_PESO_EM_KG, escolherOpcaoFalada, explicarArroba, KG_POR_ARROBA_VIVA, melhorData, melhorNumero, melhorPeso, ouvir, textoFalado, vozDisponivel, type FormatoTexto } from '../voz';
-import { hojeISO } from '../calc';
+import { fmtNum, hojeISO } from '../calc';
 import { mensagemDeErro } from '../erros';
 import { telaDeCima } from '../navegacao';
 import { Perfil } from './Perfil';
@@ -70,6 +70,22 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
 }
 export const useAviso = () => useContext(AvisoCtx);
 export { mensagemDeErro };
+
+// ---------- Botão de gravar ----------
+/**
+ * Botão que grava. Toque duplo (comum em celular lento) não grava duas vezes: enquanto o primeiro toque ainda grava, e
+ * por um instante depois, os outros não fazem nada. Usar em todo "Salvar" que cria registro.
+ */
+export function BotaoGravar({ aoGravar, className = 'btn', children, ...resto }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & { aoGravar: () => unknown }) {
+  const ocupado = useRef(false);
+  const tocar = async () => {
+    if (ocupado.current) return;
+    ocupado.current = true;
+    try { await aoGravar(); }
+    finally { window.setTimeout(() => { ocupado.current = false; }, 400); }
+  };
+  return <button type="button" {...resto} className={className} onClick={() => void tocar()}>{children}</button>;
+}
 
 // ---------- Topo ----------
 /**
@@ -290,12 +306,23 @@ export function CampoNumero({ rotulo, valor, aoMudar, unidade, dica, nome, rotul
 }) {
   const id = useId();
   const n = num(valor);
+  // "1.000" num campo de kg: o ponto pode ser de milhar (como se escreve no papel) ou de decimal. O app lê decimal e pergunta.
+  const milhar = unidade && PODE_SER_MILHAR.has(unidade) ? numeroComMilhar(valor) : null;
+  const eraMilhar = milhar != null && (pesoVivo !== true || milhar <= 2000) ? milhar : null;
   // Por cabeça, menos de 40 kg quase sempre é arroba digitada (18 @ = 540 kg).
-  const pareceArroba = pesoVivo === true && n != null && n > 0 && n < LIMITE_PARECE_ARROBA;
+  const pareceArroba = pesoVivo === true && eraMilhar == null && n != null && n > 0 && n < LIMITE_PARECE_ARROBA;
+  // Cabeças e dias não têm casa decimal: "1.200" só pode ser mil e duzentos.
+  const mudar = (v: string) => aoMudar(unidade && SEM_DECIMAL.has(unidade) ? String(numeroComMilhar(v) ?? v) : v);
   return (
     <div className="campo">
       <label htmlFor={id}>{rotulo}</label>
-      <Entrada id={id} name={nome} aria-label={rotuloAcessivel} valor={valor} aoMudar={aoMudar} voz="numero" unidade={unidade} rotuloVoz={rotulo} pesoVivo={!!pesoVivo} />
+      <Entrada id={id} name={nome} aria-label={rotuloAcessivel} valor={valor} aoMudar={mudar} voz="numero" unidade={unidade} rotuloVoz={rotulo} pesoVivo={!!pesoVivo} />
+      {eraMilhar != null && (
+        <div className="alerta atencao" role="status" data-testid="eraMilhar" style={{ marginTop: 8, marginBottom: 0, flexWrap: 'wrap' }}>
+          <span>O app entendeu <b style={{ display: 'inline' }}>{fmtNum(n ?? eraMilhar, 3)} {unidade}</b>. Era {fmtNum(eraMilhar, 0)} {unidade}?</span>
+          <button type="button" className="btn sec" onClick={() => aoMudar(String(eraMilhar))}>Usar {fmtNum(eraMilhar, 0)} {unidade}</button>
+        </div>
+      )}
       {pareceArroba && (
         <div className="alerta atencao" role="status" data-testid="pareceArroba" style={{ marginTop: 8, marginBottom: 0, flexWrap: 'wrap' }}>
           <span>O peso é em <b style={{ display: 'inline' }}>kg</b>, não em arroba. {n} kg é muito leve: se foram {n} arrobas, são {String(Math.round(n * KG_POR_ARROBA_VIVA * 100) / 100).replace('.', ',')} kg.</span>
@@ -312,22 +339,34 @@ export function CampoNumero({ rotulo, valor, aoMudar, unidade, dica, nome, rotul
 /** Abaixo disso, o peso por cabeça digitado provavelmente está em arroba (bezerro ao nascer pesa uns 30 a 40 kg). */
 export const LIMITE_PARECE_ARROBA = 40;
 
-/** Converte o texto do campo ("320,5") em número. */
+/** Unidades sem casa decimal: no campo, "1.200" vira 1200. */
+const SEM_DECIMAL = new Set(['cab', 'dias']);
+/** Unidades em que "1.200" pode ser mil e duzentos: o campo mostra como entendeu e oferece o número com milhar. */
+const PODE_SER_MILHAR = new Set(['kg', '@', 'ha']);
+
+/** "1.200" ou "12.500.000" (ponto de milhar, como se escreve no papel) em número. Qualquer outro texto: null. */
+export function numeroComMilhar(v: string): number | null {
+  return v != null && /^\s*[1-9]\d{0,2}(\.\d{3})+\s*$/.test(v) ? Number(v.replace(/\./g, '')) : null;
+}
+
+/** Converte o texto do campo ("320,5") em número. Um ponto só é decimal ("1.125"); dois ou mais são de milhar. */
 export function num(v: string): number | null {
   if (v == null || v.trim() === '') return null;
+  const milhar = numeroComMilhar(v);
+  if (milhar != null && v.indexOf('.') !== v.lastIndexOf('.')) return milhar;
   const s = v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
+
+/** Número já gravado de volta para um campo (vírgula decimal, até 2 casas); vazio/inválido = padrao. */
+export const paraCampo = (v: number | null | undefined, padrao: string) => (v == null || !isFinite(v) ? padrao : String(+v.toFixed(2)).replace('.', ','));
 
 /**
  * Igual a num(), mas para campo de dinheiro (R$, R$/mês, R$/@, R$/t...): ponto seguido de grupos de 3 números
  * é milhar ("3.000" = 3000, "1.500.000" = 1500000), porque em reais ninguém digita 3 casas depois da vírgula.
  * Não usar em preço por kg: lá "1,125" é comum (saca ÷ 60) e quem só tem ponto no teclado digita "1.125".
  */
-/** Número já gravado de volta para um campo (vírgula decimal, até 2 casas); vazio/inválido = padrao. */
-export const paraCampo = (v: number | null | undefined, padrao: string) => (v == null || !isFinite(v) ? padrao : String(+v.toFixed(2)).replace('.', ','));
-
 export function numReais(v: string): number | null {
   if (v != null && /^\s*-?[1-9]\d{0,2}(\.\d{3})+\s*$/.test(v)) return num(v.replace(/\./g, ''));
   return num(v);

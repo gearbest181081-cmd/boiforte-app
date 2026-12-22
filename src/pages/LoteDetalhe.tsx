@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { idDaRota, useAbaNoEndereco } from '../navegacao';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS, type Lote } from '../db';
+import { db, excluirLote, excluirRegistro, FASES, lerConfig, pontosDoAnimal, pontosDoLote, SEXOS, type Animal, type Lote } from '../db';
+import { estaNoLote } from '../cabecas';
 import { custosAntesDepoisDoLote, custosDasFasesDoLote, montarInfo } from '../hooks';
 import { CartaoCustoFases } from '../components/CustoFases';
 import { CartaoAntesDepois, CartaoEntradas } from '../components/Entradas';
@@ -12,7 +13,7 @@ import { contaNutricaoDoLote, diasArrobaDoLote, notaQuantoSai, pdfResumoLote, te
 import { BotaoPdf } from '../components/BotaoPdf';
 import { rs } from './Nutricao';
 import { GraficoCrescimento } from '../components/Grafico';
-import { CampoNumero, Indicador, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { CampoNumero, Indicador, mensagemDeErro, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { IndicadorPrecoMinimo, LoteFinanceiro, precoMinimoDe, useAnaliseDoLote } from './LoteFinanceiro';
 import { LoteSanidade } from './Sanidade';
@@ -74,6 +75,8 @@ export function LoteDetalhe() {
   const desvio = desvioMeta(gmdRef, lote.gmdMeta);
   const podeMudarFase = !lote.encerrado && papel !== 'vaqueiro' && papel !== 'consultor';
   const podeLancar = !lote.encerrado && papel !== 'consultor';
+  // Editar, encerrar e apagar o lote é do dono e do gerente (o servidor recusa dos outros).
+  const podeEditar = papel !== 'vaqueiro' && papel !== 'consultor';
   const abas: Aba[] = ['resumo', 'pesagens', ...(lote.controle === 'individual' ? ['animais' as const] : []), ...(papel !== 'vaqueiro' ? ['dinheiro' as const] : []), 'saude'];
   const aba: Aba = abas.includes(abaPedida as Aba) ? (abaPedida as Aba) : 'resumo';
   // RIP (ou recria) pronta para a TIP: o botão aparece em destaque quando o lote chega perto do peso alvo.
@@ -88,9 +91,14 @@ export function LoteDetalhe() {
     if (!window.confirm(`Apagar esta pesagem? ${VAI_PARA_LIXEIRA}`)) return;
     await apagarComDesfazer(() => excluirRegistro('pesagens', pid), 'Pesagem apagada.');
   };
+  // dataSaida: sem ela o lote encerrado continuaria recebendo a parte dele nos gastos gerais e na folha.
   const encerrar = async () => {
-    await db.lotes.update(loteId, { encerrado: !lote.encerrado });
-    aviso(lote.encerrado ? 'Lote reaberto.' : 'Lote encerrado. Ele continua no histórico.');
+    const n = lote.qtdCabecas;
+    if (!lote.encerrado && n > 0 && !window.confirm(`O lote ainda tem ${n} cabeça${n === 1 ? '' : 's'}. Se foram vendidas ou morreram, use o botão “Venda ou morte”. Encerrar assim mesmo?`)) return;
+    try {
+      await db.lotes.update(loteId, lote.encerrado ? { encerrado: false, dataSaida: null } : { encerrado: true, dataSaida: hojeISO() });
+      aviso(lote.encerrado ? 'Lote reaberto.' : 'Lote encerrado. Ele continua no histórico.');
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagar = async () => {
     if (!window.confirm(`Apagar o lote "${lote.nome}" com as pesagens, tratos, vacinas e vendas dele? ${VAI_PARA_LIXEIRA}`)) return;
@@ -106,7 +114,7 @@ export function LoteDetalhe() {
           {prop ? ` · ${prop.nome}` : ''}{local ? ` · ${local}` : ''}
         </p>
 
-        <Link to={`/pesar/${lote.id}`} className="btn largo" style={{ marginBottom: 14 }}>Nova pesagem</Link>
+        {papel !== 'consultor' && <Link to={`/pesar/${lote.id}`} className="btn largo" style={{ marginBottom: 14 }}>Nova pesagem</Link>}
         {podeLancar && (
           <div className="acoes-lote">
             <Link to={`/lotes/${lote.id}?aba=saude`} replace className="btn sec pequeno" data-testid="acaoVacina"><span className="ic" aria-hidden="true">💉</span>Vacina ou remédio</Link>
@@ -118,7 +126,7 @@ export function LoteDetalhe() {
         <Opcoes tres={lote.controle === 'individual'} valor={aba} aoMudar={setAba} opcoes={[
           { valor: 'resumo', rotulo: 'Resumo' },
           { valor: 'pesagens', rotulo: `Pesagens (${pesagens.length})` },
-          ...(lote.controle === 'individual' ? [{ valor: 'animais' as const, rotulo: `Animais (${animais.length})` }] : []),
+          ...(lote.controle === 'individual' ? [{ valor: 'animais' as const, rotulo: `Animais (${lote.encerrado ? animais.length : animais.filter((a) => estaNoLote(a)).length})` }] : []),
           ...(papel !== 'vaqueiro' ? [{ valor: 'dinheiro' as const, rotulo: 'Dinheiro' }] : []),
           { valor: 'saude', rotulo: 'Saúde' },
         ]} />
@@ -167,14 +175,18 @@ export function LoteDetalhe() {
             <CartaoEntradas lote={lote} veDinheiro={veDinheiro} podeMexer={podeMudarFase} />
             {veDinheiro && antesDepois && <CartaoAntesDepois c={antesDepois} precoArroba={analise!.t.precoArroba} rendimento={analise!.t.rendimento} saida={lote.encerrado ? lote.dataSaida : null} />}
             {lote.obs && <div className="cartao"><b>Observações</b><p>{lote.obs}</p></div>}
-            <h2>Outras opções do lote</h2>
-            <div className="botoes" style={{ marginTop: 0 }}>
-              {podeMudarFase && <Link to={`/lotes/${lote.id}/entrada`} className="btn sec pequeno" data-testid="acrescentarAnimais">+ Acrescentar animais</Link>}
-              {podeMudarFase && <Link to={`/lotes/${lote.id}/fase`} className="btn sec pequeno">{lote.fase === 'rip' ? 'Passar para TIP' : 'Mudar de fase'}</Link>}
-              <Link to={`/lotes/${lote.id}/editar`} className="btn sec pequeno">Editar lote</Link>
-              <button className="btn sec pequeno" onClick={encerrar}>{lote.encerrado ? 'Reabrir lote' : 'Encerrar lote'}</button>
-              <button className="btn perigo pequeno" onClick={apagar}>Apagar</button>
-            </div>
+            {podeEditar && (
+              <>
+                <h2>Outras opções do lote</h2>
+                <div className="botoes" style={{ marginTop: 0 }}>
+                  {podeMudarFase && <Link to={`/lotes/${lote.id}/entrada`} className="btn sec pequeno" data-testid="acrescentarAnimais">+ Acrescentar animais</Link>}
+                  {podeMudarFase && <Link to={`/lotes/${lote.id}/fase`} className="btn sec pequeno">{lote.fase === 'rip' ? 'Passar para TIP' : 'Mudar de fase'}</Link>}
+                  <Link to={`/lotes/${lote.id}/editar`} className="btn sec pequeno">Editar lote</Link>
+                  <button className="btn sec pequeno" onClick={encerrar}>{lote.encerrado ? 'Reabrir lote' : 'Encerrar lote'}</button>
+                  <button className="btn perigo pequeno" onClick={apagar}>Apagar</button>
+                </div>
+              </>
+            )}
             <BotaoPdf nome="pdfResumoLote" sobre="com todo o resumo do lote" rotulo="Gerar PDF do resumo" fazenda={prop?.nome ?? null}
               gerar={(hoje) => pdfResumoLote({
                 lote, fazenda: prop?.nome, local, resumo: r, projecao: p, alertas, pontos, pesagens, config, nutricao, veDinheiro,
@@ -200,7 +212,7 @@ export function LoteDetalhe() {
                         <td className="n">{fmtKg(pe.pesoMedio)}</td>
                         <td className="n">{periodo ? fmtGmd(periodo.gmd).replace(' kg/dia', '') : '—'}</td>
                         <td className="n">{pe.qtdPesada}</td>
-                        <td><button className="remover" aria-label="Apagar pesagem" onClick={() => apagarPesagem(pe.id!)}>×</button></td>
+                        <td>{papel !== 'consultor' && <button className="remover" aria-label="Apagar pesagem" onClick={() => apagarPesagem(pe.id!)}>×</button>}</td>
                       </tr>
                     );
                   })}
@@ -249,25 +261,27 @@ function CartaoFases({ lote, pontos }: { lote: Parameters<typeof trechosDeFase>[
   );
 }
 
-function ListaAnimais({ loteId, animais, pesagens, gmdMeta, minimo }: { loteId: number; animais: { id?: number; brinco: string }[]; pesagens: any[]; gmdMeta?: number | null; minimo?: ReturnType<typeof precoMinimoDe> }) {
+function ListaAnimais({ loteId, animais, pesagens, gmdMeta, minimo }: { loteId: number; animais: Animal[]; pesagens: any[]; gmdMeta?: number | null; minimo?: ReturnType<typeof precoMinimoDe> }) {
   const comMinimo = !!minimo && !minimo.m.jaSePagou && minimo.m.porCabeca != null;
-  const linhas = animais.map((a) => ({ a, r: resumo(pontosDoAnimal(pesagens, a.id!)) }))
-    .sort((x, y) => (y.r.gmdTotal ?? -99) - (x.r.gmdTotal ?? -99));
+  // Os que já saíram (venda ou morte com o brinco marcado) vão para o fim da lista.
+  const linhas = animais.map((a) => ({ a, saiu: !estaNoLote(a), r: resumo(pontosDoAnimal(pesagens, a.id!)) }))
+    .sort((x, y) => Number(x.saiu) - Number(y.saiu) || (y.r.gmdTotal ?? -99) - (x.r.gmdTotal ?? -99));
   if (!linhas.length) return <p className="mudo">Nenhum animal pesado ainda.</p>;
   return (
     <div className="cartao rolagem">
       <table className="tab">
         <thead><tr><th>Brinco</th><th className="n">Peso</th><th className="n">GMD</th><th className="n">Ganho</th>{comMinimo && <th className="n">Mín. @</th>}</tr></thead>
         <tbody>
-          {linhas.map(({ a, r }) => {
+          {linhas.map(({ a, r, saiu }) => {
             const d = desvioMeta(r.gmdTotal, gmdMeta);
             return (
               <tr key={a.id}>
-                <td>{r.pesoAtual != null ? <Link to={`/lotes/${loteId}/relatorio?animal=${a.id}`}><b>{a.brinco}</b></Link> : <b>{a.brinco}</b>}</td>
+                <td>{r.pesoAtual != null ? <Link to={`/lotes/${loteId}/relatorio?animal=${a.id}`}><b>{a.brinco}</b></Link> : <b>{a.brinco}</b>}
+                  {saiu && <div className="mudo" style={{ fontSize: 13 }}>{a.motivoSaida === 'morte' ? 'morreu' : a.motivoSaida === 'venda' ? 'vendido' : 'saiu'}{a.saida ? ` em ${fmtData(a.saida)}` : ''}</div>}</td>
                 <td className="n">{fmtKg(r.pesoAtual, 0)}</td>
                 <td className="n" style={{ color: d != null && d <= -0.1 ? 'var(--alerta)' : undefined }}>{r.gmdTotal == null ? '—' : fmtGmd(r.gmdTotal).replace(' kg/dia', '')}</td>
                 <td className="n">{fmtKg(r.ganhoTotal, 0)}</td>
-                {comMinimo && <td className="n">{rs(precoMinimoArrobaAnimal(minimo!.m, r.pesoAtual, minimo!.rendimento), 0)}</td>}
+                {comMinimo && <td className="n">{saiu ? '—' : rs(precoMinimoArrobaAnimal(minimo!.m, r.pesoAtual, minimo!.rendimento), 0)}</td>}
               </tr>
             );
           })}
@@ -405,7 +419,7 @@ function PctPvDoLote({ lote, n }: { lote: Lote; n: ContaNutricao }) {
       await db.lotes.update(lote.id!, { consumoPctPV: v.trim() === '' ? null : x! / 100 });
       aviso(v.trim() === '' ? `Lote volta a usar o % da fórmula (${txtFormula}).` : `Lote passa a receber ${fmtNum(x!, 3)}% PV no trato.`);
     } catch (e) {
-      aviso(e instanceof Error ? e.message : 'Não deu para salvar.', true);
+      aviso(mensagemDeErro(e), true);
     } finally { setOcupado(false); }
   };
   return (

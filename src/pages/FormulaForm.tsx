@@ -6,7 +6,7 @@ import { batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, EB_RE
 import { DIAS_ESCALA, referenciaDaFase } from '../sugestoesFormula';
 import { EscalaDaFormula, SugestoesFormula } from '../components/SugestoesFormula';
 import { fmtNum } from '../calc';
-import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, Entrada, Escolha, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
+import { AvisoNutricao, BotaoGravar, CampoEscolha, CampoNumero, CampoTexto, Entrada, Escolha, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { rs } from './Nutricao';
 import { avaliarNutrientes } from '../faixas';
@@ -328,7 +328,7 @@ export function FormulaForm() {
 
         <CampoTexto rotulo="Observações" valor={obs} aoMudar={setObs} nome="formulaObs" multilinha />
         <BotaoPdf pronto={r.totalKg > 0 && itens.some((i) => i.qtd > 0)} gerar={relatorio} sobre="desta fórmula" />
-        <button className="btn largo" onClick={salvar}>Salvar fórmula</button>
+        <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar fórmula</BotaoGravar>
         {editando && (
           <div className="botoes">
             <button className="btn sec pequeno" onClick={duplicar}>Duplicar</button>

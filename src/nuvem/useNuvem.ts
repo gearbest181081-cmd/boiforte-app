@@ -79,6 +79,18 @@ export function usePapel() {
   return useLiveQuery(async () => ((await db.sincEstado.get('fazenda'))?.valor as FazendaNuvem | undefined)?.papel ?? null);
 }
 
+/** Dono e gerente (ou celular sem nuvem) cadastram e apagam; o vaqueiro e o consultor não veem esses botões. */
+export function usePodeCadastrar() {
+  const papel = usePapel();
+  return papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor';
+}
+
+/** Lançar o dia a dia (pesagem, trato, vacina...): todos, menos o consultor, que só olha. */
+export function usePodeLancar() {
+  const papel = usePapel();
+  return papel !== undefined && papel !== 'consultor';
+}
+
 /** O vaqueiro não vê dinheiro. O servidor já manda os preços zerados para ele; aqui só some da tela. */
 export function useVeDinheiro() {
   return usePapel() !== 'vaqueiro';

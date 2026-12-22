@@ -8,7 +8,8 @@ import { calcularVenda, custoCompra, type Categoria } from './financeiro';
 import { LEMBRETES_PADRAO, type TipoSanidade } from './sanidade';
 import { somaDias } from './calc';
 import type { Ponto } from './geo';
-import { trocarReferencias } from './nuvem/esquema';
+import { recusaDoPapel, trocarReferencias } from './nuvem/esquema';
+import { cabecasComBrincosNovos, estaNoLote } from './cabecas';
 
 /**
  * Fases do lote. "Recria" e "Engorda a pasto" saíram (pedido do Luiz, 2026-12-02): eram o mesmo que RIP e TIP.
@@ -568,8 +569,8 @@ const middlewarePendentes: Middleware<DBCore> = {
     return {
       ...down,
       transaction(stores, mode, opts) {
-        const lista = mode === 'readwrite' && stores.some((s) => SINC.has(s)) && !stores.includes('pendentes') ? [...stores, 'pendentes'] : stores;
-        return down.transaction(lista, mode, opts);
+        const junto = mode === 'readwrite' && stores.some((s) => SINC.has(s)) ? ['pendentes', 'sincEstado'].filter((s) => !stores.includes(s)) : [];
+        return down.transaction(junto.length ? [...stores, ...junto] : stores, mode, opts);
       },
       table(nome) {
         const t = down.table(nome);
@@ -580,6 +581,10 @@ const middlewarePendentes: Middleware<DBCore> = {
           ...t,
           async mutate(req: DBCoreMutateRequest): Promise<DBCoreMutateResponse> {
             if (silenciosa()) return t.mutate(req);
+            // O consultor só olha e o vaqueiro não muda cadastro: recusa aqui, como o servidor recusaria.
+            const ligada = (await down.table('sincEstado').get({ trans: req.trans, key: 'fazenda' })) as { valor?: { papel?: string } } | undefined;
+            const recusa = recusaDoPapel(ligada?.valor?.papel, nome);
+            if (recusa) throw new ErroValidacao(recusa);
             const em = Date.now();
             if (req.type === 'delete' || req.type === 'deleteRange') {
               let chaves: unknown[];
@@ -642,9 +647,11 @@ export async function criarLote(dados: Omit<Lote, 'id' | 'criadoEm'>, pesoEntrad
 export async function registrarPesagemIndividual(loteId: number, data: string, itens: { brinco: string; peso: number }[], obs?: string): Promise<number> {
   const validos = itens.filter((i) => i.brinco.trim() && i.peso > 0);
   if (!validos.length) throw new Error('Informe ao menos um animal com peso.');
-  return db.transaction('rw', db.animais, db.pesagens, db.lotes, async () => {
+  return db.transaction('rw', db.animais, db.pesagens, db.lotes, db.vendas, async () => {
     const existentes = await db.animais.where('loteId').equals(loteId).toArray();
-    const porBrinco = new Map(existentes.map((a) => [a.brinco.trim().toUpperCase(), a]));
+    // Brinco usado duas vezes no lote (o primeiro já saiu): vale o que está no lote.
+    const porBrinco = new Map([...existentes].sort((a, b) => Number(estaNoLote(a)) - Number(estaNoLote(b))).map((a) => [a.brinco.trim().toUpperCase(), a]));
+    let novos = 0;
     const pesos: PesoAnimal[] = [];
     for (const it of validos) {
       const chave = it.brinco.trim().toUpperCase();
@@ -653,6 +660,12 @@ export async function registrarPesagemIndividual(loteId: number, data: string, i
         const id = await db.animais.add({ loteId, brinco: it.brinco.trim(), ativo: true, criadoEm: Date.now() });
         a = { id, loteId, brinco: it.brinco.trim(), ativo: true, criadoEm: Date.now() };
         porBrinco.set(chave, a);
+        novos++;
+      } else if (a.saida && data > a.saida) {
+        // Foi marcado como saído por engano: se subiu na balança depois disso, está no lote. As cabeças não mudam
+        // (na saída valeu o número de cabeças, não o brinco).
+        await db.animais.update(a.id!, { ativo: true, saida: null, motivoSaida: undefined });
+        a.saida = null; a.ativo = true;
       }
       const ja = pesos.findIndex((p) => p.animalId === a!.id);
       if (ja >= 0) pesos[ja].peso = it.peso; // brinco repetido: vale o último
@@ -660,11 +673,20 @@ export async function registrarPesagemIndividual(loteId: number, data: string, i
     }
     const pesoMedio = media(pesos.map((p) => p.peso))!;
     const id = await db.pesagens.add({ loteId, data, tipo: 'individual', pesoMedio, qtdPesada: pesos.length, pesos, obs, criadoEm: Date.now() });
-    const ativos = [...porBrinco.values()].filter((x) => x.ativo).length;
     const lote = await db.lotes.get(loteId);
-    if (lote && lote.controle === 'individual' && ativos > lote.qtdCabecas) await db.lotes.update(loteId, { qtdCabecas: ativos });
+    if (lote?.controle === 'individual') {
+      const cadastrados = existentes.filter((a) => estaNoLote(a)).map((a) => a.criadoEm);
+      const qtd = cabecasComBrincosNovos(lote, cadastrados, novos, await sairamSemBrinco(loteId, existentes));
+      if (qtd > lote.qtdCabecas) await db.lotes.update(loteId, { qtdCabecas: qtd });
+    }
     return id;
   });
+}
+
+/** Cabeças vendidas ou mortas do lote sem dizer quais brincos (os brincos marcados como saídos não contam aqui). */
+export async function sairamSemBrinco(loteId: number, animais: Pick<Animal, 'ativo' | 'saida'>[]): Promise<number> {
+  const cabecas = (await db.vendas.where('loteId').equals(loteId).toArray()).reduce((t, v) => t + v.cabecas, 0);
+  return Math.max(0, cabecas - animais.filter((a) => !estaNoLote(a)).length);
 }
 
 /**
@@ -1153,8 +1175,12 @@ export async function registrarCompraLote(loteId: number, d: { data: string; pre
   });
 }
 
-/** Venda (ou morte) de animais do lote: baixa as cabeças e encerra o lote se zerar. */
-export async function registrarSaida(loteId: number, d: { data: string; tipo: 'venda' | 'morte'; cabecas: number; pesoMedio?: number; modo?: 'arroba' | 'cabeca'; preco?: number; rendimento?: number; comissaoPct?: number; frete?: number; outros?: number; comprador?: string; obs?: string }) {
+/**
+ * Venda (ou morte) de animais do lote: baixa as cabeças e encerra o lote se zerar.
+ * brincos (lote por brinco, opcional): ids dos animais que saíram. Eles deixam de aparecer na pesagem e no passaporte
+ * dos que estão na fazenda. Saindo o lote todo, todos ficam marcados.
+ */
+export async function registrarSaida(loteId: number, { brincos = [], ...d }: { data: string; tipo: 'venda' | 'morte'; cabecas: number; pesoMedio?: number; modo?: 'arroba' | 'cabeca'; preco?: number; rendimento?: number; comissaoPct?: number; frete?: number; outros?: number; comprador?: string; obs?: string; brincos?: number[] }) {
   return db.transaction('rw', db.lotes, db.vendas, db.animais, async () => {
     const lote = await db.lotes.get(loteId);
     if (!lote) throw new ErroValidacao('Lote não encontrado.');
@@ -1175,20 +1201,34 @@ export async function registrarSaida(loteId: number, d: { data: string; tipo: 'v
       const v = calcularVenda({ cabecas: d.cabecas, pesoMedio: d.pesoMedio ?? 0, rendimento: d.rendimento ?? 0.5, modo: d.modo ?? 'arroba', preco: d.preco!, comissaoPct: d.comissaoPct ?? 0, frete: d.frete ?? 0, outros: d.outros });
       valorBruto = Math.round(v.bruto * 100) / 100; valorLiquido = Math.round(v.liquido * 100) / 100;
     }
-    const id = await db.vendas.add({ loteId, ...d, valorBruto, valorLiquido, criadoEm: Date.now() });
     const resto = lote.qtdCabecas - d.cabecas;
+    const presentes = (await db.animais.where('loteId').equals(loteId).toArray()).filter((a) => estaNoLote(a));
+    const saem = resto === 0 ? presentes : presentes.filter((a) => brincos.includes(a.id!));
+    if (saem.length > d.cabecas && resto > 0) throw new ErroValidacao(`Você marcou ${saem.length} brincos, mas a saída é de ${d.cabecas} cabeça${d.cabecas === 1 ? '' : 's'}.`);
+    const id = await db.vendas.add({ loteId, ...d, valorBruto, valorLiquido, criadoEm: Date.now() });
+    await marcarSaidaDosBrincos(saem, d);
     await db.lotes.update(loteId, resto === 0 ? { qtdCabecas: 0, encerrado: true, dataSaida: d.data } : { qtdCabecas: resto });
     return id;
   });
 }
 
-/** Desfaz a venda/morte: as cabeças voltam para o lote. A saída fica na lixeira (restaurar tira as cabeças de novo). */
+/** Marca os animais do lote que saíram numa venda ou morte. */
+export async function marcarSaidaDosBrincos(animais: Pick<Animal, 'id'>[], v: Pick<Venda, 'data' | 'tipo'>) {
+  for (const a of animais) await db.animais.update(a.id!, { ativo: false, saida: v.data, motivoSaida: v.tipo });
+}
+
+/**
+ * Desfaz a venda/morte: as cabeças voltam para o lote, com os brincos marcados nela. A saída fica na lixeira
+ * (restaurar tira as cabeças de novo).
+ */
 export async function desfazerSaida(vendaId: number) {
   return naLixeira(async () => {
     const v = await db.vendas.get(vendaId);
     if (!v) return;
     const lote = await db.lotes.get(v.loteId);
     if (lote) await db.lotes.update(v.loteId, { qtdCabecas: lote.qtdCabecas + v.cabecas, encerrado: false, dataSaida: null });
+    await db.animais.where('loteId').equals(v.loteId).filter((a) => a.saida === v.data && a.motivoSaida === v.tipo)
+      .modify((a) => { a.ativo = true; a.saida = null; delete a.motivoSaida; });
     await db.vendas.delete(vendaId);
   });
 }

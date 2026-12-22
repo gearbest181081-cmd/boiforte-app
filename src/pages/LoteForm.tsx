@@ -10,7 +10,7 @@ import { fmtData, fmtNum, hojeISO } from '../calc';
 import { TIPOS } from '../nutricao';
 import { GMD_SUGERIDO, PESO_ALVO_SUGERIDO, usaPesoAlvo } from '../fases';
 import { entrarNoPiquete, quemEstaNoPiquete } from '../pasto';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { idDaRota } from '../navegacao';
 import { mensagemDeErro } from '../erros';
 
@@ -235,7 +235,7 @@ export function LoteForm() {
 
         <CampoTexto rotulo="Observações" valor={f.obs} aoMudar={set('obs')} nome="loteObs" multilinha />
 
-        <button className="btn largo" onClick={salvar}>Salvar lote</button>
+        <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar lote</BotaoGravar>
       </main>
     </>
   );

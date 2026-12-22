@@ -9,7 +9,7 @@ import {
 } from '../cria';
 import { coberturaEmMassa, desmamar, excluirGrupo, pesarCria, registrarParto, salvarAnimalCria, salvarEvento, salvarGrupo } from '../criaDb';
 import { fmtKg, fmtNum, hojeISO } from '../calc';
-import { CampoData, CampoEscolha, CampoNumero, CampoTexto, Entrada, Indicador, num, Opcoes, Topo, useAviso } from '../components/ui';
+import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, Entrada, Indicador, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { BotaoFoto, BotaoGaleria } from '../components/Foto';
 import { BotaoBalanca } from '../components/Balanca';
@@ -85,7 +85,7 @@ export function GrupoCria() {
       </CampoEscolha>
       <CampoTexto rotulo="Observação" valor={obs} aoMudar={setObs} nome="grupoObs" multilinha />
       <div className="botoes">
-        <button className="btn" onClick={salvar}>Salvar</button>
+        <BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar>
         <button className="btn sec" onClick={() => (novo ? nav(-1) : setEditar(false))}>Cancelar</button>
       </div>
     </div>
@@ -279,7 +279,7 @@ export function AnimalCriaForm() {
             {f.foto && <button type="button" className="btn sec" onClick={() => { set('foto', ''); setFotoNova(null); }}>🗑️ Apagar a foto</button>}
           </div>
           <CampoTexto rotulo="Observação" valor={f.obs} aoMudar={(v) => set('obs', v)} nome="criaObs" multilinha />
-          <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
+          <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
         </div>
       </main>
     </>
@@ -399,7 +399,7 @@ export function EventoCria() {
             </>
           )}
           <CampoTexto rotulo="Observação" valor={obs} aoMudar={setObs} nome="evObs" multilinha />
-          <div className="botoes"><button className="btn" onClick={salvar}>Salvar</button><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
+          <div className="botoes"><BotaoGravar aoGravar={salvar}>Salvar</BotaoGravar><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
         </div>
       </main>
     </>
@@ -459,7 +459,7 @@ export function PesagemCria() {
             </div>
           </div>
         ))}
-        <div className="botoes"><button className="btn" onClick={salvar} disabled={!lancados}>Salvar pesagem</button><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
+        <div className="botoes"><BotaoGravar aoGravar={salvar} disabled={!lancados}>Salvar pesagem</BotaoGravar><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
       </main>
     </>
   );
@@ -561,7 +561,7 @@ export function DesmamaCria() {
                 {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
               </CampoEscolha>
             )}
-            <div className="botoes"><button className="btn" onClick={salvar}>Fazer a desmama</button><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
+            <div className="botoes"><BotaoGravar aoGravar={salvar}>Fazer a desmama</BotaoGravar><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>
           </div>
         )}
         {itens.length === 0 && <button className="btn sec largo" onClick={() => nav(-1)}>Cancelar</button>}

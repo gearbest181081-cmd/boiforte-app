@@ -3,7 +3,7 @@
 // procura a coluna do peso (e do brinco e da data) pelo nome e, sem cabeçalho, pela cara dos números.
 // Tudo é lido no próprio celular; nada vai para a internet. Nunca confia no arquivo: limita tamanho e linhas.
 import { decodificar, lerPlanilha, textoCel, ehDataCel, MAX_ARQUIVO, type Cel } from './lerPlanilha';
-import { lerData, lerNumero } from './trazerDados';
+import { lerData, lerPeso } from './trazerDados';
 import { normalizar } from './menu';
 
 export interface PesoLido { brinco: string | null; peso: number }
@@ -33,18 +33,29 @@ const NAO_E_BRINCO = /\b(lote|sexo|raca|categoria|hora|time|obs|observacao|pasto
 
 interface Colunas { peso: number; brinco: number | null; eid: number | null; data: number | null }
 
+/** Título do relatório ("Relatório de peso", "Fazenda X"), e não nome de coluna. */
+const TITULO = /\b(relatorio|lista|planilha|controle|ficha|fazenda|report)\b/;
+/** Célula que é só número, data ou hora: linha com ela é de animal, não de cabeçalho. */
+const soNumero = (c: Cel | undefined): boolean => typeof c === 'number' || (c != null && ehDataCel(c)) || (typeof c === 'string' && /\d/.test(c) && /^[-\d.,/:\s]+(kg)?$/i.test(c.trim()));
+
 /** Acha a linha do cabeçalho e as colunas de peso, brinco e data pelo nome. */
 export function acharColunas(linhas: Cel[][]): { cab: number; cols: Colunas } | null {
-  for (let i = 0; i < Math.min(linhas.length, 40); i++) {
-    const nomes = (linhas[i] ?? []).map((c) => (typeof c === 'string' ? normalizar(c).replace(/[^a-z0-9@() ]+/g, ' ').replace(/\s+/g, ' ').trim() : ''));
-    let peso = nomes.findIndex((n) => NOME_PESO.test(n));
-    if (peso < 0) peso = nomes.findIndex((n) => NOME_PESO_SOLTO.test(n) && !NAO_E_PESO.test(n));
-    if (peso < 0) continue;
-    const livre = (j: number) => j !== peso;
-    const eid = nomes.findIndex((n, j) => livre(j) && NOME_ELETRONICO.test(n));
-    const brinco = nomes.findIndex((n, j) => livre(j) && j !== eid && NOME_BRINCO.test(n) && !NAO_E_BRINCO.test(n) && !NOME_DATA.test(n));
-    const data = nomes.findIndex((n, j) => livre(j) && NOME_DATA.test(n) && !/hora/.test(n));
-    return { cab: i, cols: { peso, brinco: brinco >= 0 ? brinco : null, eid: eid >= 0 ? eid : null, data: data >= 0 ? data : null } };
+  const topo = linhas.slice(0, 40).map((l) => ((l ?? []).some(soNumero) ? []
+    : (l ?? []).map((c) => (typeof c === 'string' ? normalizar(c).replace(/[^a-z0-9@() ]+/g, ' ').replace(/\s+/g, ' ').trim() : ''))));
+  // Primeiro o nome exato ("Peso", "Peso (kg)") em qualquer linha do alto; só depois um parecido ("Peso do dia"),
+  // que precisa de outra coluna ao lado: "Relatório de peso" sozinho na linha é o título.
+  for (const exato of [true, false]) {
+    for (let i = 0; i < topo.length; i++) {
+      const nomes = topo[i];
+      if (!exato && nomes.filter(Boolean).length < 2) continue;
+      const peso = nomes.findIndex((n) => (exato ? NOME_PESO.test(n) : NOME_PESO_SOLTO.test(n) && !NAO_E_PESO.test(n) && !TITULO.test(n)));
+      if (peso < 0) continue;
+      const livre = (j: number) => j !== peso;
+      const eid = nomes.findIndex((n, j) => livre(j) && NOME_ELETRONICO.test(n));
+      const brinco = nomes.findIndex((n, j) => livre(j) && j !== eid && NOME_BRINCO.test(n) && !NAO_E_BRINCO.test(n) && !NOME_DATA.test(n));
+      const data = nomes.findIndex((n, j) => livre(j) && NOME_DATA.test(n) && !/hora/.test(n));
+      return { cab: i, cols: { peso, brinco: brinco >= 0 ? brinco : null, eid: eid >= 0 ? eid : null, data: data >= 0 ? data : null } };
+    }
   }
   return null;
 }
@@ -71,7 +82,7 @@ function pelasColunas(linhas: Cel[][], cab: number, cols: Colunas, hoje: string)
   let ignoradas = 0;
   for (const cels of linhas.slice(cab + 1)) {
     if (!cels.some((c) => c != null && c !== '') || ehResumo(cels)) continue;
-    const p = lerNumero(cels[cols.peso] ?? null);
+    const p = lerPeso(cels[cols.peso] ?? null);
     if (p == null) continue;
     if (!ehPeso(p)) { ignoradas++; continue; }
     const brinco = textoBrinco(cols.brinco != null ? cels[cols.brinco] : undefined) ?? textoBrinco(cols.eid != null ? cels[cols.eid] : undefined);
@@ -97,9 +108,9 @@ function pelaCara(linhas: Cel[][], hoje: string): RelatorioLido {
       if (typeof c === 'string' && /:\d\d/.test(c)) return; // hora
       const s = typeof c === 'string' ? c.trim() : '';
       if (typeof c === 'string' && !/^-?[\d.,]+\s*(kg)?$/i.test(s)) return; // texto com letras: nome, brinco "A12"
-      const v = lerNumero(c);
+      const v = lerPeso(c);
       if (v == null) return;
-      cand.push({ i, v, forte: /kg$/i.test(s) || /[.,]\d{1,2}$/.test(s) || (typeof c === 'number' && !Number.isInteger(c)) });
+      cand.push({ i, v, forte: /kg$/i.test(s) || /[.,]\d{1,2}$/.test(s) || !Number.isInteger(v) });
     });
     const validos = cand.filter((c) => ehPeso(c.v));
     if (!validos.length) { if (cand.some((c) => c.forte)) ignoradas++; continue; }
