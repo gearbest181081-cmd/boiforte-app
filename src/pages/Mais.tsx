@@ -8,7 +8,6 @@ import { BotaoExemplo, BotaoSairDoExemplo } from '../components/Exemplo';
 import { apagarTodosOsDados, trocarPeloArquivo } from '../lixeira';
 import { desligarFazenda, fazendaLigada, mudancasSemEnviar } from '../nuvem/sinc';
 import { useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
-import { useSouAdmin } from '../nuvem/useAdmin';
 import { BotaoGravar, CampoNumero, mostrarDicaMicDeNovo, num, numReais, Topo, useAviso } from '../components/ui';
 import { limparRastros, RASTROS_DA_FAZENDA } from '../nuvem/rastros';
 import { ERRO_SEM_ESPACO, semEspaco } from '../erros';
@@ -21,7 +20,6 @@ export function Mais() {
   const nuvem = useEstadoNuvem();
   const papel = usePapel();
   const veDinheiro = papel !== 'vaqueiro';
-  const admin = useSouAdmin();
   useRolarAoAbrir();
 
   useEffect(() => {
@@ -83,12 +81,6 @@ export function Mais() {
           <span className="ic">🛟</span>
           <div><b>Suporte e ajuda</b>Vídeos passo a passo, tire sua dúvida ou fale com a gente pelo WhatsApp ou e-mail.</div>
         </Link>
-        {admin && (
-          <Link to="/admin" className="alerta bom" style={{ textDecoration: 'none' }} data-testid="cartaoAdmin">
-            <span className="ic">🛡️</span>
-            <div><b>Painel do administrador</b>Todas as contas do app, o plano de cada uma e mudar a assinatura.</div>
-          </Link>
-        )}
         <MenuFuncoes />
 
         <h2>Ajustes</h2>
