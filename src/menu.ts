@@ -64,7 +64,7 @@ export const ITENS_MENU: ItemMenu[] = [
   { id: 'whatsapp', icone: '💬', titulo: 'WhatsApp do Dono', curto: 'WhatsApp', descricao: 'Resumo do dia e avisos importantes no WhatsApp, sem abrir o app, ou em PDF para imprimir', para: '/whatsapp', secao: 'dia',
     palavras: 'whatsapp zap zapzap resumo diario semanal semana aviso alerta mensagem dono receber mandar enviar celular relatorio pdf imprimir' },
   { id: 'venda', icone: '💰', titulo: 'Vender ou lançar morte', curto: 'Venda ou morte', descricao: 'Escolha o lote e lance a saída dos animais', para: '/lotes?escolher=venda', secao: 'dia', acesso: 'gerencia',
-    palavras: 'vender venda vendi morte morreu morreram baixa saida abate frigorifico boi gordo' },
+    palavras: 'vender venda vendi morte morreu morreram baixa saida abate frigorifico boi gordo nota fiscal nf xml romaneio funrural' },
 
   // ---------- Gado e pasto ----------
   { id: 'lotes', icone: '🐮', titulo: 'Lotes', descricao: 'Todos os lotes, com peso, ganho e previsão de saída', para: '/lotes', secao: 'rebanho',

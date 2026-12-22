@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { avaliarFormula, batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, eTerminacao, kgCabDia, rendimentoGanhoPadrao, INGREDIENTES_PADRAO, type IngredienteNut } from './nutricao';
+import { avaliarFormula, batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, eTerminacao, kgCabDia, rendimentoGanhoPadrao, type IngredienteNut } from './nutricao';
+import { INGREDIENTES_PARA_TESTE } from './ingredientesExemplo';
 
-const ing = (id: number, nome: string): IngredienteNut => ({ id, ...INGREDIENTES_PADRAO.find((i) => i.nome.startsWith(nome))! });
-const milho = ing(1, 'Milho'), soja = ing(2, 'Farelo de soja'), nucleo = ing(3, 'Núcleo TIP'), ureia = ing(4, 'Ureia'), calc = ing(5, 'Calcário');
+const ing = (id: number, nome: string): IngredienteNut => ({ id, ...INGREDIENTES_PARA_TESTE.find((i) => i.nome.startsWith(nome))! });
+const milho = ing(1, 'Milho'), soja = ing(2, 'Farelo de soja'), nucleo = ing(3, 'Núcleo RIP'), ureia = ing(4, 'Ureia'), calc = ing(5, 'Calcário');
 const todos = [milho, soja, nucleo, ureia, calc];
 
 describe('formulação', () => {

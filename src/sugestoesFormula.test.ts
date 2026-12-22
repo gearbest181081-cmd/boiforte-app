@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { calcularFormula, INGREDIENTES_PADRAO, avaliarFormula, perfilDe, TIPOS, TIPOS_DA_FASE, faseProvavel, type IngredienteNut } from './nutricao';
+import { calcularFormula, avaliarFormula, perfilDe, TIPOS, TIPOS_DA_FASE, faseProvavel, type IngredienteNut } from './nutricao';
+import { INGREDIENTES_PARA_TESTE } from './ingredientesExemplo';
 import { faixasDoTipo } from './faixas';
 import { degrausAdaptacao, emPercentual, escalaFornecimento, riscosDaFase, sugerirPercentuais, sugerirTrocas, travado } from './sugestoesFormula';
 
-const ings: IngredienteNut[] = INGREDIENTES_PADRAO.map((g, i) => ({ ...g, id: i + 1 }));
+const ings: IngredienteNut[] = INGREDIENTES_PARA_TESTE.map((g, i) => ({ ...g, id: i + 1 }));
 const id = (nome: string) => ings.find((g) => g.nome.startsWith(nome))!.id!;
-const MILHO = id('Milho'), SOJA = id('Farelo de soja'), NUCLEO = id('Núcleo TIP'), UREIA = id('Ureia'), SORGO = id('Sorgo'), ALG = id('Farelo de algodão'), CAROCO = id('Caroço');
+const MILHO = id('Milho'), SOJA = id('Farelo de soja'), NUCLEO = id('Núcleo RIP'), UREIA = id('Ureia'), SORGO = id('Sorgo'), ALG = id('Farelo de algodão'), CAROCO = id('Caroço');
 // Fórmula RIP de referência da planilha do Luiz (por tonelada).
 const RIP = [{ ingredienteId: MILHO, qtd: 575 }, { ingredienteId: SOJA, qtd: 275 }, { ingredienteId: NUCLEO, qtd: 150 }];
 

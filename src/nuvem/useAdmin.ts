@@ -1,4 +1,4 @@
-// Esta conta é administradora do app? Só decide se o Menu mostra o Painel do administrador.
+// Esta conta é administradora do app? Só decide se o Menu e o quadro da conta mostram o Painel do administrador.
 // Quem confere de verdade é o servidor, em cada pedido do painel (20261220120000_painel_administrador.sql).
 import { useEffect, useState } from 'react';
 import { nuvemConfigurada, souAdministrador } from './cliente';
@@ -13,16 +13,21 @@ function guardado(id: string | undefined): boolean {
 }
 
 // Uma pergunta por minuto basta: o Menu e o Início perguntam juntos.
+// "de novo" pula essa espera (ex.: ao abrir o quadro da conta, logo depois de virar administrador no servidor).
 let ultima: { id: string; em: number; p: Promise<boolean> } | null = null;
-function perguntar(id: string): Promise<boolean> {
-  if (ultima && ultima.id === id && Date.now() - ultima.em < 60_000) return ultima.p;
+function perguntar(id: string, deNovo = false): Promise<boolean> {
+  if (!deNovo && ultima && ultima.id === id && Date.now() - ultima.em < 60_000) return ultima.p;
   const p = souAdministrador().then((sim) => sim === true);
   ultima = { id, em: Date.now(), p };
   p.catch(() => { if (ultima?.p === p) ultima = null; });
   return p;
 }
 
-export function useSouAdmin(): boolean {
+/**
+ * true se o servidor diz que a conta logada é administradora.
+ * Mudando `perguntarDeNovo` para um valor verdadeiro, pergunta outra vez ao servidor na hora.
+ */
+export function useSouAdmin(perguntarDeNovo?: boolean): boolean {
   const { conta } = useSessao();
   const id = conta?.id;
   const [admin, setAdmin] = useState(() => guardado(id));
@@ -30,11 +35,11 @@ export function useSouAdmin(): boolean {
     setAdmin(guardado(id));
     if (!id || !nuvemConfigurada()) return;
     let fim = false;
-    perguntar(id).then((sim) => {
+    perguntar(id, !!perguntarDeNovo).then((sim) => {
       try { if (sim) localStorage.setItem(CHAVE, id); else if (localStorage.getItem(CHAVE) === id) localStorage.removeItem(CHAVE); } catch { /* sem armazenamento */ }
       if (!fim) setAdmin(sim);
     }).catch(() => { /* sem internet ou servidor sem o painel ainda: fica o guardado */ });
     return () => { fim = true; };
-  }, [id]);
+  }, [id, perguntarDeNovo]);
   return admin;
 }
