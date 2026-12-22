@@ -3,6 +3,14 @@ import { comprarInsumo, criarLote, db, garantirLembretesPadrao, registrarCompraL
 import { hojeISO, pesoEstimado, somaDias } from './calc';
 import { pontosDoLote } from './db';
 import { entrarNoPiquete } from './pasto';
+import { NUCLEO_EXEMPLO, SAL_MINERAL_EXEMPLO } from './ingredientesExemplo';
+import type { IngredienteNut } from './nutricao';
+
+/** Cadastra o núcleo ou o sal mineral do exemplo (ou usa o mesmo, se o exemplo for aberto de novo). */
+async function produtoDoExemplo(p: Omit<IngredienteNut, 'id'>): Promise<number> {
+  const ja = await db.ingredientes.where('nome').equals(p.nome).first();
+  return ja?.id ?? (await db.ingredientes.add({ ...p, ativo: true, diasAlerta: 7, criadoEm: Date.now() }));
+}
 
 export async function carregarExemplo() {
   const pid = await db.propriedades.add({ nome: 'Fazenda Exemplo', municipio: 'Exemplo', uf: 'TO', areaHa: 120, criadoEm: Date.now() });
@@ -30,20 +38,23 @@ export async function carregarExemplo() {
 
   // Nutrição: fórmulas da planilha, compras, batida e o trato de ontem
   await garantirIngredientesPadrao();
+  // Núcleo e sal mineral não vêm prontos no app (cada fabricante tem o seu): o exemplo cadastra os dele.
+  const nucleo = await produtoDoExemplo(NUCLEO_EXEMPLO);
+  const sal = await produtoDoExemplo(SAL_MINERAL_EXEMPLO);
   const ings = await db.ingredientes.toArray();
   const ing = (p: string) => ings.find((i) => i.nome.startsWith(p))!.id!;
   const hoje = hojeISO();
   const rip = await db.formulas.add({ nome: 'RIP fêmeas (planilha)', tipo: 'rip', unidade: 'kg', modo: 'batida', consumoPctPV: 0.007,
-    itens: [{ ingredienteId: ing('Milho'), qtd: 575 }, { ingredienteId: ing('Farelo de soja'), qtd: 275 }, { ingredienteId: ing('Núcleo TIP'), qtd: 150 }], criadoEm: Date.now() });
+    itens: [{ ingredienteId: ing('Milho'), qtd: 575 }, { ingredienteId: ing('Farelo de soja'), qtd: 275 }, { ingredienteId: nucleo, qtd: 150 }], criadoEm: Date.now() });
   const pe = await db.formulas.add({ nome: 'Proteico energético machos', tipo: 'proteico_energetico', unidade: 'pct', modo: 'direto', consumoPctPV: 0.003,
-    itens: [{ ingredienteId: ing('Milho'), qtd: 58 }, { ingredienteId: ing('Farelo de soja'), qtd: 25 }, { ingredienteId: ing('Ureia'), qtd: 3 }, { ingredienteId: ing('Sal mineral'), qtd: 14 }], criadoEm: Date.now() });
+    itens: [{ ingredienteId: ing('Milho'), qtd: 58 }, { ingredienteId: ing('Farelo de soja'), qtd: 25 }, { ingredienteId: ing('Ureia'), qtd: 3 }, { ingredienteId: sal, qtd: 14 }], criadoEm: Date.now() });
   await db.lotes.update(femeas, { formulaId: rip });
   await db.lotes.update(machos, { formulaId: pe });
   const d = somaDias(hoje, -6);
   await comprarInsumo(ing('Milho'), d, 1500, 1800);
   await comprarInsumo(ing('Farelo de soja'), d, 600, 1602);
-  await comprarInsumo(ing('Núcleo TIP'), d, 150, 450);
-  await comprarInsumo(ing('Sal mineral'), d, 120, 384);
+  await comprarInsumo(nucleo, d, 150, 450);
+  await comprarInsumo(sal, d, 120, 384);
   await comprarInsumo(ing('Ureia'), d, 25, 112.5);
   await registrarBatida(rip, somaDias(hoje, -5), 950);
   for (const [loteId, n] of [[machos, 30], [femeas, 8]] as const) {

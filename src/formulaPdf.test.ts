@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { INGREDIENTES_PADRAO, type IngredienteNut } from './nutricao';
+import type { IngredienteNut } from './nutricao';
+import { INGREDIENTES_PARA_TESTE } from './ingredientesExemplo';
 import { gerarPdf } from './exportar';
 import { relatorioFormulaSalva } from './formulaPdf';
 
-const ing = (id: number, nome: string): IngredienteNut => ({ id, ...INGREDIENTES_PADRAO.find((i) => i.nome.startsWith(nome))! });
-const todos = [ing(1, 'Milho'), ing(2, 'Farelo de soja'), ing(3, 'Núcleo TIP')];
+const ing = (id: number, nome: string): IngredienteNut => ({ id, ...INGREDIENTES_PARA_TESTE.find((i) => i.nome.startsWith(nome))! });
+const todos = [ing(1, 'Milho'), ing(2, 'Farelo de soja'), ing(3, 'Núcleo RIP')];
 const rip = { nome: 'RIP recria', tipo: 'rip' as const, fase: 'rip' as const, unidade: 'kg' as const, consumoPctPV: 0.008,
   itens: [{ ingredienteId: 1, qtd: 575 }, { ingredienteId: 2, qtd: 275 }, { ingredienteId: 3, qtd: 150 }], maoDeObraTon: 100 };
 const texto = (b: Uint8Array) => { let s = ''; for (const x of b) s += String.fromCharCode(x); return s; };

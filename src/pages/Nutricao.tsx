@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, garantirIngredientesPadrao, lerConfig } from '../db';
-import { avaliarFormula, calcularFormula, FASES_FORMULA, maoDeObraKg, perfilDe, TIPOS } from '../nutricao';
+import { avaliarFormula, calcularFormula, FASES_FORMULA, maoDeObraKg, perfilDe, temNucleoOuSalMineral, TIPOS } from '../nutricao';
 import { fmtNum } from '../calc';
 import { AvisoNutricao, Opcoes, Topo } from '../components/ui';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
@@ -39,7 +39,10 @@ export function Nutricao() {
           <>
             {podeMudar && <Link to="/nutricao/formula/nova" className="btn largo" style={{ marginBottom: 14 }}>+ Nova fórmula</Link>}
             {veDinheiro && <Link to="/simular?aba=comparar" className="btn sec largo" style={{ marginBottom: 14 }} data-testid="nutComparar">🔍 Comparar produtos: qual vale mais a pena</Link>}
-            {formulas?.length === 0 && <div className="dica">Monte aqui suas dietas e suplementos para cada fase do gado (Cria, RIP, TIP): creep, proteinado, proteico energético, RIP, TIP, confinamento. O app calcula PB, NDT, Ca, P e o custo por kg e avisa o que estiver fora da faixa.</div>}
+            {formulas?.length === 0 && <div className="dica">Monte aqui suas dietas e suplementos para cada fase do gado (Cria, RIP, TIP): creep, proteinado, proteico energético, RIP, TIP, confinamento. O app calcula PB, NDT, Ca, P e o custo por kg e avisa o que estiver fora da faixa.
+              {podeMudar && ingredientes && !temNucleoOuSalMineral(ingredientes) && <div data-testid="dicaCadastrarNucleo" style={{ marginTop: 10 }}>
+                Vai usar <b>núcleo ou sal mineral</b>? Cadastre o seu antes: eles não vêm prontos no app, porque cada fabricante tem o seu.
+                <Link to="/nutricao/ingrediente/novo?categoria=nucleo" className="btn sec largo" style={{ marginTop: 10 }}>+ Cadastrar meu núcleo</Link></div>}</div>}
             {formulas?.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((f) => {
               const r = calcularFormula(f.itens, ingredientes ?? []);
               const al = avaliarFormula(f.tipo, r, f.consumoPctPV, f.fase);
@@ -69,8 +72,9 @@ export function Nutricao() {
           <>
             {podeMudar && <Link to="/nutricao/ingrediente/novo" className="btn largo" style={{ marginBottom: 14 }}>+ Novo ingrediente</Link>}
             {veDinheiro && <Link to="/simular?aba=comparar&modo=ingredientes" className="btn sec largo" style={{ marginBottom: 14 }} data-testid="nutCompararIng">🌽 Comparar ingredientes: qual comprar</Link>}
-            <div className="dica">Valores na matéria natural, como no rótulo. Ajuste o preço que você paga e, para núcleos e sais, copie a composição do rótulo.
-              {podeMudar && <> Tem o saco do produto? Em <b>+ Novo ingrediente</b>, tire uma foto da tabela do rótulo e o app preenche.</>}</div>
+            <div className="dica" data-testid="dicaIngredientes">Valores na matéria natural, como no rótulo. Ajuste o preço que você paga.
+              {' '}<b>Núcleo e sal mineral não vêm prontos</b>, porque mudam muito de fabricante para fabricante e de região para região:
+              {podeMudar ? <> cadastre os que você usa em <b>+ Novo ingrediente</b>, copiando o rótulo. Tem o saco do produto? Tire uma foto da tabela do rótulo e o app preenche.</> : ' quem cuida da fazenda cadastra os que vocês usam.'}</div>
             <div className="cartao rolagem">
               <table className="tab">
                 <thead><tr><th>Ingrediente</th><th className="n">PB%</th><th className="n">NDT%</th>{veDinheiro && <th className="n">R$/kg</th>}</tr></thead>

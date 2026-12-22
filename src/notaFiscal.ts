@@ -1,4 +1,4 @@
-// Leitura da nota fiscal de compra dos animais (NF-e) para preencher o Novo Lote.
+// Leitura da nota fiscal dos animais (NF-e): a de compra preenche o Novo Lote; a de venda, a venda do lote (vendaNota.ts).
 // Tudo aqui roda no próprio celular, sem internet: o texto do PDF (DANFE) chega como trechos com posição
 // (lerPdf.ts) e o XML da NF-e chega como texto. A foto/PDF escaneado vai para a IA (ler-foto, tipo "nota")
 // e volta no mesmo formato "bruto". O resultado é só uma sugestão: a pessoa confere tudo antes de salvar.
@@ -23,6 +23,8 @@ export interface NotaBruta {
   /** Informações complementares (onde costuma vir a GTA e o peso médio). */
   info: string;
   natureza: string | null;
+  /** Previdência (Funrural) retida pelo comprador, quando o XML traz (retTrib/vRetPrev). */
+  retencao?: number | null;
 }
 export interface Parte { nome: string | null; doc: string | null; municipio: string | null; uf: string | null }
 
@@ -35,7 +37,23 @@ export interface DadosNota {
   /** O que não deu para achar (a pessoa preenche). */
   faltando: string[];
   avisos: string[];
+  // ---- para a nota de VENDA (vendaNota.ts); a compra não usa ----
+  /** Quem comprou: na nota de saída é o destinatário; na de entrada (emitida pelo frigorífico), o emitente. */
+  comprador: string | null; docComprador: string | null; destino: string | null;
+  /** Como os animais foram cobrados na nota (null: unidades misturadas ou desconhecidas). */
+  unidade: 'cabeca' | 'kg' | 'arroba' | null;
+  /** Total de arrobas e de quilos dos itens cobrados em @ e em kg. */
+  arrobas: number | null; kg: number | null;
+  /** "PESO MÉDIO ... KG" das informações e o peso do quadro do transportador (total). */
+  pesoInfo: number | null; pesoTransporte: number | null;
+  /** O que a nota diz do quilo: peso vivo ou peso de carcaça (morto). */
+  pesoDe: 'vivo' | 'carcaca' | null;
+  /** Funrural (INSS), RAT e SENAR que o comprador descontou. */
+  descontos: number | null;
 }
+
+/** Aviso da compra em arroba (a venda trata as arrobas e não mostra este aviso). */
+export const AVISO_ARROBA = 'A nota está em arroba (@): confira o peso médio.';
 
 // ---------- utilidades ----------
 
@@ -287,6 +305,7 @@ export function lerXmlNota(xml: string): NotaBruta {
     volumes: numX(vol, 'qVol'), especie: campo(vol, 'esp'), pesoLiquido: numX(vol, 'pesoL'), pesoBruto: numX(vol, 'pesoB'),
     info: [campo(adic, 'infCpl'), ...itens.map((i) => i.descricao)].filter(Boolean).join('\n'),
     natureza: campo(ide, 'natOp'),
+    retencao: numX(bloco(bloco(xml, 'total'), 'retTrib'), 'vRetPrev'),
   };
 }
 
@@ -305,7 +324,7 @@ export function interpretarNota(n: NotaBruta): DadosNota {
   const itens = animais.length ? animais : n.itens;
   if (animais.length && animais.length < n.itens.length) avisos.push(`A nota tem ${n.itens.length - animais.length} item(ns) que não parece(m) gado. Só os animais entraram no valor.`);
 
-  let cab = 0, cabOk = itens.length > 0, peso = 0, temPeso = false, valor = 0;
+  let cab = 0, cabOk = itens.length > 0, peso = 0, temPeso = false, valor = 0, arr = 0;
   for (const it of itens) {
     const u = sem(it.unidade ?? '');
     const d = sem(it.descricao);
@@ -315,7 +334,8 @@ export function interpretarNota(n: NotaBruta): DadosNota {
       const m = RE_CABECAS.exec(d);
       if (m) cab += +m[1]; else cabOk = false;
     } else if (UN_ARROBA.test(u)) {
-      avisos.push('A nota está em arroba (@): confira o peso médio.');
+      if (!avisos.includes(AVISO_ARROBA)) avisos.push(AVISO_ARROBA);
+      arr += it.quantidade ?? 0;
       const m = RE_CABECAS.exec(d);
       if (m) cab += +m[1]; else cabOk = false;
     } else if (UN_CABECA.test(u) || !u) {
@@ -338,6 +358,7 @@ export function interpretarNota(n: NotaBruta): DadosNota {
   let pesoTotal: number | null = temPeso && peso > 0 ? peso : (n.pesoLiquido || n.pesoBruto || null);
   let pesoMedio: number | null = null;
   const pm = /PESO MEDIO[^\d]{0,25}([\d.,]+)\s*(KG|QUILOS)/.exec(infoS);
+  const pesoInfo = pm ? numBR(pm[1]) : null;
   if (pm && numBR(pm[1])) pesoMedio = numBR(pm[1]);
   else if (pesoTotal && cabecas) pesoMedio = pesoTotal / cabecas;
   if (pesoMedio != null && (pesoMedio < 20 || pesoMedio > 1500)) {
@@ -363,8 +384,9 @@ export function interpretarNota(n: NotaBruta): DadosNota {
   // idade da GTA/nota: "0 A 12 MESES", "13 A 24 MESES" = animal de recria
   const recria = /BEZERR|GARROT|DESMAM|NOVILH|RECRIA|MAMOTE|\b(0|00|ATE) A? ?12 MESES|\b13 A 24 MESES/.test(descs);
 
-  // quem vendeu: na nota de entrada é o "remetente"; na de saída, o emitente
+  // quem vendeu: na nota de entrada é o "remetente"; na de saída, o emitente (e quem comprou é o outro lado)
   const vend = n.entrada ? n.destinatario : n.emitente;
+  const comp = n.entrada ? n.emitente : n.destinatario;
   const data = dataISO(n.saida) ?? dataISO(n.emissao);
   const faltando: string[] = [];
   if (!cabecas) faltando.push('quantidade de cabeças');
@@ -381,7 +403,66 @@ export function interpretarNota(n: NotaBruta): DadosNota {
     cabecas, pesoTotal: pesoTotal ? Math.round(pesoTotal * 10) / 10 : null, pesoMedio,
     valorAnimais, precoCab, frete: n.frete && n.frete > 0 ? n.frete : null, valorNota: n.valorNota,
     gta, sexo, recria, faltando, avisos,
+    comprador: limpo(comp.nome, 80), docComprador: formatarDoc(comp.doc),
+    destino: comp.municipio ? `${limpo(comp.municipio, 60)}${comp.uf ? ` - ${comp.uf}` : ''}` : null,
+    unidade: unidadeDosItens(itens),
+    arrobas: arr > 0 ? Math.round(arr * 10000) / 10000 : null, kg: temPeso && peso > 0 ? Math.round(peso * 1000) / 1000 : null,
+    pesoInfo: pesoInfo != null && pesoInfo >= 20 && pesoInfo <= 1500 ? pesoInfo : null,
+    pesoTransporte: n.pesoLiquido || n.pesoBruto || null,
+    pesoDe: pesoDoKg(itens, n.info),
+    descontos: descontosDaNota(n.info, valorAnimais, n.retencao),
   };
+}
+
+/** Como os animais foram cobrados: todos os itens por cabeça, todos por kg ou todos por arroba (misturado = null). */
+function unidadeDosItens(itens: ItemNota[]): DadosNota['unidade'] {
+  const tipos = new Set(itens.map((it) => {
+    const u = sem(it.unidade ?? '');
+    return UN_KG.test(u) ? 'kg' : UN_ARROBA.test(u) ? 'arroba' : UN_CABECA.test(u) || !u ? 'cabeca' : 'outra';
+  }));
+  if (tipos.size !== 1 || tipos.has('outra')) return null;
+  return [...tipos][0] as DadosNota['unidade'];
+}
+
+/**
+ * O quilo da nota é de peso vivo ou de carcaça? Só pelo que está escrito ("KG VIVO", "PESO MORTO", "CARCAÇA",
+ * unidade KGV). Escrito dos dois jeitos ou nada escrito = null (vendaNota.ts decide pelo preço e pela pesagem).
+ */
+function pesoDoKg(itens: ItemNota[], info: string): DadosNota['pesoDe'] {
+  const t = sem([...itens.map((i) => `${i.descricao} ${i.unidade ?? ''}`), info].join(' '));
+  const vivo = /PESO VIVO|KGS? VIVO|\bP\.? ?VIVO\b|\bKGV\b/.test(t);
+  const carcaca = /CARCACA|PESO MORTO|KGS? MORTO|\bP\.? ?MORTO\b|PESO (FRIO|QUENTE)|\bKGC\b/.test(t);
+  return vivo === carcaca ? null : vivo ? 'vivo' : 'carcaca';
+}
+
+const RE_TRIBUTO = /\b(FUNRURAL|SENAR|GIL ?[-/]? ?RAT|RAT|INSS|CONTRIBUICAO PREVIDENCIARIA|CONTRIB\.? PREVIDENCIARIA)\b/g;
+// dinheiro com centavos ("1.533,94", "127,83"); não pega percentual ("1,50%") nem peso com 3 casas ("11.920,000")
+const RE_DINHEIRO = /(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?![\d,]|\s*%)/g;
+
+/**
+ * Funrural (INSS), RAT e SENAR que o comprador descontou do produtor. Do XML (retTrib/vRetPrev) ou das informações
+ * complementares: cada nome com o primeiro valor em R$ que vem depois dele (o valor da nota, que é a base, fica de
+ * fora por ser grande demais). Mais de 5% do valor dos animais não é desconto de tributo: não usa.
+ */
+export function descontosDaNota(info: string, valorAnimais: number | null, retencao?: number | null): number | null {
+  const teto = valorAnimais && valorAnimais > 0 ? valorAnimais * 0.05 : Infinity;
+  if (retencao != null && retencao > 0 && retencao <= teto) return Math.round(retencao * 100) / 100;
+  const S = sem(info);
+  const nomes = [...S.matchAll(RE_TRIBUTO)];
+  const valores: number[] = [];
+  nomes.forEach((m, i) => {
+    const ini = m.index! + m[0].length;
+    const fim = Math.min(nomes[i + 1]?.index ?? S.length, ini + 90);
+    for (const v of S.slice(ini, fim).matchAll(RE_DINHEIRO)) {
+      const n = numBR(v[1]);
+      if (n != null && n > 0 && n <= teto) { valores.push(n); break; }
+    }
+  });
+  if (!valores.length) return null;
+  const soma = valores.reduce((t, v) => t + v, 0);
+  // um valor que é a soma dos outros é o total (ou o mesmo valor escrito duas vezes)
+  const total = valores.find((v) => valores.length > 1 && Math.abs(v * 2 - soma) < 0.05) ?? soma;
+  return total > 0 && total <= teto ? Math.round(total * 100) / 100 : null;
 }
 
 export function formatarDoc(d: string | null | undefined): string | null {
@@ -413,12 +494,15 @@ export function nomeSugerido(d: DadosNota): string {
 /** Texto do PDF tão curto que só pode ser imagem (nota escaneada ou foto): precisa da IA. */
 export const pdfSemTexto = (trechos: Trecho[]) => trechos.reduce((t, x) => t + x.t.trim().length, 0) < 80;
 
-/** O que a IA leu (já limpo no servidor) no mesmo formato do PDF. A IA já diz quem é o vendedor. */
+/**
+ * O que a IA leu (já limpo no servidor) no mesmo formato do PDF. A IA já diz quem vendeu e quem comprou, então aqui
+ * o vendedor fica no lugar do emitente e o comprador no do destinatário. (A ler-foto antiga não manda o comprador.)
+ */
 export function notaDaIA(r: LeituraNota): NotaBruta {
-  const vazio: Parte = { nome: null, doc: null, municipio: null, uf: null };
   return {
     numero: r.numero, serie: r.serie, chave: null, emissao: r.dataEmissao, saida: r.dataSaida, entrada: false,
-    emitente: { nome: r.fornecedor, doc: r.documento, municipio: r.municipio, uf: r.uf }, destinatario: vazio,
+    emitente: { nome: r.fornecedor, doc: r.documento, municipio: r.municipio, uf: r.uf },
+    destinatario: { nome: r.comprador ?? null, doc: r.documentoComprador ?? null, municipio: null, uf: null },
     itens: r.itens.map((i) => ({ ...i, cfop: null })), frete: r.frete, valorNota: r.valorNota, valorProdutos: null,
     volumes: r.volumes, especie: null, pesoLiquido: r.pesoLiquido, pesoBruto: r.pesoBruto, info: r.informacoes ?? '', natureza: null,
   };

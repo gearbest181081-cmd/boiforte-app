@@ -83,12 +83,21 @@ describe('Menu: cada papel vê o que pode usar', () => {
   });
 
   it('dono, gerente e celular sem nuvem veem tudo; "Minha conta" só com e-mail', () => {
-    const todos = ITENS_MENU.filter((i) => i.acao !== 'perfil').length;
+    const todos = ITENS_MENU.filter((i) => i.acao !== 'perfil' && !i.soAdmin).length;
     expect(itensVisiveis(null)).toHaveLength(todos);
     expect(itensVisiveis('dono')).toHaveLength(todos);
     expect(itensVisiveis('gerente')).toHaveLength(todos);
     expect(ids(itensVisiveis('dono'))).not.toContain('conta');
     expect(ids(itensVisiveis('dono', true))).toContain('conta');
+  });
+
+  it('o Painel do administrador só aparece para o administrador (em qualquer papel)', () => {
+    for (const p of ['dono', 'gerente', 'vaqueiro', 'consultor', null] as const) {
+      expect(ids(itensVisiveis(p, true)), String(p)).not.toContain('admin');
+      expect(ids(itensVisiveis(p, true, true)), String(p)).toContain('admin');
+    }
+    expect(ids(procurarNoMenu('painel', itensVisiveis('dono', true)))).not.toContain('admin');
+    expect(procurarNoMenu('clientes e planos', itensVisiveis('dono', true, true))[0]?.id).toBe('admin');
   });
 
   it('atalhos do Início mudam com o papel', () => {
@@ -112,6 +121,8 @@ describe('Menu: busca escrevendo ou falando', () => {
     ['vender boi', 'venda'],
     ['vend', 'venda'],
     ['morreu um boi', 'venda'],
+    ['nota fiscal de venda', 'venda'],
+    ['nota do frigorífico', 'venda'],
     ['quero lançar uma despesa de diesel', 'lancar'],
     ['mudar o gado de piquete', 'mover'],
     ['backup', 'copia'],

@@ -145,6 +145,20 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
 - Textos dos vídeos e das dúvidas: `supabase/functions/_shared/ajuda.ts` (o app e a IA usam os mesmos).
   **Mudou uma tela que aparece num vídeo? Grave esse vídeo de novo:** veja [scripts/videos-suporte/LEIAME.md](scripts/videos-suporte/LEIAME.md).
 
+## Painel do administrador
+
+- *Menu › Painel do administrador* (cartão no alto do Menu, e também no quadro da conta, junto de Assinatura e Meus dados), que só aparece para a conta marcada como administradora no servidor
+  (`select public.definir_administrador('seu-email');`, veja [CONFIGURAR.md](CONFIGURAR.md), seção 10).
+- Resumo no alto (contas, pagando no Básico e no Pro, receita do mês, em teste, fazendas e pedidos em aberto), filtros por
+  situação (pagando, em teste, teste acabou, atrasadas, cortesia, encerradas, equipe, sem aceite) e busca por e-mail, nome
+  ou fazenda, escrevendo ou falando.
+- Cada conta mostra o plano, o valor, até quando está pago, o contrato, as fazendas (papel, plano, pessoas e fotos do mês) e
+  os avisos: fazenda no Pro sem pagar, plano ou vagas diferentes do que a conta paga, gente pausada, e-mail sem confirmar.
+- **Mudar plano**: pagando (Básico ou Pro, mês a mês ou contrato de 12/24 meses, pessoas a mais, valor da tabela já
+  preenchido, pago até), teste grátis (dar mais dias), cortesia ou encerrar; leva o plano para as fazendas em que a
+  conta é dona. Contas e regras em `src/admin.ts`; servidor em `supabase/migrations/20261220120000_painel_administrador.sql`.
+- **Baixar planilha** (Excel) com as contas e as fazendas da lista que está na tela.
+
 Para ligar a nuvem, siga [CONFIGURAR.md](CONFIGURAR.md). Segurança em [SEGURANCA.md](SEGURANCA.md). Termos, privacidade, aceite e assinatura em [PRIVACIDADE.md](PRIVACIDADE.md) (textos em `src/legal/`, páginas públicas em `public/`).
 
 ## Para desenvolver

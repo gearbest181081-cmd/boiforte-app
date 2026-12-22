@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { db, excluirIngrediente } from '../db';
 import { AvisoNutricao, CampoEscolha, CampoNumero, CampoTexto, num, Topo, useAviso } from '../components/ui';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
@@ -37,7 +37,10 @@ export function IngredienteForm() {
   const [nome, setNome] = useState('');
   const [v, setV] = useState<Record<string, string>>({ ms: '90', pb: '', ndt: '', ca: '', p: '', fb: '', cobre: '', manganes: '', sodio: '', monensina: '', preco: '', diasAlerta: '7', ureiaTeor: '', consumoPct: '' });
   const [ureia, setUreia] = useState(false);
-  const [categoria, setCategoria] = useState<CategoriaIngrediente>('ingrediente');
+  // ?categoria=nucleo: vem do "+ Cadastrar meu núcleo" da Nutrição (núcleo e sal mineral não vêm prontos no app).
+  const [busca] = useSearchParams();
+  const categoriaDaBusca = CATEGORIAS.find((c) => c.valor === busca.get('categoria'))?.valor;
+  const [categoria, setCategoria] = useState<CategoriaIngrediente>(!editando && categoriaDaBusca ? categoriaDaBusca : 'ingrediente');
   const [consumo, setConsumo] = useState('');
   const [criarFormula, setCriarFormula] = useState(true);
   const [lida, setLida] = useState<string | null>(null);
