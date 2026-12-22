@@ -84,7 +84,8 @@ export async function salvarAnotacao(d: DadosAnotacao, fotos: string[], novas: F
 
 /** Marca como feita (ou volta para "a fazer"). */
 export async function marcarFeita(id: number, feita: boolean, quem?: string) {
-  await db.anotacoes.update(id, feita ? { feita: true, feitaEm: hojeISO(), feitaPor: quem || undefined } : { feita: false, feitaEm: undefined, feitaPor: undefined });
+  const mudou = await db.anotacoes.update(id, feita ? { feita: true, feitaEm: hojeISO(), feitaPor: quem || undefined } : { feita: false, feitaEm: undefined, feitaPor: undefined });
+  if (!mudou && !(await db.anotacoes.get(id))) throw new ErroValidacao('Esta anotação não existe mais.');
 }
 
 /** Apaga a anotação mandando para a lixeira. As fotos ficam guardadas (no celular e na nuvem) para ela poder voltar. */

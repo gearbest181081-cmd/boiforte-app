@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { usePapel } from '../nuvem/useNuvem';
+import { usePodeCadastrar, usePodeLancar } from '../nuvem/useNuvem';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { concluirEventoSanitario, db, excluirEventoSanitario, excluirRegistro, garantirLembretesPadrao, salvarEventoSanitario, type Lote } from '../db';
+import { concluirEventoSanitario, db, excluirEventoSanitario, excluirRegistro, garantirLembretesPadrao, lancarAplicacao, type EventoSanitario, type Lote } from '../db';
 import { emCarencia, eventosSanidadeAtivos, pendenciasSanidade, proximaData, TIPOS_SANIDADE, type TipoSanidade } from '../sanidade';
 import { fmtData, hojeISO } from '../calc';
 import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
@@ -25,7 +25,12 @@ export function SanidadeDe({ alvo, qtd }: { alvo: AlvoSanidade; qtd: number }) {
   const [novo, setNovo] = useState(false);
   const aviso = useAviso();
   const apagar = useApagar();
+  const podeLancar = usePodeLancar(); // o consultor só olha
   if (!eventos) return null;
+  const concluir = async (e: EventoSanitario) => {
+    try { await concluirEventoSanitario(e.id!, hojeISO()); aviso(e.repetirDias ? 'Feito. A próxima dose já ficou agendada.' : 'Marcado como feito.'); }
+    catch (err) { aviso(mensagemDeErro(err), true); }
+  };
   const hoje = hojeISO();
   const car = emCarencia(eventos.map((e) => ({ ...e, loteId: -1 })), -1, hoje);
   const agendados = eventos.filter((e) => !e.feito).sort((a, b) => a.data.localeCompare(b.data));
@@ -35,16 +40,16 @@ export function SanidadeDe({ alvo, qtd }: { alvo: AlvoSanidade; qtd: number }) {
       {car ? (
         <div className="alerta ruim"><span className="ic">⛔</span><div><b>Em carência até {fmtData(car.data)}</b>Por causa de {car.produto}. Não mande para o abate antes dessa data.</div></div>
       ) : <div className="alerta bom"><span className="ic">✅</span><div><b>Sem carência</b>Nenhum produto aplicado impede o abate hoje.</div></div>}
-      {novo ? <FormEvento alvo={alvo} qtd={qtd} aoTerminar={() => setNovo(false)} /> : <button className="btn largo" style={{ marginBottom: 14 }} onClick={() => setNovo(true)}>+ Aplicação ou agendamento</button>}
+      {novo ? <FormEvento alvo={alvo} qtd={qtd} aoTerminar={() => setNovo(false)} /> : podeLancar && <button className="btn largo" style={{ marginBottom: 14 }} onClick={() => setNovo(true)}>+ Aplicação ou agendamento</button>}
       {agendados.length > 0 && <h2>Agendado</h2>}
       {agendados.map((e) => (
         <div key={e.id} className="cartao">
           <div className="linha-lote"><b>{e.produto}</b><span className={`etiqueta ${e.data < hoje ? 'ruim' : 'atencao'}`}>{e.data < hoje ? 'atrasado' : fmtData(e.data)}</span></div>
           <p className="mudo">{TIPOS_SANIDADE[e.tipo]}{e.dose ? ` · ${e.dose}` : ''}{e.repetirDias ? ` · repete a cada ${e.repetirDias} dias` : ''}</p>
-          <div className="botoes" style={{ margin: 0 }}>
-            <button className="btn pequeno" onClick={async () => { await concluirEventoSanitario(e.id!, hoje); aviso(e.repetirDias ? 'Feito. A próxima dose já ficou agendada.' : 'Marcado como feito.'); }}>Feito hoje</button>
+          {podeLancar && <div className="botoes" style={{ margin: 0 }}>
+            <BotaoGravar className="btn pequeno" aoGravar={() => concluir(e)}>Feito hoje</BotaoGravar>
             <button className="btn perigo pequeno" onClick={async () => { if (window.confirm(`Apagar este agendamento? ${VAI_PARA_LIXEIRA}`)) await apagar(() => excluirEventoSanitario(e.id!), 'Agendamento apagado.'); }}>Apagar</button>
-          </div>
+          </div>}
         </div>
       ))}
       <h2>Histórico</h2>
@@ -59,7 +64,7 @@ export function SanidadeDe({ alvo, qtd }: { alvo: AlvoSanidade; qtd: number }) {
                   <td>{fmtData(e.data)}</td>
                   <td>{e.produto}<div className="mudo" style={{ fontSize: 13 }}>{TIPOS_SANIDADE[e.tipo]}{e.custo ? ` · ${rs(e.custo)}` : ''}</div></td>
                   <td className="n">{e.carenciaDias ? `${e.carenciaDias} d` : '—'}</td>
-                  <td><button className="remover" aria-label="Apagar aplicação" onClick={async () => { if (window.confirm(`Apagar esta aplicação (e a despesa dela)? ${VAI_PARA_LIXEIRA}`)) await apagar(() => excluirEventoSanitario(e.id!), 'Aplicação apagada.'); }}>×</button></td>
+                  <td>{podeLancar && <button className="remover" aria-label="Apagar aplicação" onClick={async () => { if (window.confirm(`Apagar esta aplicação (e a despesa dela)? ${VAI_PARA_LIXEIRA}`)) await apagar(() => excluirEventoSanitario(e.id!), 'Aplicação apagada.'); }}>×</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -83,13 +88,11 @@ function FormEvento({ alvo, qtd, aoTerminar }: { alvo: AlvoSanidade; qtd: number
   const salvar = async () => {
     if (!produto.trim()) return aviso('Informe o produto.', true);
     try {
-      await salvarEventoSanitario({
+      const repetirDias = num(repetir) ? Math.round(num(repetir)!) : undefined;
+      await lancarAplicacao({
         ...alvo, data, feito: feito === 'feito', tipo, produto: produto.trim(), dose: dose.trim() || undefined, qtdAnimais: qtd,
-        custo: numReais(custo) ?? undefined, carenciaDias: num(carencia) != null ? Math.round(num(carencia)!) : undefined, repetirDias: num(repetir) ? Math.round(num(repetir)!) : undefined,
+        custo: numReais(custo) ?? undefined, carenciaDias: num(carencia) != null ? Math.round(num(carencia)!) : undefined, repetirDias,
       });
-      if (feito === 'feito' && num(repetir)) {
-        await salvarEventoSanitario({ ...alvo, data: new Date(new Date(data + 'T12:00:00Z').getTime() + Math.round(num(repetir)!) * 86400000).toISOString().slice(0, 10), feito: false, tipo, produto: produto.trim(), dose: dose.trim() || undefined, qtdAnimais: qtd, custo: numReais(custo) ?? undefined, carenciaDias: num(carencia) != null ? Math.round(num(carencia)!) : undefined, repetirDias: Math.round(num(repetir)!) });
-      }
       aviso(feito === 'feito' ? 'Aplicação registrada.' : 'Agendado.');
       aoTerminar();
     } catch (e) { aviso(mensagemDeErro(e), true); }
@@ -115,13 +118,14 @@ function FormEvento({ alvo, qtd, aoTerminar }: { alvo: AlvoSanidade; qtd: number
 /** Tela geral de sanidade: agenda de todos os lotes e lembretes do calendário. */
 export function Sanidade() {
   useEffect(() => { garantirLembretesPadrao().catch(() => {}); }, []);
-  const dados = useLiveQuery(async () => ({ eventos: await db.sanidade.toArray(), lotes: await db.lotes.toArray(), lembretes: await db.lembretes.toArray(), grupos: await db.grupos.toArray(), animais: await db.animais.filter((a) => a.grupoId != null).toArray() }));
+  const dados = useLiveQuery(async () => ({ eventos: await db.sanidade.toArray(), lotes: await db.lotes.toArray(), lembretes: await db.lembretes.toArray(), grupos: await db.grupos.toArray(), animais: await db.animais.toArray() }));
   const aviso = useAviso();
   const apagar = useApagar();
   const [titulo, setTitulo] = useState('');
   const [mes, setMes] = useState('5');
   const [dia, setDia] = useState('31');
-  const papel = usePapel();
+  const podeLancar = usePodeLancar();
+  const podeCadastrar = usePodeCadastrar(); // lembretes do calendário: dono e gerente
   if (!dados) return <Topo titulo="Sanidade" voltar />;
   const hoje = hojeISO();
   const pend = pendenciasSanidade(eventosSanidadeAtivos(dados.eventos, dados.lotes, dados.grupos, dados.animais), [], hoje, 30);
@@ -135,7 +139,7 @@ export function Sanidade() {
     <>
       <Topo titulo="Sanidade" voltar />
       <main>
-        {papel !== undefined && papel !== 'consultor' && <Link to="/lotes?escolher=saude" className="btn largo" data-testid="sanLancar">💉 Lançar vacina ou remédio</Link>}
+        {podeLancar && <Link to="/lotes?escolher=saude" className="btn largo" data-testid="sanLancar">💉 Lançar vacina ou remédio</Link>}
         <h2>Próximos 30 dias</h2>
         {pend.length === 0 && <p className="mudo">Nada agendado. Para lançar ou agendar uma dose, toque em <b>Lançar vacina ou remédio</b> e escolha o lote.</p>}
         {pend.map((p, i) => {
@@ -153,10 +157,10 @@ export function Sanidade() {
         {dados.lembretes.map((l) => (
           <div key={l.id} className="cartao linha-lote">
             <span>{l.titulo}<div className="mudo">próximo: {fmtData(proximaData(l, hoje))}{l.obs ? ` · ${l.obs}` : ''}</div></span>
-            <button className="remover" aria-label="Apagar lembrete" onClick={() => apagar(() => excluirRegistro('lembretes', l.id!), `Lembrete "${l.titulo}" apagado.`)}>×</button>
+            {podeCadastrar && <button className="remover" aria-label="Apagar lembrete" onClick={() => apagar(() => excluirRegistro('lembretes', l.id!), `Lembrete "${l.titulo}" apagado.`)}>×</button>}
           </div>
         ))}
-        <div className="cartao">
+        {podeCadastrar && <div className="cartao">
           <h3>Novo lembrete anual</h3>
           <CampoTexto rotulo="Lembrete" valor={titulo} aoMudar={setTitulo} nome="lembTitulo" />
           <div className="grade">
@@ -165,8 +169,8 @@ export function Sanidade() {
               {['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'].map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
             </CampoEscolha>
           </div>
-          <button className="btn sec largo" onClick={addLembrete}>Adicionar lembrete</button>
-        </div>
+          <BotaoGravar className="btn sec largo" aoGravar={addLembrete}>Adicionar lembrete</BotaoGravar>
+        </div>}
       </main>
     </>
   );

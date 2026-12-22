@@ -368,6 +368,7 @@ function eventosSanidadeAtivos(eventos, lotes, grupos, animais = []) {
     const a = e.animalId ? animal.get(e.animalId) : void 0;
     const g = grupo.get(e.grupoId ?? a?.grupoId ?? -1);
     if (g?.encerrado) continue;
+    if (a && (a.ativo === false || a.saida || a.loteId && lote.get(a.loteId)?.encerrado)) continue;
     if (a) out.push({ ...e, nomeLote: `animal ${a.brinco}` });
     else if (g) out.push({ ...e, nomeLote: g.nome });
   }

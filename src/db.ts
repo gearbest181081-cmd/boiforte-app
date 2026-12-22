@@ -6,7 +6,7 @@ import { custoMedioEstoque, precoMedioAposCompra, saldo, type TipoMov } from './
 import { ErroValidacao, MAX_BACKUP_BYTES, MAX_LINHAS_TABELA, trocarFasesAntigas, validarRegistro } from './validar';
 import { calcularVenda, custoCompra, type Categoria } from './financeiro';
 import { LEMBRETES_PADRAO, type TipoSanidade } from './sanidade';
-import { somaDias } from './calc';
+import { somaDias, hojeISO } from './calc';
 import type { Ponto } from './geo';
 import { recusaDoPapel, trocarReferencias } from './nuvem/esquema';
 import { cabecasComBrincosNovos, estaNoLote } from './cabecas';
@@ -1277,11 +1277,22 @@ export async function salvarEventoSanitario(ev: Omit<EventoSanitario, 'id' | 'cr
   });
 }
 
+/** Lança uma aplicação nova. Já aplicada e com repetição: a próxima dose fica agendada junto, na mesma gravação. */
+export async function lancarAplicacao(ev: Omit<EventoSanitario, 'id' | 'criadoEm'>, hoje = hojeISO()): Promise<number> {
+  if (ev.feito && ev.data > hoje) throw new ErroValidacao('A data da aplicação ainda não chegou. Para uma dose futura, escolha “Agendar”.');
+  return db.transaction('rw', db.sanidade, db.lancamentos, async () => {
+    const id = await salvarEventoSanitario(ev);
+    if (ev.feito && ev.repetirDias) await db.sanidade.add({ ...ev, feito: false, data: somaDias(ev.data, ev.repetirDias), criadoEm: Date.now() });
+    return id;
+  });
+}
+
 /** Marca uma aplicação agendada como feita e, se repetir, agenda a próxima. */
 export async function concluirEventoSanitario(id: number, data: string, custo?: number) {
   return db.transaction('rw', db.sanidade, db.lancamentos, async () => {
     const e = await db.sanidade.get(id);
-    if (!e) throw new ErroValidacao('Aplicação não encontrada.');
+    if (!e) throw new ErroValidacao('Este agendamento não existe mais.');
+    if (e.feito) throw new ErroValidacao('Esta dose já foi marcada como feita.'); // toque duplo ou outro celular: não agenda duas vezes
     const { id: _i, criadoEm: _c, gid: _g, ...resto } = e;
     await salvarEventoSanitario({ ...resto, feito: true, data, custo: custo ?? e.custo }, id);
     if (e.repetirDias) await db.sanidade.add({ ...resto, feito: false, data: somaDias(data, e.repetirDias), custo: e.custo, criadoEm: Date.now() });

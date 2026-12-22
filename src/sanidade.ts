@@ -76,7 +76,7 @@ export const LEMBRETES_PADRAO: (LembreteSan & { obs: string })[] = [
  */
 export function eventosSanidadeAtivos<E extends EventoSan & { grupoId?: number | null; animalId?: number | null }>(
   eventos: E[], lotes: { id?: number; nome: string; encerrado?: boolean }[], grupos: { id?: number; nome: string; encerrado?: boolean }[],
-  animais: { id?: number; brinco: string; grupoId?: number | null }[] = [],
+  animais: { id?: number; brinco: string; grupoId?: number | null; loteId?: number | null; ativo?: boolean; saida?: string | null }[] = [],
 ): (E & { nomeLote?: string })[] {
   const lote = new Map(lotes.map((l) => [l.id!, l]));
   const grupo = new Map(grupos.map((g) => [g.id!, g]));
@@ -87,6 +87,7 @@ export function eventosSanidadeAtivos<E extends EventoSan & { grupoId?: number |
     const a = e.animalId ? animal.get(e.animalId) : undefined;
     const g = grupo.get(e.grupoId ?? a?.grupoId ?? -1);
     if (g?.encerrado) continue;
+    if (a && (a.ativo === false || a.saida || (a.loteId && lote.get(a.loteId)?.encerrado))) continue; // vendido, morto ou lote encerrado
     if (a) out.push({ ...e, nomeLote: `animal ${a.brinco}` });
     else if (g) out.push({ ...e, nomeLote: g.nome });
   }

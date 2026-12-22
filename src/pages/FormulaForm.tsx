@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirFormula, garantirIngredientesPadrao, lerConfig, salvarFormulaComPrecos } from '../db';
 import { batida, calcularFormula, custoArrobaNutricao, desempenhoEsperado, EB_REFERENCIA_CONFINAMENTO, eTerminacao, faseProvavel, FASES_FORMULA, kgCabDia, LISTA_FASES_FORMULA, maoDeObraKg, perfilDe, rendimentoGanhoPadrao, temNucleoOuSalMineral, TIPOS, TIPOS_DA_FASE, type FaseFormula, type TipoFormula } from '../nutricao';
@@ -65,9 +65,11 @@ export function FormulaForm() {
   const [rg, setRg] = useState(campo(rendimentoGanhoPadrao(tipoInicial) * 100, 1));
   const [rgMexido, setRgMexido] = useState(false);
 
+  const [sumiu, setSumiu] = useState(false);
   useEffect(() => {
     if (!editando) return;
     db.formulas.get(idDaRota(id)).then((f) => {
+      setSumiu(!f);
       if (!f) return;
       setNome(f.nome); setTipo(f.tipo); setUnidade(f.unidade); setModo(f.modo); setObs(f.obs ?? '');
       const fs = f.fase ?? faseProvavel(f.tipo) ?? ''; // fórmula antiga: sugere a fase pelo tipo
@@ -143,11 +145,14 @@ export function FormulaForm() {
     } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const duplicar = async () => {
+    if (!nome.trim() || !(consumoFrac > 0) || !itens.some((i) => i.qtd > 0)) return aviso('Complete a fórmula (nome, ingredientes e consumo) antes de duplicar.', true);
     const mo = numReais(maoTon);
-    const novo = await db.formulas.add({ nome: `${nome} (cópia)`.slice(0, 80), tipo, fase: fase || undefined, unidade, modo, consumoPctPV: consumoFrac, itens: itens.filter((i) => i.qtd > 0), obs: obs || undefined, maoDeObraTon: mo && mo > 0 && mo <= 100_000 ? mo : undefined,
-      rendimentoGanho: terminacao && rgMexido && rgFrac >= 0.3 && rgFrac <= 0.9 ? Math.round(rgFrac * 1000) / 1000 : undefined, criadoEm: Date.now() });
-    aviso('Cópia criada.');
-    nav(`/nutricao/formula/${novo}`, { replace: true });
+    try {
+      const novo = await db.formulas.add({ nome: `${nome} (cópia)`.slice(0, 80), tipo, fase: fase || undefined, unidade, modo, consumoPctPV: consumoFrac, itens: itens.filter((i) => i.qtd > 0), obs: obs || undefined, maoDeObraTon: mo && mo > 0 && mo <= 100_000 ? mo : undefined,
+        rendimentoGanho: terminacao && rgMexido && rgFrac >= 0.3 && rgFrac <= 0.9 ? Math.round(rgFrac * 1000) / 1000 : undefined, criadoEm: Date.now() });
+      aviso('Cópia criada.');
+      nav(`/nutricao/formula/${novo}`, { replace: true });
+    } catch (e) { aviso(mensagemDeErro(e), true); }
   };
   const apagar = async () => {
     if (!window.confirm(`Apagar a fórmula "${nome}"? ${VAI_PARA_LIXEIRA}`)) return;
@@ -161,6 +166,7 @@ export function FormulaForm() {
     pesoRef: num(pesoRef), gmdRef: num(gmdRef), kgBatida: num(kgBatida) ?? 0, obs, config: config ?? null, veDinheiro,
   }, hoje);
 
+  if (sumiu) return (<><Topo titulo="Fórmula" voltar /><main><p>Fórmula não encontrada. Se foi apagada, veja na <Link to="/lixeira">Lixeira</Link>.</p></main></>);
   return (
     <>
       <Topo titulo={editando ? nome || 'Fórmula' : 'Nova fórmula'} voltar />
@@ -331,7 +337,7 @@ export function FormulaForm() {
         <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar fórmula</BotaoGravar>
         {editando && (
           <div className="botoes">
-            <button className="btn sec pequeno" onClick={duplicar}>Duplicar</button>
+            <BotaoGravar className="btn sec pequeno" aoGravar={duplicar}>Duplicar</BotaoGravar>
             <button className="btn perigo pequeno" onClick={apagar}>Apagar</button>
           </div>
         )}
