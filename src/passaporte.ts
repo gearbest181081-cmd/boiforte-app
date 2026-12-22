@@ -1,7 +1,8 @@
 // Passaporte do boi: a história de UM animal (nascimento ou compra, GTA, por onde passou, pesos, vacinas e remédios)
 // e a conferência do que o frigorífico pede para abater com destino à União Europeia (SISBOV/ERAS e EUDR).
 // Tudo sai dos dados já lançados no app; nada aqui grava.
-import { diasEntre, fmtData, fmtNum, somaDias } from './calc';
+import { diasEntre, fmtData, fmtNum, hojeISO, somaDias } from './calc';
+import { estaNoLote } from './cabecas';
 import { idadeDias, idadeTexto, pontosAnimal } from './cria';
 import { pontosDoAnimal, FASES, type Desmama, type EventoReprodutivo, type EventoSanitario, type Grupo, type Gta, type Lote, type Pesagem, type PesoCria, type Propriedade } from './db';
 import { dataCel, type Bloco } from './exportar';
@@ -68,24 +69,28 @@ export interface Passaporte {
   /** Quando todas as pendências são só de tempo: a data em que o animal fica apto. */
   aptoEm: string | null;
   saiu: boolean;
+  /** Dia em que saiu (venda, morte ou o fim do lote). null: ainda está, ou saiu sem data. */
+  saida: string | null;
 }
 
 /** "fazenda Boa Vista", sem repetir quando o nome já começa com Fazenda. */
 const aFazenda = (nome: string) => (/^(fazenda|faz\.|sítio|sitio|chácara|chacara|estância|estancia|rancho)\b/i.test(nome) ? nome : `fazenda ${nome}`);
 const maior = (a: string | null, b: string | null) => (!a ? b : !b ? a : a > b ? a : b);
-const isoDe = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const isoDe = (ms: number) => hojeISO(new Date(ms)); // no fuso do celular: de noite o dia ainda é o mesmo
 export const fmtSisbov = (v: string) => { const d = v.replace(/\D/g, ''); return d.length === 15 ? `${d.slice(0, 3)} ${d.slice(3, 5)} ${d.slice(5, 14)} ${d[14]}` : v; };
 
 /**
  * Vacinas e remédios que pegaram este animal: os dele mesmo, os do grupo da Cria enquanto estava lá
  * (o grupo de antes da desmama até a desmama; o grupo atual desde que chegou) e os do lote depois que entrou nele.
+ * Nada do que foi aplicado no lote ou no grupo depois que o animal saiu (`ate`).
  */
-export function aplicacoesDoAnimal(a: AnimalId, sanidade: EventoSanitario[], o: { chegada: string | null; desmama?: Desmama; entradaLote: string | null }): EventoSanitario[] {
+export function aplicacoesDoAnimal(a: AnimalId, sanidade: EventoSanitario[], o: { chegada: string | null; desmama?: Desmama; entradaLote: string | null; ate?: string }): EventoSanitario[] {
   const nasc = a.nascimento ?? '0000-00-00';
   const grupoAntes = o.desmama?.itens.find((i) => i.animalId === a.id)?.grupoId;
   return sanidade.filter((e) => {
     if (!e.feito) return false;
     if (e.animalId != null) return e.animalId === a.id;
+    if (o.ate && e.data > o.ate) return false;
     if (e.grupoId != null) {
       if (o.desmama && grupoAntes === e.grupoId && e.data >= nasc && e.data <= o.desmama.data) return true;
       return a.grupoId != null && e.grupoId === a.grupoId && e.data >= (o.chegada ?? nasc);
@@ -104,8 +109,11 @@ export function montarPassaporte(d: DadosPassaporte, opcoes: { comPesos?: boolea
   const prop = (propId != null ? d.props.find((p) => p.id === propId) : d.props.length === 1 ? d.props[0] : undefined) ?? null;
   const desmama = d.desmamas.find((x) => x.itens.some((i) => i.animalId === a.id));
   const parto = d.reproducao.find((e) => e.tipo === 'parto' && e.bezerroId === a.id);
-  const nascidoAqui = !!(a.maeId || parto || desmama || (a.categoria === 'bezerro' && !a.entrada));
-  const saiu = !a.ativo || !!a.saida;
+  // Bezerro comprado e desmamado aqui não nasceu aqui: chegou depois de nascer e antes da desmama (a novilha de
+  // reposição ganha a data de entrada no dia da desmama, então continua nascida na fazenda).
+  const comprado = !!a.entrada && !a.maeId && !parto && (!desmama || a.entrada < desmama.data) && (!a.nascimento || a.entrada > a.nascimento);
+  const nascidoAqui = !comprado && !!(a.maeId || parto || desmama || (a.categoria === 'bezerro' && !a.entrada));
+  const saiu = !estaNoLote(a, lote);
 
   // Desde quando está na fazenda
   let chegada: string | null = null; let chegadaComo: Passaporte['chegadaComo'] = null;
@@ -113,7 +121,9 @@ export function montarPassaporte(d: DadosPassaporte, opcoes: { comPesos?: boolea
   else if (a.entrada) { chegada = a.entrada; chegadaComo = 'entrada'; }
   else if (lote) { chegada = lote.dataEntrada; chegadaComo = 'lote'; }
   else if (a.criadoEm) { chegada = isoDe(a.criadoEm); chegadaComo = 'cadastro'; }
-  const fim = saiu && a.saida ? a.saida : hoje;
+  // de quem já saiu, a conferência é a do dia da saída
+  const saida = saiu ? a.saida ?? (lote?.encerrado ? lote.dataSaida : null) ?? null : null;
+  const fim = saida ?? hoje;
   const diasNaFazenda = chegada ? Math.max(0, diasEntre(chegada, fim)) : null;
   const diasNaBnd = a.sisbovData ? Math.max(0, diasEntre(a.sisbovData, fim)) : null;
 
@@ -131,8 +141,8 @@ export function montarPassaporte(d: DadosPassaporte, opcoes: { comPesos?: boolea
   const passagens: Passagem[] = [];
   const itemDesmama = desmama?.itens.find((i) => i.animalId === a.id);
   const grupoAntes = itemDesmama?.grupoId != null ? d.grupos.find((g) => g.id === itemDesmama.grupoId) : undefined;
-  if (desmama) passagens.push({ de: a.nascimento ?? null, ate: desmama.data, onde: grupoAntes ? `Grupo ${grupoAntes.nome} (Cria)` : 'Cria, ao pé da mãe', fase: 'Cria' });
-  if (grupo && !(desmama && grupoAntes?.id === grupo.id)) passagens.push({ de: desmama ? desmama.data : chegada, ate: saiu ? a.saida ?? null : null, onde: `Grupo ${grupo.nome} (Cria)`, fase: 'Cria' });
+  if (desmama) passagens.push({ de: comprado ? a.entrada! : a.nascimento ?? null, ate: desmama.data, onde: grupoAntes ? `Grupo ${grupoAntes.nome} (Cria)` : 'Cria, ao pé da mãe', fase: 'Cria' });
+  if (grupo && !(desmama && grupoAntes?.id === grupo.id)) passagens.push({ de: desmama ? desmama.data : chegada, ate: saida, onde: `Grupo ${grupo.nome} (Cria)`, fase: 'Cria' });
   if (lote) {
     let de = entradaLote;
     let fase = lote.fases?.[0]?.de ?? lote.fase;
@@ -141,15 +151,15 @@ export function montarPassaporte(d: DadosPassaporte, opcoes: { comPesos?: boolea
       passagens.push({ de, ate: m.data, onde: `Lote ${lote.nome}`, fase: FASES[fase] });
       de = m.data; fase = m.para;
     }
-    passagens.push({ de, ate: saiu ? a.saida ?? lote.dataSaida ?? null : lote.encerrado ? lote.dataSaida ?? null : null, onde: `Lote ${lote.nome}`, fase: FASES[fase] });
+    passagens.push({ de, ate: saida, onde: `Lote ${lote.nome}`, fase: FASES[fase] });
   }
 
   // Vacinas e remédios, e a carência
-  const aplicacoes = aplicacoesDoAnimal(a, d.sanidade, { chegada, desmama, entradaLote })
+  const aplicacoes = aplicacoesDoAnimal(a, d.sanidade, { chegada, desmama, entradaLote, ate: fim })
     .map((e) => ({ e, liberaEm: e.carenciaDias ? somaDias(e.data, e.carenciaDias) : null }))
     .sort((x, y) => x.e.data.localeCompare(y.e.data));
   let carencia: Passaporte['carencia'] = null;
-  for (const x of aplicacoes) if (x.liberaEm && x.liberaEm > hoje && (!carencia || x.liberaEm > carencia.data)) carencia = { data: x.liberaEm, produto: x.e.produto };
+  for (const x of aplicacoes) if (x.liberaEm && x.liberaEm > fim && (!carencia || x.liberaEm > carencia.data)) carencia = { data: x.liberaEm, produto: x.e.produto };
 
   // Pesos (cria + pesagens por brinco no lote)
   let pesos: { data: string; peso: number }[] = [];
@@ -205,8 +215,8 @@ export function montarPassaporte(d: DadosPassaporte, opcoes: { comPesos?: boolea
     const vale = prop.erasVistoria ? somaDias(prop.erasVistoria, prazo) : null;
     const cert = prop.certificadora ? `Certificadora ${prop.certificadora}. ` : '';
     if (!vale) itens.push({ chave: 'eras', titulo: 'Fazenda aprovada no SISBOV (ERAS)', nivel: 'atencao', texto: `${cert}Informe a data da última vistoria: a aprovação vale ${prazo} dias depois dela.`, onde: 'documentos' });
-    else if (vale < hoje) itens.push({ chave: 'eras', titulo: 'Fazenda aprovada no SISBOV (ERAS)', nivel: 'ruim', texto: `${cert}A vistoria de ${fmtData(prop.erasVistoria)} venceu em ${fmtData(vale)}. Sem vistoria em dia o gado sai da lista da União Europeia.`, onde: 'documentos' });
-    else itens.push({ chave: 'eras', titulo: 'Fazenda aprovada no SISBOV (ERAS)', nivel: diasEntre(hoje, vale) <= 15 ? 'atencao' : 'bom', texto: `${cert}Vistoria de ${fmtData(prop.erasVistoria)}, vale até ${fmtData(vale)}.`, onde: 'documentos' });
+    else if (vale < fim) itens.push({ chave: 'eras', titulo: 'Fazenda aprovada no SISBOV (ERAS)', nivel: 'ruim', texto: `${cert}A vistoria de ${fmtData(prop.erasVistoria)} venceu em ${fmtData(vale)}. Sem vistoria em dia o gado sai da lista da União Europeia.`, onde: 'documentos' });
+    else itens.push({ chave: 'eras', titulo: 'Fazenda aprovada no SISBOV (ERAS)', nivel: !saiu && diasEntre(hoje, vale) <= 15 ? 'atencao' : 'bom', texto: `${cert}Vistoria de ${fmtData(prop.erasVistoria)}, vale até ${fmtData(vale)}.`, onde: 'documentos' });
   }
 
   if (nascidoAqui) itens.push({ chave: 'gta', titulo: 'GTA de entrada', nivel: 'bom', texto: 'Nasceu na fazenda: não tem GTA de entrada.', onde: 'gta' });
@@ -237,7 +247,7 @@ export function montarPassaporte(d: DadosPassaporte, opcoes: { comPesos?: boolea
   const ruins = itens.filter((i) => i.nivel === 'ruim');
   const apto = ruins.length === 0;
   const aptoEm = !apto && ruins.every((i) => i.ate) ? ruins.reduce<string | null>((m, i) => maior(m, i.ate!), null) : null;
-  return { animal: a, prop, lote, grupo, nascidoAqui, chegada, chegadaComo, diasNaFazenda, diasNaBnd, gtaEntrada, gtas, passagens, fatos, pesos, aplicacoes, carencia, mae, pai, itens, apto, aptoEm, saiu };
+  return { animal: a, prop, lote, grupo, nascidoAqui, chegada, chegadaComo, diasNaFazenda, diasNaBnd, gtaEntrada, gtas, passagens, fatos, pesos, aplicacoes, carencia, mae, pai, itens, apto, aptoEm, saiu, saida };
 }
 
 /** Situação em poucas palavras (lista e etiqueta). */
@@ -255,7 +265,7 @@ const nomeArq = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replac
 /** O passaporte em PDF (blocos do gerarPdf) e o resumo para o WhatsApp. */
 export function documentoPassaporte(p: Passaporte, hoje: string): { titulo: string; subtitulo: string; blocos: Bloco[]; nomeArquivo: string; resumo: string } {
   const a = p.animal;
-  const idade = idadeDias(a, hoje);
+  const idade = idadeDias(a, p.saida ?? hoje);
   const ultimo = p.pesos[p.pesos.length - 1];
   const s = situacaoUe(p);
   const blocos: Bloco[] = [
@@ -269,7 +279,7 @@ export function documentoPassaporte(p: Passaporte, hoje: string): { titulo: stri
     },
     {
       tipo: 'texto', nivel: s.nivel,
-      texto: p.saiu ? `O animal saiu do rebanho em ${fmtData(a.saida)}${a.motivoSaida ? ` (${a.motivoSaida})` : ''}. Conferência no dia da saída.`
+      texto: p.saiu ? `O animal saiu do rebanho${p.saida ? ` em ${fmtData(p.saida)}` : ''}${a.motivoSaida ? ` (${a.motivoSaida})` : ''}. Conferência ${p.saida ? 'no dia da saída' : 'de hoje'}.`
         : p.apto ? 'APTO para o abate com destino à União Europeia, pela conferência do app. O frigorífico e a certificadora fazem a conferência oficial.'
           : p.aptoEm ? `Fica APTO para a União Europeia em ${fmtData(p.aptoEm)}: só falta completar os prazos abaixo.`
             : `Ainda NÃO apto para a União Europeia: ${p.itens.filter((i) => i.nivel === 'ruim').length} pendência(s) abaixo.`,
