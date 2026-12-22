@@ -5,7 +5,7 @@ import { BoiForteDB, db, usarBanco } from './db';
 import { gerarXlsx, dataCel } from './exportar';
 import { lerCsv, lerPlanilha, type Cel } from './lerPlanilha';
 import {
-  abasModelo, acharCabecalho, adivinharTipo, carregarExistentes, dataNoCabecalho, desfazerImportacao, fraseResumo, gravarPlano,
+  abaDaFicha, abasModelo, acharCabecalho, adivinharTipo, carregarExistentes, dataNoCabecalho, desfazerImportacao, fraseResumo, gravarPlano,
   lerCategoriaCria, lerCategoriaFin, lerData, lerFase, lerNumero, lerSexo, mapearColunas, montarPrevia, PESO_DIA, separarLinhas,
   type Opcoes, type TipoDado,
 } from './trazerDados';
@@ -213,6 +213,18 @@ describe('prévia e gravação', () => {
     const ps = await db.pesagens.orderBy('data').toArray();
     expect(ps.map((p) => [p.data, p.pesoMedio, p.qtdPesada])).toEqual([['2026-01-10', 245, 2], ['2026-03-10', 290, 1]]);
     expect((await db.animais.toArray()).map((a) => a.brinco)).toEqual(['101', '102']);
+  });
+
+  it('ficha de papel com coluna Obs: a observação de cada animal vai para o animal e para a pesagem', async () => {
+    const aba = abaDaFicha({ colunas: ['Brinco', 'Peso (kg)', 'Sexo', 'Obs'], linhas: [['1021', '312,5', 'M', null], ['1023', '305,5', 'M', 'manca'], ['1027', '301', 'M', 'manca']],
+      dataGeral: '18/11/26', loteGeral: 'Pasto 3 - Garrotes' });
+    const r = await preparar(aba.linhas);
+    expect(r.tipo).toBe('animais');
+    expect(r.mapa).toContain('obs');
+    expect(r.previa.linhas.map((l) => l.texto)[1]).toMatch(/Obs\.: manca$/);
+    await gravarPlano(r.previa.plano, propId, 'Trazida da ficha de papel');
+    expect((await db.animais.toArray()).map((a) => [a.brinco, a.obs])).toEqual([['1021', undefined], ['1023', 'manca'], ['1027', 'manca']]);
+    expect((await db.pesagens.toArray())[0].obs).toBe('Trazida da ficha de papel. Obs.: 1023: manca; 1027: manca');
   });
 
   it('pesos por brinco num lote que já existe: usa os animais dele e aumenta as cabeças; recusa brinco de outro lote', async () => {

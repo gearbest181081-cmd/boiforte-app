@@ -43,7 +43,7 @@ export const TIPOS: Record<TipoDado, { titulo: string; icone: string; explica: s
       BRINCO,
       { chave: 'peso', rotulo: 'Peso (kg)', tipo: 'num', palavras: ['peso', 'kg', 'peso kg', 'peso vivo', 'peso atual', 'pv', 'pesagem', 'peso do animal'] },
       { chave: 'data', rotulo: 'Data da pesagem', tipo: 'data', palavras: ['data', 'data da pesagem', 'data pesagem', 'dia', 'pesado em'] },
-      LOTE, SEXO, RACA,
+      LOTE, SEXO, RACA, OBS,
     ],
   },
   pesagensLote: {
@@ -401,8 +401,8 @@ export interface Plano {
   lotes: LoteNovo[];
   pesagensMedia: { lote: Ref; data: string; pesoMedio: number; qtd: number; obs?: string }[];
   /** Animais da Recria/Engorda (com ou sem peso) e pesagens por brinco. */
-  animais: { lote: Ref; brinco: string; sexo?: Sexo; raca?: string }[];
-  pesagensBrinco: { lote: Ref; data: string; itens: { brinco: string; peso: number }[] }[];
+  animais: { lote: Ref; brinco: string; sexo?: Sexo; raca?: string; obs?: string }[];
+  pesagensBrinco: { lote: Ref; data: string; itens: { brinco: string; peso: number; obs?: string }[] }[];
   grupos: { chave: string; nome: string; tipo: TipoGrupo }[];
   cria: { grupo: Ref; brinco: string; categoria: CategoriaCria; sexo: 'macho' | 'femea'; raca?: string; nascimento?: string; mae?: string; paiTexto?: string; nome?: string; chip?: string; sisbov?: string; obs?: string }[];
   lancamentos: { data: string; tipo: 'despesa' | 'receita'; categoria: Categoria; valor: number; descricao?: string; lote?: Ref }[];
@@ -555,7 +555,7 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
     const vistos = new Map<string, number>(); // brinco (no lote) → linha
     const ativosPorBrinco = new Map<string, (typeof ex.animais)[number]>();
     for (const a of ex.animais) if (a.ativo && !a.saida) ativosPorBrinco.set(chave(a.brinco), a);
-    const pesag = new Map<string, { lote: Ref; data: string; itens: { brinco: string; peso: number }[] }>();
+    const pesag = new Map<string, { lote: Ref; data: string; itens: { brinco: string; peso: number; obs?: string }[] }>();
     const refKey = (r: Ref) => ('id' in r ? `i${r.id}` : `n${r.novo}`);
     const pesagensExistentes = new Set(ex.pesagens.map((p) => `i${p.loteId}|${p.data}`));
     for (const { n, cels } of leitura.linhas) {
@@ -579,7 +579,8 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
         pesos.push({ data: cd.data, peso: p });
       }
       const nomeLote = txt(cels, 'lote');
-      const texto = `Brinco ${brinco || '?'}${nomeLote ? ` (${nomeLote})` : ''}${pesos.length ? ': ' + pesos.map((p) => `${fmtN(p.peso)} kg em ${fmtD(p.data)}`).join(', ') : ''}`;
+      const obs = txt(cels, 'obs') ? cortar(txt(cels, 'obs'), 200) : undefined;
+      const texto = `Brinco ${brinco || '?'}${nomeLote ? ` (${nomeLote})` : ''}${pesos.length ? ': ' + pesos.map((p) => `${fmtN(p.peso)} kg em ${fmtD(p.data)}`).join(', ') : ''}${obs ? ` · Obs.: ${obs}` : ''}`;
       if (!motivo && !brinco) motivo = 'Sem o brinco';
       if (!motivo && brinco.length > 30) motivo = 'Brinco comprido demais';
       const sexoC = v(cels, 'sexo');
@@ -605,12 +606,12 @@ export function montarPrevia(tipo: TipoDado, leitura: Leitura, mapa: Mapa, ex: E
       const r = ref as Ref;
       const raca = txt(cels, 'raca') ? cortar(txt(cels, 'raca'), 40) : undefined;
       const jaNoLote = 'id' in r && ativosPorBrinco.get(chave(brinco))?.loteId === r.id;
-      if (!jaNoLote) plano.animais.push({ lote: r, brinco, sexo: sexo && sexo !== 'misto' ? sexo : undefined, raca });
+      if (!jaNoLote) plano.animais.push({ lote: r, brinco, sexo: sexo && sexo !== 'misto' ? sexo : undefined, raca, obs });
       for (const p of pesos) {
         const k = `${refKey(r)}|${p.data}`;
         let pg = pesag.get(k);
         if (!pg) { pg = { lote: r, data: p.data, itens: [] }; pesag.set(k, pg); }
-        pg.itens.push({ brinco, peso: p.peso });
+        pg.itens.push({ brinco, peso: p.peso, obs });
       }
       if ('novo' in r) { lotesNovos.get(r.novo)!.cabecas++; lotesUsados.add(r.novo); }
       linhas.push({ n, ok: true, texto });
@@ -836,7 +837,7 @@ export async function gravarPlano(plano: Plano, propriedadeId: number, origem = 
       const m = await animaisDoLote(loteId);
       const k = a.brinco.trim().toUpperCase();
       if (m.has(k)) continue;
-      const id = await db.animais.add({ loteId, brinco: a.brinco.trim(), sexo: a.sexo, raca: a.raca, ativo: true, criadoEm: agora });
+      const id = await db.animais.add({ loteId, brinco: a.brinco.trim(), sexo: a.sexo, raca: a.raca, obs: a.obs, ativo: true, criadoEm: agora });
       m.set(k, id);
       criados.push({ tabela: 'animais', id });
     }
@@ -845,7 +846,10 @@ export async function gravarPlano(plano: Plano, propriedadeId: number, origem = 
       const m = await animaisDoLote(loteId);
       const pesos = p.itens.map((i) => ({ animalId: m.get(i.brinco.trim().toUpperCase())!, peso: i.peso })).filter((x) => x.animalId);
       if (!pesos.length) continue;
-      criados.push({ tabela: 'pesagens', id: await db.pesagens.add({ loteId, data: p.data, tipo: 'individual', pesoMedio: media(pesos.map((x) => x.peso))!, qtdPesada: pesos.length, pesos, obs: origem, criadoEm: agora }) });
+      // Observação de cada animal (ex.: "1023: manca") fica na pesagem, que aparece na ficha do lote.
+      const notas = p.itens.filter((i) => i.obs).map((i) => `${i.brinco}: ${i.obs}`);
+      const obs = notas.length ? cortar(`${origem}. Obs.: ${notas.join('; ')}`, 1000) : origem;
+      criados.push({ tabela: 'pesagens', id: await db.pesagens.add({ loteId, data: p.data, tipo: 'individual', pesoMedio: media(pesos.map((x) => x.peso))!, qtdPesada: pesos.length, pesos, obs, criadoEm: agora }) });
     }
     const novos = new Set(idLote.values());
     // Lote que já existia e ganhou animais: as cabeças acompanham (como na pesagem por brinco).
