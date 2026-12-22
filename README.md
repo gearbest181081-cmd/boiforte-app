@@ -147,7 +147,7 @@ Aplicativo de gestão de **cria, recria e engorda** (a pasto, TIP e confinamento
 
 ## Painel do administrador
 
-- *Menu › Painel do administrador* (cartão no alto do Menu, e também no quadro da conta, junto de Assinatura e Meus dados), que só aparece para a conta marcada como administradora no servidor
+- Botão *Painel do administrador* no quadro da conta (botão redondo do topo, junto de Assinatura e Meus dados; não fica no Menu), que só aparece para a conta marcada como administradora no servidor
   (`select public.definir_administrador('seu-email');`, veja [CONFIGURAR.md](CONFIGURAR.md), seção 10).
 - Resumo no alto (contas, pagando no Básico e no Pro, receita do mês, em teste, fazendas e pedidos em aberto), filtros por
   situação (pagando, em teste, teste acabou, atrasadas, cortesia, encerradas, equipe, sem aceite) e busca por e-mail, nome

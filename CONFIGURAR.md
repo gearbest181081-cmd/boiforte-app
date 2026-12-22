@@ -361,8 +361,8 @@ mude os dois (o Painel do administrador, seção 10, muda os dois de uma vez).
    `select public.definir_administrador('seu-email@exemplo.com');`
    Para tirar: `select public.definir_administrador('seu-email@exemplo.com', false);`
    Ver quem é: `select u.email, a.desde from administradores a join auth.users u on u.id = a.usuario_id;`
-3. Feche e abra o app: aparece **Painel do administrador** no alto do Menu e no quadro da conta (botão redondo do topo,
-   junto de Assinatura e Meus dados). Se não aparecer, confira se a conta ficou administradora (o "Ver quem é" acima)
+3. Feche e abra o app: aparece o botão **Painel do administrador** no quadro da conta (botão redondo do topo,
+   junto de Assinatura e Meus dados). Ele não fica no Menu. Se não aparecer, confira se a conta ficou administradora (o "Ver quem é" acima)
    e se o e-mail dela está confirmado. Abrir o endereço `#/admin` direto mostra o motivo que o servidor deu.
 
 No painel: todas as contas com o plano, filtros, busca, planilha e o botão **Mudar plano**, que faz o mesmo que

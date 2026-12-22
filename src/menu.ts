@@ -39,8 +39,6 @@ export interface ItemMenu {
   acesso?: Acesso;
   /** Em vez de abrir uma tela, abre o quadro da conta (canto de cima). Só aparece para quem entrou com e-mail. */
   acao?: 'perfil';
-  /** Só aparece para o administrador do app (o servidor diz quem é e confere de novo em cada pedido). */
-  soAdmin?: boolean;
 }
 
 export const ITENS_MENU: ItemMenu[] = [
@@ -133,8 +131,6 @@ export const ITENS_MENU: ItemMenu[] = [
     palavras: 'conta senha trocar sair email perfil' },
   { id: 'assinatura', icone: '⭐', titulo: 'Minha assinatura', descricao: 'Teste grátis, plano, próxima cobrança e cancelar sem multa', para: '/assinatura', secao: 'dados',
     palavras: 'assinatura assinar plano pro basico preco pagar pagamento cobranca renovacao renovar cancelar reembolso desistir teste gratis gratuito' },
-  { id: 'admin', icone: '🛡️', titulo: 'Painel do administrador', descricao: 'Todas as contas do app, o plano de cada uma e mudar a assinatura', para: '/admin', secao: 'dados', soAdmin: true,
-    palavras: 'administrador admin painel controle contas usuarios clientes assinantes planos assinaturas pagando teste cortesia receita mudar plano ativar liberar' },
   { id: 'privacidade', icone: '🔒', titulo: 'Meus dados e privacidade', descricao: 'Ver o que guardamos, pedir cópia, correção ou exclusão (LGPD)', para: '/privacidade', secao: 'dados',
     palavras: 'privacidade dados pessoais lgpd meus dados apagar excluir conta corrigir copia titular consentimento encarregado' },
   { id: 'legal', icone: '📜', titulo: 'Termos e políticas', descricao: 'Termos de uso e de serviço, privacidade, cookies e reembolso', para: '/legal', secao: 'dados',
@@ -162,9 +158,9 @@ export function podeVer(acesso: Acesso | undefined, papel: Papel | null | undefi
   }
 }
 
-/** Itens que esta pessoa vê (o "Minha conta" só para quem entrou com e-mail; o painel só para o administrador). */
-export function itensVisiveis(papel: Papel | null | undefined, comConta = false, admin = false, itens = ITENS_MENU): ItemMenu[] {
-  return itens.filter((i) => podeVer(i.acesso, papel) && (i.acao !== 'perfil' || comConta) && (!i.soAdmin || admin));
+/** Itens que esta pessoa vê (o "Minha conta" só para quem entrou com e-mail). */
+export function itensVisiveis(papel: Papel | null | undefined, comConta = false, itens = ITENS_MENU): ItemMenu[] {
+  return itens.filter((i) => podeVer(i.acesso, papel) && (i.acao !== 'perfil' || comConta));
 }
 
 /** "/mais?ver=mercado" → "mercado": ajuste que fica mais abaixo na própria tela do Menu (cartão com id "aj-mercado"). */
