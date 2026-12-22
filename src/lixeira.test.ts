@@ -70,6 +70,19 @@ describe('lixeira no celular', () => {
     expect(await saldoIngrediente(f.milho)).toBeCloseTo(-56, 6);
   });
 
+  it('lote com animal que veio da Cria: os pesos e a reprodução dele vão junto e voltam junto', async () => {
+    const f = await fazenda();
+    const animalId = await db.animais.add({ loteId: f.lote, brinco: 'N1', sexo: 'femea', ativo: true, criadoEm: 1 });
+    await db.pesosCria.add({ animalId, data: '2026-10-01', peso: 180, criadoEm: 1 });
+    await db.reproducao.add({ matrizId: animalId, tipo: 'monta', data: '2026-11-01', criadoEm: 1 });
+    const pacote = await excluirLote(f.lote);
+    expect([await db.animais.count(), await db.pesosCria.count(), await db.reproducao.count()]).toEqual([0, 0, 0]);
+    await restaurar(pacote!);
+    const a = (await db.animais.toArray()).find((x) => x.brinco === 'N1')!;
+    expect((await db.pesosCria.toArray()).map((p) => p.animalId)).toEqual([a.id]);
+    expect((await db.reproducao.toArray()).map((r) => r.matrizId)).toEqual([a.id]);
+  });
+
   it('desfazer antes de sincronizar: o "apagar" que ia subir vira gravação normal', async () => {
     const f = await fazenda();
     await db.pendentes.clear();

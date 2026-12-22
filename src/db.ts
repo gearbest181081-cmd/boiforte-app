@@ -717,7 +717,11 @@ export async function excluirLote(id: number) {
     for (const f of fs) await db.movimentos.where('[origem+refId]').equals(['fornecimento', f]).delete();
     await db.fornecimentos.where('loteId').equals(id).delete();
     await db.pesagens.where('loteId').equals(id).delete();
-    await db.animais.where('loteId').equals(id).delete();
+    // Animal que veio da Cria (desmama) traz os pesos e a reprodução dele: vão junto, senão ficam sem dono no banco.
+    const animais = await db.animais.where('loteId').equals(id).primaryKeys();
+    await db.reproducao.where('matrizId').anyOf(animais).delete();
+    await db.pesosCria.where('animalId').anyOf(animais).delete();
+    await db.animais.bulkDelete(animais);
     await db.lotes.delete(id);
   });
 }
