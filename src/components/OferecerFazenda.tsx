@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MODO_EXEMPLO } from '../db';
 import { minhasFazendas, nuvemConfigurada, type MinhaFazenda } from '../nuvem/cliente';
 import { PAPEIS } from '../nuvem/esquema';
 import { useSessao } from '../nuvem/sessao';
@@ -11,6 +12,7 @@ import { useAviso } from './ui';
  * pergunta se quer baixar. Sem isso a pessoa via o app vazio e achava que tinha perdido tudo
  * (ex.: o link de "esqueci a senha" abre no navegador, que no iPhone guarda os dados separado do app instalado).
  * Só aparece com o celular VAZIO: nada daqui é apagado ou trocado. Com dados no celular, continua pelo Menu › Nuvem.
+ * No exemplo (banco separado, src/exemplo.ts) não pergunta: a fazenda não pode descer para dentro do exemplo.
  */
 export const CHAVE_OFERTA = 'boiforte-oferta-fazenda';
 
@@ -41,7 +43,7 @@ export function OferecerFazenda() {
 
   useEffect(() => {
     setLista([]);
-    if (!nuvemConfigurada() || !id || !semFazenda || recusou(id)) return;
+    if (MODO_EXEMPLO || !nuvemConfigurada() || !id || !semFazenda || recusou(id)) return;
     let fim = false;
     (async () => {
       const temDados = await temDadosLocais();
@@ -52,7 +54,7 @@ export function OferecerFazenda() {
     return () => { fim = true; };
   }, [id, semFazenda]);
 
-  if (!lista.length || !id || !semFazenda) return null;
+  if (MODO_EXEMPLO || !lista.length || !id || !semFazenda) return null;
 
   const baixar = async (f: MinhaFazenda) => {
     setOcupado(true);

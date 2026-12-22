@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, FASES, SEXOS, type Fase, type Sexo } from '../db';
+import { db, FASES, MODO_EXEMPLO, SEXOS, type Fase, type Sexo } from '../db';
 import { hojeISO } from '../calc';
 import { lerPlanilha, textoCel, type Aba, type Cel } from '../lerPlanilha';
 import {
@@ -157,6 +157,11 @@ export function TrazerDados() {
   if (!fonte || !leitura) {
     return (
       <><Topo titulo="Trazer dados" /><main>
+        {MODO_EXEMPLO && (
+          <div className="alerta atencao" data-testid="trazerNoExemplo"><span className="ic">🧪</span><div>
+            <b>Você está no exemplo.</b>O que trouxer aqui entra no exemplo e é apagado quando você sair dele. Para trazer os seus dados de verdade, saia do exemplo antes.
+          </div></div>
+        )}
         <p className="mudo">
           Já tem o controle da fazenda numa planilha ou num caderno? Traga para o app do jeito que está.
           O app lê, mostra o que entendeu linha por linha e <b>só grava depois que você conferir</b>.

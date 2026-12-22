@@ -146,7 +146,7 @@ export const ITENS_MENU: ItemMenu[] = [
   { id: 'instalar', icone: '📲', titulo: 'Instalar no celular', descricao: 'Pôr o app na tela inicial do celular e abrir sem internet', para: '/mais?ver=instalar', secao: 'dados',
     palavras: 'instalar tela inicial icone atalho baixar app aplicativo iphone ipad safari compartilhar android' },
   { id: 'exemplo', icone: '🧪', titulo: 'Ver um exemplo pronto', descricao: 'Fazenda de exemplo para conhecer o app', para: '/mais?ver=exemplo', secao: 'dados',
-    palavras: 'exemplo conhecer testar demonstracao treinar aprender' },
+    palavras: 'exemplo conhecer testar teste demonstracao treinar aprender sair do exemplo' },
   { id: 'suporte', icone: '🛟', titulo: 'Suporte e ajuda', curto: 'Ajuda', descricao: 'Vídeos passo a passo, tire sua dúvida, pergunte à IA ou fale com a gente', para: '/suporte', secao: 'dados',
     palavras: 'suporte ajuda duvida video videos tutorial aprender ensinar como usar passo a passo atendimento contato falar whatsapp telefone ligar email problema nao consigo nao sei socorro' },
   { id: 'voz', icone: '🎤', titulo: 'Como escrever falando', descricao: 'Toque no microfone verde de qualquer campo e fale', para: '/mais?ver=voz', secao: 'dados',

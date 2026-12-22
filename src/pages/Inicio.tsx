@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Atalhos, BotaoExemplo } from '../components/MenuFuncoes';
+import { Atalhos } from '../components/MenuFuncoes';
+import { BotaoExemplo, BotaoSairDoExemplo } from '../components/Exemplo';
 import { podeVer } from '../menu';
 import { paraDoAviso } from '../navegacao';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, FASES, garantirLembretesPadrao } from '../db';
+import { db, FASES, garantirLembretesPadrao, MODO_EXEMPLO } from '../db';
 import { alertasInteligentes, useEscala, useEstoque, useLotesInfo, useTudo, type LoteInfo } from '../hooks';
 import { ordenarAlertas } from '../alertas';
 import { fmtData, fmtGmd, fmtKg, fmtNum, hojeISO } from '../calc';
@@ -32,6 +33,24 @@ export function Inicio() {
   const [todos, setTodos] = useState(false);
   useEffect(() => { if (props?.length) garantirLembretesPadrao().catch(() => {}); }, [props?.length]);
   if (!props || !infos) return <Topo titulo="BoiForteApp" voltar={false} />;
+
+  if (props.length === 0 && MODO_EXEMPLO) {
+    // apagou a fazenda do exemplo inteira: abre de novo ou sai (cadastrar a fazenda de verdade aqui iria para o exemplo)
+    return (
+      <>
+        <Topo titulo="BoiForteApp" voltar={false} />
+        <main>
+          <div className="vazio">
+            <div className="grande" aria-hidden="true">🧪</div>
+            <h2>O exemplo ficou vazio</h2>
+            <p className="mudo">Abra o exemplo de novo, do começo, ou saia dele para cadastrar a sua fazenda.</p>
+          </div>
+          <BotaoExemplo className="btn largo">Abrir o exemplo de novo</BotaoExemplo>
+          <div style={{ marginTop: 12 }}><BotaoSairDoExemplo className="btn sec largo" /></div>
+        </main>
+      </>
+    );
+  }
 
   if (props.length === 0) {
     return (

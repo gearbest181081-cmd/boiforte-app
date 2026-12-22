@@ -4,6 +4,8 @@ import { AVISO_PESO_EM_KG, escolherOpcaoFalada, explicarArroba, KG_POR_ARROBA_VI
 import { hojeISO } from '../calc';
 import { telaDeCima } from '../navegacao';
 import { Perfil } from './Perfil';
+import { FaixaExemplo } from './Exemplo';
+import { MODO_EXEMPLO } from '../db';
 
 // ---------- Ícones (desenhados aqui para funcionar sem internet) ----------
 const caminhos: Record<string, ReactNode> = {
@@ -89,7 +91,7 @@ export function Topo({ titulo, voltar = true, paraOnde }: { titulo: string; volt
     else nav(paraOnde ?? telaDeCima(pathname), { replace: true });
   };
   return (
-    <header className="topo">
+    <header className={MODO_EXEMPLO ? 'topo com-exemplo' : 'topo'}>
       {mostrarVoltar && <button type="button" className="voltar" onClick={irVoltar}><Icone nome="voltar" /><span>Voltar</span></button>}
       {titulo === 'BoiForteApp'
         ? <h1 className="topo-marca"><img src="./marca-verde.webp" alt="BoiForteApp" height={36} /></h1>
@@ -99,6 +101,7 @@ export function Topo({ titulo, voltar = true, paraOnde }: { titulo: string; volt
         <Link to={`/suporte?de=${encodeURIComponent(pathname + search)}`} className="ajuda-topo" aria-label="Ajuda desta tela" title="Ajuda desta tela" data-testid="ajudaTela">?</Link>
       )}
       <Perfil />
+      <FaixaExemplo />
     </header>
   );
 }
