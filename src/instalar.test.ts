@@ -26,3 +26,14 @@ describe('instalar na tela inicial', () => {
     expect(avisoInstalarFechado(String(agora - 8 * 86400000), agora)).toBe(false);
   });
 });
+
+import { linkDaLoja } from './lojaLinks';
+describe('link da loja', () => {
+  it('só aparece quando a loja do celular tem o app', () => {
+    expect(linkDaLoja('android', '', '')).toBe(null);
+    expect(linkDaLoja('android', 'https://play.google.com/x', '')).toBe('https://play.google.com/x');
+    expect(linkDaLoja('iphone', 'https://play.google.com/x', '')).toBe(null);
+    expect(linkDaLoja('iphone', '', 'https://apps.apple.com/br/app/y')).toBe('https://apps.apple.com/br/app/y');
+    expect(linkDaLoja('outro', 'a', 'b')).toBe(null);
+  });
+});

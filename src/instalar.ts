@@ -4,6 +4,7 @@
 // do navegador, em "Adicionar à Tela de Início". Por isso no iPhone o app mostra o passo a passo.
 import { useEffect, useState } from 'react';
 import { emAppDeLoja } from './loja';
+import { linkDaLoja } from './lojaLinks';
 
 export type Plataforma = 'iphone' | 'android' | 'outro';
 
@@ -21,6 +22,8 @@ export function iphoneForaDoSafari(ua: string): boolean {
 }
 
 const CHAVE = 'boiforte-aviso-instalar';
+// O convite para baixar da loja tem a sua própria marca: quem já pôs o ícone do site ainda vê o convite da loja uma vez.
+const CHAVE_LOJA = 'boiforte-aviso-loja';
 const DIAS_PARA_VOLTAR = 7;
 
 /** O aviso da tela inicial aparece? "nunca" = a pessoa disse que já pôs; senão volta depois de 7 dias. */
@@ -31,9 +34,9 @@ export function avisoInstalarFechado(valor: string | null, agora = Date.now()): 
   return Number.isFinite(t) && agora - t < DIAS_PARA_VOLTAR * 86400000;
 }
 
-function ler(): string | null { try { return localStorage.getItem(CHAVE); } catch { return null; } }
-export function fecharAvisoInstalar(paraSempre: boolean) {
-  try { localStorage.setItem(CHAVE, paraSempre ? 'nunca' : String(Date.now())); } catch { /* sem espaço: só some agora */ }
+function ler(chave = CHAVE): string | null { try { return localStorage.getItem(chave); } catch { return null; } }
+export function fecharAvisoInstalar(paraSempre: boolean, chave = CHAVE) {
+  try { localStorage.setItem(chave, paraSempre ? 'nunca' : String(Date.now())); } catch { /* sem espaço: só some agora */ }
 }
 
 /** Aberto pelo ícone da tela inicial (não pelo navegador). */
@@ -62,9 +65,13 @@ export function useInstalar() {
   return {
     plataforma,
     instalado: abertoPeloIcone() || emAppDeLoja(),
+    emAppDeLoja: emAppDeLoja(),
+    /** Endereço da Play Store / App Store para este celular (null = a loja ainda não tem o app). */
+    linkLoja: linkDaLoja(plataforma),
     foraDoSafari: plataforma === 'iphone' && iphoneForaDoSafari(ua),
     podeInstalarNaHora: !!pedido,
     fechado: avisoInstalarFechado(ler()),
+    fechadoLoja: avisoInstalarFechado(ler(CHAVE_LOJA)),
     instalarAgora: async () => {
       const p = pedido;
       if (!p) return false;
@@ -75,5 +82,6 @@ export function useInstalar() {
       return r.outcome === 'accepted';
     },
     fechar: (paraSempre: boolean) => { fecharAvisoInstalar(paraSempre); avisar(); },
+    fecharLoja: (paraSempre: boolean) => { fecharAvisoInstalar(paraSempre, CHAVE_LOJA); avisar(); },
   };
 }

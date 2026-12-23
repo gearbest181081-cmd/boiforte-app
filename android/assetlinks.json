@@ -1,10 +1,15 @@
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "br.com.boiforte.app",
-    "sha256_cert_fingerprints": [
-      "55:D0:13:CD:FC:D6:49:F1:F0:70:28:FD:CD:C6:6F:42:F9:7E:BE:64:7A:05:C2:47:7F:AD:8F:D4:9B:D9:7B:02"
-    ]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "br.com.boiforte.app",
+      "sha256_cert_fingerprints": [
+        "F6:63:FF:DF:1C:73:DB:39:2B:02:CA:F5:34:6F:E4:7A:DD:A8:C9:7F:97:E9:B9:D8:76:3F:BB:F2:E7:C9:E5:2A",
+        "55:D0:13:CD:FC:D6:49:F1:F0:70:28:FD:CD:C6:6F:42:F9:7E:BE:64:7A:05:C2:47:7F:AD:8F:D4:9B:D9:7B:02"
+      ]
+    }
   }
-}]
+]

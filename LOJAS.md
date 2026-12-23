@@ -33,9 +33,10 @@ Guarde também a chave do Android fora do computador (Google Drive). Sem ela, s�
 
 ## Depois da primeira publicação no Google
 
-1. Play Console › Integridade do app › Assinatura do app: copie a **digital SHA-256 da chave de assinatura do app**.
-2. Acrescente essa digital em `android/assetlinks.json` e em `site/.well-known/assetlinks.json` (a do envio já está lá).
-   Sem isso, o app abre com a barra de endereço em cima.
+FEITO em 23/12/2026: a digital da chave do Google (`F6:63:FF:...:E5:2A`) e a do envio (`55:D0:13:...:7B:02`)
+estão em `android/assetlinks.json` e `site/.well-known/assetlinks.json`. Sem elas, o app abre com a barra de endereço em cima.
+Onde achar de novo: Play Console › Protegido com o Google Play › Proteção da Google Play Store ›
+Gerencie a Assinatura de Apps do Google Play › Chave clássica › SHA-256.
 
 ## Supabase
 
