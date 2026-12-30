@@ -336,8 +336,8 @@ export const DUVIDAS_AJUDA: DuvidaAjuda[] = [
 
   // ---------- Cria ----------
   { id: 'criaVaca', pergunta: 'Como cadastro as vacas da cria?', video: 'cria.animal', menu: 'cria',
-    resposta: 'No Menu, abra Cria. Crie um grupo de manejo (ex.: Vacas do retiro) e toque em + Animal para lançar cada vaca com o brinco.',
-    palavras: 'vaca matriz cadastrar cria touro novilha' },
+    resposta: 'No Menu, abra Cria. Crie um grupo de manejo (ex.: Vacas do retiro) e toque em + Animal para lançar uma vaca com o brinco. Para lançar muitas, abra o grupo e toque em + Vários animais de uma vez: diga quantas são e o primeiro brinco.',
+    palavras: 'vaca matriz cadastrar cria touro novilha varios lote muitos de uma vez' },
   { id: 'parto', pergunta: 'Como lanço um parto?', video: 'cria.parto', menu: 'cria',
     resposta: 'Na Cria, toque em Lançar parto, escolha a vaca, o sexo e o brinco do bezerro, e salve. O bezerro fica ligado à mãe.',
     palavras: 'parto pariu nasceu bezerro bezerra nascimento' },

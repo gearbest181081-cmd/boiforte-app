@@ -105,6 +105,7 @@ function Rebanho({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
       <div className="botoes">
         {podeGrupo && <Link to="/cria/grupo/novo" className="btn sec">+ Grupo de manejo</Link>}
         {papel !== 'consultor' && <Link to="/cria/animal/novo" className="btn sec">+ Animal</Link>}
+        {papel !== 'consultor' && <Link to="/cria/animal/varios" className="btn sec">+ Vários de uma vez</Link>}
       </div>
 
       <h2>Animais</h2>

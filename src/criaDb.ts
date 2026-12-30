@@ -2,7 +2,7 @@
 import { db, fecharOcupacao, naLixeira, piqueteAoReabrir, trocaDoApp, type Animal, type Desmama, type EventoReprodutivo, type Grupo } from './db';
 import { ErroValidacao } from './validar';
 import { diasEntre, fmtData, hojeISO } from './calc';
-import { ativoCria, cabecasGrupo, proximaVersao, resumoPacote, uaGrupo, type ItemDesmama, type LotacaoCria } from './cria';
+import { ativoCria, cabecasGrupo, MAX_VARIOS, proximaVersao, resumoPacote, uaGrupo, type ItemDesmama, type LotacaoCria } from './cria';
 import { estaNoLote } from './cabecas';
 import { entrarNoPiquete, KG_UA, lerOcupacoes, lotacaoAlta, ocupantesAtuais, sairDoPiquete } from './pasto';
 import type { Fase } from './db';
@@ -115,6 +115,34 @@ export async function salvarAnimalCria(d: Omit<Animal, 'id' | 'criadoEm'>, id?: 
   const dados = { ...d, brinco: d.brinco.trim(), loteId: noLote, ...(noLote ? { grupoId: null, categoria: antes!.categoria, qtd: antes!.qtd } : {}) };
   if (id) { await db.animais.update(id, dados); return id; }
   return db.animais.add({ ...dados, criadoEm: Date.now() } as Animal);
+}
+
+/**
+ * Cadastra vários animais iguais de uma vez, cada um com a sua ficha (para prenhez, parto, peso e saída continuarem um a um).
+ * Ou entram todos, ou nenhum.
+ */
+export async function salvarVariosCria(brincos: string[], base: Omit<Animal, 'id' | 'criadoEm' | 'brinco'>): Promise<number[]> {
+  const lista = brincos.map((b) => b.trim());
+  if (!lista.length) throw new ErroValidacao('Informe os brincos ou quantos animais são.');
+  if (lista.length > MAX_VARIOS) throw new ErroValidacao(`São ${lista.length} animais. Cadastre até ${MAX_VARIOS} de cada vez.`);
+  const longo = lista.find((b) => b.length > 30);
+  if (longo) throw new ErroValidacao(`O brinco ${longo} é grande demais (até 30 letras e números).`);
+  const mostrar = (l: string[]) => l.slice(0, 5).join(', ') + (l.length > 5 ? ` e mais ${l.length - 5}` : '');
+  const naLista = [...new Set(lista.filter((b, i) => lista.indexOf(b) !== i))];
+  if (naLista.length) throw new ErroValidacao(`Brinco repetido na lista: ${mostrar(naLista)}.`);
+  return db.transaction('rw', db.animais, db.lotes, async () => {
+    const usados: string[] = [];
+    for (const brinco of lista) if (await brincoRepetido({ brinco })) usados.push(brinco);
+    if (usados.length) throw new ErroValidacao(`${usados.length === 1 ? 'Este brinco já é' : 'Estes brincos já são'} de outro animal: ${mostrar(usados)}. Nenhum animal foi cadastrado.`);
+    const ids: number[] = [];
+    for (const brinco of lista) ids.push(await salvarAnimalCria({ ...base, brinco }));
+    return ids;
+  });
+}
+
+/** Desfaz o cadastro de vários (vão para a lixeira). */
+export async function desfazerVarios(ids: number[]) {
+  return naLixeira(async () => { await db.animais.bulkDelete(ids); });
 }
 
 const MAX_OBS_ANIMAL = 300;

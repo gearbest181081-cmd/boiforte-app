@@ -143,6 +143,7 @@ export function GrupoCria() {
         {papel !== 'consultor' && (
           <>
             {!g.encerrado && <Link to={`/cria/animal/novo?grupo=${g.id}`} className="btn largo" style={{ marginBottom: 8 }}>+ Animal neste grupo</Link>}
+            {!g.encerrado && <Link to={`/cria/animal/varios?grupo=${g.id}`} className="btn largo" style={{ marginBottom: 8 }}>+ Vários animais de uma vez</Link>}
             <Link to={`/cria/pesar?grupo=${g.id}`} className="btn sec largo" style={{ marginBottom: 14 }}>Pesar este grupo</Link>
           </>
         )}
