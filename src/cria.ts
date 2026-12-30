@@ -63,6 +63,37 @@ export function cabecasGrupo(grupoId: number, animais: Animal[]): number {
   return animais.filter((a) => a.grupoId === grupoId && ativoCria(a)).reduce((s, a) => s + cabecas(a), 0);
 }
 
+// ---------- vários animais de uma vez ----------
+
+/** Máximo de animais cadastrados de uma vez (o mesmo toque errado não enche o rebanho). */
+export const MAX_VARIOS = 500;
+
+/** Brincos seguidos a partir do primeiro: "101" → 101, 102…; "N-008" → N-008, N-009, N-010. null: o primeiro não tem número. */
+export function brincosEmSequencia(primeiro: string, quantos: number): string[] | null {
+  const m = /^(.*?)(\d{1,15})(\D*)$/.exec(primeiro.trim());
+  if (!m) return null;
+  const [, antes, numero, depois] = m;
+  return Array.from({ length: Math.max(0, quantos) }, (_, i) => `${antes}${String(Number(numero) + i).padStart(numero.length, '0')}${depois}`);
+}
+
+/** Lista escrita, falada ou colada: um brinco por linha ou separados por espaço, vírgula ou ponto e vírgula. */
+export function lerListaBrincos(texto: string): string[] {
+  return texto.split(/[\s,;]+/).map((x) => x.replace(/^\.+|\.+$/g, '')).filter((x) => x && x.toLowerCase() !== 'e');
+}
+
+/** Nome provisório de quem ainda não tem brinco: "Matriz 1", "Matriz 2"… continua do maior que já existe. */
+export function nomesSemBrinco(categoria: CategoriaCria, quantos: number, animais: Pick<Animal, 'brinco'>[]): string[] {
+  const nome = categoria === 'bezerro' ? 'Bezerro' : CATEGORIAS_CRIA[categoria];
+  const re = new RegExp(`^${nome} (\\d{1,9})$`, 'i');
+  const maior = animais.reduce((m, a) => Math.max(m, Number(re.exec(a.brinco.trim())?.[1] ?? 0)), 0);
+  return Array.from({ length: Math.max(0, quantos) }, (_, i) => `${nome} ${maior + i + 1}`);
+}
+
+/** O que o grupo costuma ter, para o cadastro já abrir certo. */
+export const CATEGORIA_DO_GRUPO: Record<TipoGrupo, CategoriaCria> = {
+  matrizes: 'matriz', paridas: 'matriz', novilhas: 'novilha', touros: 'touro', bezerros: 'bezerro', misto: 'matriz',
+};
+
 /** Peso de referência para UA quando não há pesagem. */
 const PESO_REF: Record<CategoriaCria, number> = { matriz: 450, novilha: 330, touro: 650, bezerro: 120 };
 /** Unidade animal (450 kg de peso vivo). */

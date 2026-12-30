@@ -25,6 +25,7 @@ import { FuncionarioForm, Funcionarios } from './pages/Funcionarios';
 import { AnotacaoDetalhe, AnotacaoForm, Anotacoes } from './pages/Anotacoes';
 import { Cria } from './pages/Cria';
 import { AnimalCriaForm, DesmamaCria, EventoCria, GrupoCria, PesagemCria } from './pages/CriaForms';
+import { VariosCria } from './pages/CriaVarios';
 import { AnimalCria } from './pages/CriaAnimal';
 import { CriaSimular } from './pages/CriaSimular';
 import { MoverGado, Pasto, PiqueteDetalhe } from './pages/Pasto';
@@ -106,6 +107,7 @@ export function App() {
               <Route path="/cria" element={<Cria />} />
               <Route path="/cria/grupo/:id" element={<GrupoCria />} />
               <Route path="/cria/animal/novo" element={<AnimalCriaForm />} />
+              <Route path="/cria/animal/varios" element={<VariosCria />} />
               <Route path="/cria/animal/:id" element={<AnimalCria />} />
               <Route path="/cria/animal/:id/editar" element={<AnimalCriaForm />} />
               <Route path="/cria/evento/:tipo" element={<EventoCria />} />

@@ -3,11 +3,11 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { BoiForteDB, criarLote, encerrarLote, usarBanco, db, excluirPropriedade, type Animal, type EventoReprodutivo, type Estacao } from './db';
 import {
   calcularIpm, cabecasGrupo, custoBezerro, decisoesCria, historicoMatriz, p205, partoNaEpoca, projecaoDesmama, projetarRebanho,
-  reterNovilhas, resumoPacote, saidaPrevista, alertaPermanencia, sugestoesDescarte, tourosNecessarios, venderOuRecriar, proximaVersao,
+  brincosEmSequencia, lerListaBrincos, nomesSemBrinco, reterNovilhas, resumoPacote, saidaPrevista, alertaPermanencia, sugestoesDescarte, tourosNecessarios, venderOuRecriar, proximaVersao,
 } from './cria';
 import {
   coberturaEmMassa, darSaida, desfazerDesmama, desmamar, encerrarGrupo, lotacaoDaCria, pesarCria, piqueteOcupado, reabrirGrupo, registrarParto, salvarAnimalCria,
-  salvarEvento, salvarGrupo, voltarSaida,
+  desfazerVarios, salvarEvento, salvarGrupo, salvarVariosCria, voltarSaida,
 } from './criaDb';
 import { ocupantesAtuais, resumoPasto } from './pasto';
 import { custoCriaPeriodo, carregarTudo, analisarLotes } from './hooks';
@@ -387,5 +387,44 @@ describe('Cria: gravações que se perdiam', () => {
     await desfazerDesmama(r.desmamaId);
     expect(await db.ocupacoes.where('piqueteId').equals(pq2).count()).toBe(0);
     expect(await db.animais.get(b)).toMatchObject({ grupoId: g, loteId: null, categoria: 'bezerro' });
+  });
+
+  it('vários de uma vez: cada animal com a sua ficha, no grupo; desfazer tira todos', async () => {
+    const { g } = await base();
+    const ids = await salvarVariosCria(brincosEmSequencia('098', 5)!, { grupoId: g, sexo: 'femea', categoria: 'matriz', ativo: true, raca: 'Nelore' });
+    const todos = await db.animais.toArray();
+    expect(todos.map((a) => a.brinco)).toEqual(['098', '099', '100', '101', '102']);
+    expect(todos.every((a) => a.grupoId === g && !a.qtd && a.raca === 'Nelore')).toBe(true);
+    expect(cabecasGrupo(g, todos)).toBe(5);
+    await desfazerVarios(ids);
+    expect(await db.animais.count()).toBe(0);
+  });
+
+  it('vários de uma vez: brinco repetido, data errada ou gente demais não grava nenhum', async () => {
+    const { g } = await base();
+    await vaca(g, '12');
+    const b = { grupoId: g, sexo: 'femea' as const, categoria: 'matriz' as const, ativo: true };
+    await expect(salvarVariosCria(['10', '11', '12'], b)).rejects.toThrow('já é de outro animal: 12');
+    await expect(salvarVariosCria(['10', '11', '10'], b)).rejects.toThrow('repetido na lista: 10');
+    await expect(salvarVariosCria(['10', '11'], { ...b, nascimento: '2099-01-01' })).rejects.toThrow('futuro');
+    await expect(salvarVariosCria(['10'], { ...b, grupoId: null })).rejects.toThrow('grupo');
+    await expect(salvarVariosCria([], b)).rejects.toThrow('quantos');
+    await expect(salvarVariosCria(brincosEmSequencia('1000', 501)!, b)).rejects.toThrow('até 500');
+    expect(await db.animais.count()).toBe(1);
+  });
+});
+
+describe('brincos de vários animais', () => {
+  it('sequência mantém letras e zeros', () => {
+    expect(brincosEmSequencia('N-008', 3)).toEqual(['N-008', 'N-009', 'N-010']);
+    expect(brincosEmSequencia('12A', 2)).toEqual(['12A', '13A']);
+    expect(brincosEmSequencia('Mimosa', 2)).toBeNull();
+  });
+  it('lista aceita linha, espaço, vírgula e o "e" falado', () => {
+    expect(lerListaBrincos('101, 102;103\n104 e 105.')).toEqual(['101', '102', '103', '104', '105']);
+    expect(lerListaBrincos('  ')).toEqual([]);
+  });
+  it('sem brinco continua a numeração que já existe', () => {
+    expect(nomesSemBrinco('matriz', 2, [{ brinco: 'Matriz 7' }, { brinco: '900' }])).toEqual(['Matriz 8', 'Matriz 9']);
   });
 });
