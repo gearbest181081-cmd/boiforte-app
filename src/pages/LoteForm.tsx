@@ -12,6 +12,7 @@ import { GMD_SUGERIDO, PESO_ALVO_SUGERIDO, usaPesoAlvo } from '../fases';
 import { atualizarLote, entrarNoPiquete, quemEstaNoPiquete } from '../pasto';
 import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { idDaRota } from '../navegacao';
+import { useFazendaAtiva } from '../components/FiltroFazenda';
 import { mensagemDeErro } from '../erros';
 
 export { GMD_SUGERIDO, PESO_ALVO_SUGERIDO };
@@ -35,6 +36,7 @@ export function LoteForm() {
   const nav = useNavigate();
   const aviso = useAviso();
   const props = useLiveQuery(() => db.propriedades.toArray());
+  const { paraNovo } = useFazendaAtiva();
   const formulas = useLiveQuery(() => db.formulas.toArray());
   const [f, setF] = useState<CamposLote>({
     nome: '', propriedadeId: 0, piqueteId: 0, fase: 'rip' as Fase, sexo: 'macho' as Sexo, controle: 'lote' as Controle,
@@ -90,8 +92,9 @@ export function LoteForm() {
   }, [editando, id]);
 
   useEffect(() => {
-    if (!editando && props && props.length && !f.propriedadeId) setF((x) => ({ ...x, propriedadeId: props[0].id! }));
-  }, [editando, props, f.propriedadeId]);
+    // com várias fazendas e nenhuma escolhida, a pessoa escolhe: antes ia sozinho para a primeira
+    if (!editando && paraNovo && !f.propriedadeId) setF((x) => ({ ...x, propriedadeId: paraNovo }));
+  }, [editando, paraNovo, f.propriedadeId]);
 
   const piquetes = useLiveQuery(async () => {
     if (!f.propriedadeId) return [];
@@ -173,6 +176,7 @@ export function LoteForm() {
 
         {props && props.length > 1 && (
           <CampoEscolha rotulo="Fazenda" nome="fazenda" valor={f.propriedadeId} aoMudar={(v) => setF((x) => ({ ...x, propriedadeId: Number(v), piqueteId: 0 }))}>
+            {!f.propriedadeId && <option value={0}>Escolha a fazenda…</option>}
             {props.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
           </CampoEscolha>
         )}

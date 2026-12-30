@@ -13,6 +13,7 @@ import { atualizarNdvi, nuvemConfigurada } from '../nuvem/cliente';
 import { sincronizarAgora, useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { mensagemSatelite } from './Pasto';
 import { mensagemDeErro } from '../erros';
+import { FiltroFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
 
 type Cor = 'verde' | 'rotacao';
 
@@ -47,13 +48,17 @@ function rotuloRotacao(s: SugestaoPiquete): string {
 
 export function PastoMapa() {
   const [busca, setBusca] = useSearchParams();
-  const resumo = useLiveQuery(() => resumoPasto(), []);
+  const pedido = Number(busca.get('modulo'));
+  const { ativa } = useFazendaAtiva();
+  const todos = useLiveQuery(() => resumoPasto(), []);
+  // o módulo pedido no endereço (veio do botão dele) aparece mesmo se for de outra fazenda
+  const fazenda = todos?.find((r) => r.modulo.id === pedido)?.modulo.propriedadeId ?? ativa;
+  const resumo = todos?.filter((r) => !ativa || r.modulo.propriedadeId === fazenda);
   const [cor, setCor] = useState<Cor>('verde');
   const [sel, setSel] = useState<number | null>(null);
 
   if (!resumo) return <Topo titulo="Pasto no mapa" />;
   const comMapa = resumo.filter((r) => r.estados.some((e) => (e.piquete.contorno?.length ?? 0) >= 3));
-  const pedido = Number(busca.get('modulo'));
   const r = resumo.find((x) => x.modulo.id === pedido) ?? comMapa[0] ?? resumo[0];
   const escolher = (id: number) => { setSel(null); setBusca({ modulo: String(id) }, { replace: true }); };
 
@@ -61,6 +66,7 @@ export function PastoMapa() {
     <>
       <Topo titulo="Pasto no mapa" />
       <main>
+        <FiltroFazenda aoTrocar={() => { setSel(null); setBusca({}, { replace: true }); }} />
         {!r && <div className="dica">Cadastre os módulos e os piquetes em <Link to="/fazenda">Fazenda</Link> ou importe o mapa do Google Earth por lá.</div>}
         {resumo.length > 1 && (
           <div className="botoes" role="radiogroup" aria-label="Módulo">

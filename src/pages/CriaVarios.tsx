@@ -7,7 +7,9 @@ import { desfazerVarios, salvarVariosCria } from '../criaDb';
 import { hojeISO } from '../calc';
 import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, num, Opcoes, Topo, useAviso } from '../components/ui';
 import { useApagar } from '../components/Apagar';
+import { useCriaDaFazenda } from './CriaForms';
 import { useCria } from './Cria';
+import { FiltroFazenda } from '../components/FiltroFazenda';
 import { usePapel } from '../nuvem/useNuvem';
 import { mensagemDeErro } from '../erros';
 
@@ -21,6 +23,8 @@ export function VariosCria() {
   const apagar = useApagar();
   const papel = usePapel();
   const d = useCria();
+  const doGrupo = !!q.get('grupo');
+  const { d: daFazenda, nomeGrupo } = useCriaDaFazenda(doGrupo);
   const [grupoId, setGrupoId] = useState(q.get('grupo') ?? '');
   const [escolhida, setEscolhida] = useState<CategoriaCria | null>(null);
   const [modo, setModo] = useState<Modo>('sequencia');
@@ -32,9 +36,9 @@ export function VariosCria() {
   const [nascimento, setNascimento] = useState('');
   const [entrada, setEntrada] = useState(hojeISO());
   const [permDigitada, setPermDigitada] = useState<string | null>(null);
-  if (!d) return <Topo titulo="Vários animais" />;
+  if (!d || !daFazenda) return <Topo titulo="Vários animais" />;
   if (papel === 'consultor') return (<><Topo titulo="Vários animais" /><main><p>Seu acesso é só para consulta.</p></main></>);
-  const grupos = d.grupos.filter((g) => !g.encerrado);
+  const grupos = daFazenda.grupos.filter((g) => !g.encerrado);
   const grupo = grupos.find((g) => g.id === Number(grupoId));
   const categoria = escolhida ?? (grupo ? CATEGORIA_DO_GRUPO[grupo.tipo] : 'matriz');
   const permanencia = permDigitada ?? String(PERMANENCIA_PADRAO[categoria] ?? '');
@@ -68,10 +72,11 @@ export function VariosCria() {
       <Topo titulo="Vários animais de uma vez" />
       <main>
         <div className="cartao">
+          {!doGrupo && <FiltroFazenda aoTrocar={() => setGrupoId('')} />}
           {grupos.length === 0 && <div className="alerta atencao"><span className="ic">🔔</span><div><b>Crie um grupo de manejo antes</b><Link to="/cria/grupo/novo">Criar grupo</Link></div></div>}
           <CampoEscolha rotulo="Grupo de manejo" nome="variosGrupo" valor={grupo ? grupoId : ''} aoMudar={setGrupoId}>
             <option value="">Escolha…</option>
-            {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
+            {grupos.map((g) => <option key={g.id} value={g.id}>{nomeGrupo(g)}</option>)}
           </CampoEscolha>
           <CampoEscolha rotulo="São" nome="variosCategoria" valor={categoria} aoMudar={(v) => { setEscolhida(v as CategoriaCria); setPermDigitada(null); }}>
             {Object.entries(CATEGORIAS_CRIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

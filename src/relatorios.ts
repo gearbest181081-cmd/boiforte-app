@@ -1,6 +1,6 @@
 // Monta as tabelas dos relatórios (as mesmas vão para a tela, o PDF e o Excel).
-import { analisarLotes, saidasComRacao, type AnaliseLote, type Tudo } from './hooks';
-import { drePeriodo, fluxoCaixa, folhaComoFixos, mesNome, NOMES_CATEGORIA } from './financeiro';
+import { analisarLotes, dinheiroDaFazenda, type AnaliseLote, type Tudo } from './hooks';
+import { drePeriodo, fluxoCaixa, mesNome, NOMES_CATEGORIA } from './financeiro';
 import { FASES } from './db';
 import { fmtData, hojeISO } from './calc';
 import type { Tabela } from './exportar';
@@ -53,10 +53,10 @@ export function tabelaRanking(an: AnaliseLote[], c: Criterio): Tabela {
   };
 }
 
-export function tabelasPeriodo(t: Tudo, de: string, ate: string): Tabela[] {
-  const dre = drePeriodo(de, ate, t.lancamentos, t.vendas, t.fornecimentos, t.custosFixos, folhaComoFixos(t.funcionarios));
-  const compras = saidasComRacao(t);
-  const todos = fluxoCaixa(de, ate, t.lancamentos, t.vendas, compras, t.custosFixos, folhaComoFixos(t.funcionarios));
+export function tabelasPeriodo(t: Tudo, de: string, ate: string, fazenda: number | null = null): Tabela[] {
+  const f = dinheiroDaFazenda(t, fazenda, ate);
+  const dre = drePeriodo(de, ate, f.lancamentos, f.vendas, f.fornecimentos, f.fixos, f.folha);
+  const todos = fluxoCaixa(de, ate, f.lancamentos, f.vendas, f.racao, f.fixos, f.folha);
   // meses vazios do começo do período não ajudam a ler o caixa
   const primeiro = todos.findIndex((m) => m.entradas || m.saidas);
   const fluxo = primeiro < 0 ? [] : todos.slice(primeiro);
@@ -66,16 +66,16 @@ export function tabelasPeriodo(t: Tudo, de: string, ate: string): Tabela[] {
   for (const [k, v] of Object.entries(dre.despesas)) linhas.push([NOMES_CATEGORIA[k] ?? k, r2(-v)]);
   linhas.push(['Total de despesas', r2(-dre.totalDespesas)], ['Resultado do período', r2(dre.resultado)]);
   return [
-    { titulo: `DRE de ${fmtData(de)} a ${fmtData(ate)}`, cabecalho: ['Conta', 'Valor (R$)'], linhas, nota: 'Regime de competência: o trato entra quando é fornecido, não quando o insumo é comprado.' },
-    { titulo: 'Fluxo de caixa', cabecalho: ['Mês', 'Entradas (R$)', 'Saídas (R$)', 'Saldo do mês (R$)', 'Acumulado (R$)'], linhas: fluxo.map((m) => [mesNome(m.mes), r2(m.entradas), r2(m.saidas), r2(m.saldo), r2(m.acumulado)]) },
+    { titulo: `DRE de ${fmtData(de)} a ${fmtData(ate)}`, cabecalho: ['Conta', 'Valor (R$)'], linhas, nota: 'Regime de competência: o trato entra quando é fornecido, não quando o insumo é comprado.' + (fazenda ? ' Gasto de todas as fazendas entra pela parte desta, conforme as cabeças de cada mês.' : '') },
+    { titulo: 'Fluxo de caixa', cabecalho: ['Mês', 'Entradas (R$)', 'Saídas (R$)', 'Saldo do mês (R$)', 'Acumulado (R$)'], linhas: fluxo.map((m) => [mesNome(m.mes), r2(m.entradas), r2(m.saidas), r2(m.saldo), r2(m.acumulado)]), ...(fazenda ? { nota: 'A ração entra pelo que foi dado no trato, porque o estoque é um só para todas as fazendas.' } : {}) },
   ];
 }
 
 export interface Relatorio { titulo: string; subtitulo: string; tabelas: Tabela[]; resumoTexto: string }
 
-export function montarRelatorio(t: Tudo, opc: { de: string; ate: string; criterio: Criterio; incluirEncerrados: boolean; nomeFazenda?: string }, hoje = hojeISO()): Relatorio {
-  const an = analisarLotes(t, hoje).filter((a) => opc.incluirEncerrados || !a.info.lote.encerrado);
-  const tabelas = [tabelaDesempenho(an), tabelaFinanceiroLotes(an), tabelaRanking(an, opc.criterio), ...tabelasPeriodo(t, opc.de, opc.ate)];
+export function montarRelatorio(t: Tudo, opc: { de: string; ate: string; criterio: Criterio; incluirEncerrados: boolean; nomeFazenda?: string; fazenda?: number | null }, hoje = hojeISO()): Relatorio {
+  const an = analisarLotes(t, hoje).filter((a) => (opc.incluirEncerrados || !a.info.lote.encerrado) && (!opc.fazenda || a.info.lote.propriedadeId === opc.fazenda));
+  const tabelas = [tabelaDesempenho(an), tabelaFinanceiroLotes(an), tabelaRanking(an, opc.criterio), ...tabelasPeriodo(t, opc.de, opc.ate, opc.fazenda)];
   const cab = an.reduce((s, a) => s + a.dre.cabecasAtuais, 0);
   const res = an.reduce((s, a) => s + a.dre.resultado, 0);
   const top = ranking(an, opc.criterio)[0];

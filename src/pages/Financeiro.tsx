@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, excluirRegistro } from '../db';
-import { saidasComRacao, useTudo } from '../hooks';
-import { CATEGORIAS_DESPESA, CATEGORIAS_RECEITA, drePeriodo, fluxoCaixa, folhaComoFixos, mesNome, NOMES_CATEGORIA, type Categoria } from '../financeiro';
+import { dinheiroDaFazenda, useTudo } from '../hooks';
+import { CATEGORIAS_DESPESA, CATEGORIAS_RECEITA, drePeriodo, fluxoCaixa, mesNome, NOMES_CATEGORIA, type Categoria } from '../financeiro';
 import { fmtData, hojeISO, somaDias } from '../calc';
-import { FASES, type CustoFixo, type Lote } from '../db';
+import { FASES, type CustoFixo, type Lancamento, type Lote, type Propriedade } from '../db';
 import { faseNaData, nomeCurtoFase, periodosDoLote } from '../fases';
 import { BotaoGravar, CampoData, CampoEscolha, CampoNumero, CampoTexto, numReais, Opcoes, Topo, useAviso } from '../components/ui';
 import { rs } from './Nutricao';
@@ -13,6 +13,7 @@ import { usePodeCadastrar, usePodeLancar } from '../nuvem/useNuvem';
 import { useAbaNoEndereco } from '../navegacao';
 import { useApagar, VAI_PARA_LIXEIRA } from '../components/Apagar';
 import { mensagemDeErro } from '../erros';
+import { FiltroFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
 
 export type Periodo = 'mes' | 'ano' | 'safra' | 'tudo';
 export function periodoDatas(p: Periodo, hoje = hojeISO()): [string, string] {
@@ -35,6 +36,7 @@ export function Financeiro() {
     <>
       <Topo titulo="Dinheiro" voltar />
       <main>
+        <FiltroFazenda />
         <Opcoes tres valor={aba} aoMudar={setAba} opcoes={[{ valor: 'resumo', rotulo: 'Resumo' }, { valor: 'lancamentos', rotulo: 'Lançamentos' }, { valor: 'fixos', rotulo: 'Custos fixos' }]} />
         <div style={{ height: 14 }} />
         {aba === 'resumo' && podeLancar && (
@@ -51,21 +53,23 @@ export function Financeiro() {
 
 function Resumo() {
   const t = useTudo();
+  const { ativa, varias, nome } = useFazendaAtiva();
   const [p, setP] = useState<Periodo>('ano');
   const [de, ate] = periodoDatas(p);
   const calc = useMemo(() => {
     if (!t) return null;
     const ini = p === 'tudo' ? [...t.lotes.map((l) => l.dataEntrada), ...t.lancamentos.map((l) => l.data)].sort()[0] ?? ate : de;
-    const compras = saidasComRacao(t);
-    return { dre: drePeriodo(ini, ate, t.lancamentos, t.vendas, t.fornecimentos, t.custosFixos, folhaComoFixos(t.funcionarios)), fluxo: fluxoCaixa(ini, ate, t.lancamentos, t.vendas, compras, t.custosFixos, folhaComoFixos(t.funcionarios)) };
-  }, [t, p, de, ate]);
+    const f = dinheiroDaFazenda(t, ativa, ate);
+    return { dre: drePeriodo(ini, ate, f.lancamentos, f.vendas, f.fornecimentos, f.fixos, f.folha), fluxo: fluxoCaixa(ini, ate, f.lancamentos, f.vendas, f.racao, f.fixos, f.folha) };
+  }, [t, p, de, ate, ativa]);
   if (!calc) return null;
   const { dre, fluxo } = calc;
   const max = Math.max(1, ...fluxo.map((m) => Math.max(m.entradas, m.saidas)));
   return (
     <>
       <Opcoes valor={p} aoMudar={setP} opcoes={[{ valor: 'mes', rotulo: 'Este mês' }, { valor: 'ano', rotulo: 'Este ano' }, { valor: 'safra', rotulo: 'Safra (jul–jun)' }, { valor: 'tudo', rotulo: 'Tudo' }]} />
-      <h2>DRE do período</h2>
+      {ativa && <div className="dica" data-testid="dicaFazenda">Só o dinheiro da <b>{nome(ativa)}</b>. Gasto geral de todas as fazendas entra pela parte dela, conforme as cabeças de cada mês. A ração entra pelo que foi dado no trato, porque o estoque é um só.</div>}
+      <h2>DRE do período{ativa ? '' : varias ? ' (todas as fazendas)' : ''}</h2>
       <div className="cartao rolagem">
         <table className="tab">
           <tbody>
@@ -103,7 +107,7 @@ function Resumo() {
             </tbody>
           </table>
         )}
-        <p className="mudo" style={{ marginTop: 8 }}>Dinheiro que entrou e saiu: vendas, lançamentos, compras de insumos e custos fixos do mês.</p>
+        <p className="mudo" style={{ marginTop: 8 }}>Dinheiro que entrou e saiu: vendas, lançamentos, {ativa ? 'ração dada no trato' : 'compras de insumos'} e custos fixos do mês.</p>
       </div>
     </>
   );
@@ -113,9 +117,19 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
   const aviso = useAviso();
   const apagar = useApagar();
   const [quantos, setQuantos] = useState(200);
-  const lancs = useLiveQuery(() => db.lancamentos.orderBy('data').reverse().limit(quantos).toArray(), [quantos]);
-  const totalLancs = useLiveQuery(() => db.lancamentos.count());
+  const { ativa, varias, fazendas, nome: nomeFazenda } = useFazendaAtiva();
   const lotes = useLiveQuery(() => db.lotes.toArray());
+  const grupos = useLiveQuery(() => db.grupos.toArray());
+  // Com uma fazenda escolhida: os lançamentos dela e os de todas as fazendas (que ela divide).
+  const pagina = useLiveQuery(async () => {
+    if (!ativa) return { lista: await db.lancamentos.orderBy('data').reverse().limit(quantos).toArray(), total: await db.lancamentos.count() };
+    const dela = new Set((await db.lotes.toArray()).filter((l) => l.propriedadeId === ativa).map((l) => l.id));
+    const grupoDela = new Set((await db.grupos.toArray()).filter((g) => g.propriedadeId === ativa).map((g) => g.id));
+    const todos = await db.lancamentos.orderBy('data').reverse()
+      .filter((l) => (l.loteId ? dela.has(l.loteId) : l.grupoId ? grupoDela.has(l.grupoId) : !l.propriedadeId || l.propriedadeId === ativa)).toArray();
+    return { lista: todos.slice(0, quantos), total: todos.length };
+  }, [quantos, ativa]);
+  const lancs = pagina?.lista, totalLancs = pagina?.total;
   const [novo, setNovo] = useState(abrir);
   const [tipo, setTipo] = useState<'despesa' | 'receita'>('despesa');
   const [busca] = useSearchParams();
@@ -127,8 +141,18 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
   const [desc, setDesc] = useState('');
   // ?lote=12: veio do Resumo do lote ("Lançar gasto deste lote"), já escolhe o lote
   const [loteId, setLoteId] = useState(/^\d+$/.test(busca.get('lote') ?? '') ? busca.get('lote')! : '0'); // "12" = lote 12; "g5" = grupo de manejo 5 da Cria
-  const grupos = useLiveQuery(() => db.grupos.toArray());
-  const nomeLote = (id?: number | null, gid?: number | null) => (gid ? `Cria: ${grupos?.find((g) => g.id === gid)?.nome ?? '?'}` : id ? lotes?.find((l) => l.id === id)?.nome ?? '?' : 'Rateado entre os lotes e a Cria');
+  const naFazenda = (id?: number | null) => (varias && id ? ` · ${nomeFazenda(id)}` : '');
+  const deQuem = (l: Lancamento) => {
+    const g = l.grupoId ? grupos?.find((x) => x.id === l.grupoId) : undefined, lt = l.loteId ? lotes?.find((x) => x.id === l.loteId) : undefined;
+    if (l.grupoId) return `Cria: ${g?.nome ?? '?'}${naFazenda(g?.propriedadeId)}`;
+    if (l.loteId) return `${lt?.nome ?? '?'}${naFazenda(lt?.propriedadeId)}`;
+    if (l.propriedadeId) return `Geral da ${nomeFazenda(l.propriedadeId) || 'fazenda'}: rateado entre os lotes e a Cria dela`;
+    return varias ? 'Todas as fazendas: rateado entre os lotes e a Cria' : 'Rateado entre os lotes e a Cria';
+  };
+  // Geral de qual fazenda: '' = ainda não escolheu, 'todas' ou o id. Começa na fazenda escolhida no alto.
+  const [geralDe, setGeralDe] = useState('');
+  const geral = geralDe || (ativa ? String(ativa) : '');
+  const daLista = (x: { id?: number; propriedadeId: number }) => !ativa || x.propriedadeId === ativa || String(x.id) === loteId;
   const cats = tipo === 'despesa' ? CATEGORIAS_DESPESA : CATEGORIAS_RECEITA;
   const loteNum = /^\d+$/.test(loteId) && loteId !== '0' ? Number(loteId) : null;
   const loteEscolhido = loteNum != null ? lotes?.find((l) => l.id === loteNum) : undefined;
@@ -146,9 +170,10 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
     const v = numReais(valor);
     if (!v || v <= 0) return aviso('Informe o valor.', true);
     if (!dataOk) return aviso('Informe a data.', true);
+    if (varias && loteId === '0' && !geral) return aviso('Escolha de qual fazenda é.', true);
     if (tratosNaFase.length && !window.confirm(`Este lote já tem ${tratosNaFase.length} trato(s) marcado(s) nessa fase, e a ração do trato já entra no custo. Lançar mesmo assim? Só lance o que ficou fora do trato, senão conta em dobro.`)) return;
     try {
-      await db.lancamentos.add({ data, tipo, categoria, valor: v, descricao: desc.trim() || undefined, loteId: loteId.startsWith('g') ? null : Number(loteId) || null, grupoId: loteId.startsWith('g') ? Number(loteId.slice(1)) : null, origem: 'manual', criadoEm: Date.now() });
+      await db.lancamentos.add({ data, tipo, categoria, valor: v, descricao: desc.trim() || undefined, loteId: loteId.startsWith('g') ? null : Number(loteId) || null, grupoId: loteId.startsWith('g') ? Number(loteId.slice(1)) : null, propriedadeId: varias && loteId === '0' ? Number(geral) || null : null, origem: 'manual', criadoEm: Date.now() });
       aviso('Lançamento salvo.');
       setValor(''); setDesc(''); setNovo(false);
     } catch (e) { aviso(mensagemDeErro(e), true); }
@@ -170,17 +195,18 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
           <CampoTexto rotulo="Descrição" valor={desc} aoMudar={setDesc} nome="lancDesc" />
           <CampoEscolha rotulo="De qual lote ou grupo da Cria?" nome="lancLote" valor={loteId} aoMudar={setLoteId}>
             <option value="0">Geral da fazenda (ratear por cabeça)</option>
-            {lotes?.filter((l) => !l.encerrado).map((l) => <option key={l.id} value={String(l.id)}>{l.nome}</option>)}
-            {grupos?.filter((g) => !g.encerrado).map((g) => <option key={'g' + g.id} value={'g' + g.id}>Cria: {g.nome}</option>)}
+            {lotes?.filter((l) => !l.encerrado && daLista(l)).map((l) => <option key={l.id} value={String(l.id)}>{l.nome}{ativa ? '' : naFazenda(l.propriedadeId)}</option>)}
+            {grupos?.filter((g) => !g.encerrado && (!ativa || g.propriedadeId === ativa)).map((g) => <option key={'g' + g.id} value={'g' + g.id}>Cria: {g.nome}{ativa ? '' : naFazenda(g.propriedadeId)}</option>)}
             {/* lote encerrado também: para lançar os gastos de uma recria ou engorda antiga */}
-            {!!lotes?.some((l) => l.encerrado) && (
+            {!!lotes?.some((l) => l.encerrado && daLista(l)) && (
               <optgroup label="Lotes encerrados (gastos antigos)">
-                {lotes.filter((l) => l.encerrado).map((l) => <option key={l.id} value={String(l.id)}>{l.nome} (encerrado)</option>)}
+                {lotes.filter((l) => l.encerrado && daLista(l)).map((l) => <option key={l.id} value={String(l.id)}>{l.nome} (encerrado){ativa ? '' : naFazenda(l.propriedadeId)}</option>)}
               </optgroup>
             )}
           </CampoEscolha>
+          {varias && loteId === '0' && <GeralDe valor={geral} aoMudar={setGeralDe} fazendas={fazendas!} nome="lancFazenda" />}
           {tipo === 'despesa' && loteEscolhido && dataOk && <FaseDoGasto lote={loteEscolhido} data={data} aoMudarData={setData} />}
-          {nutricao && loteId === '0' && <p className="mudo" style={{ marginTop: -6 }} data-testid="nutricaoGeral">Nutrição da fazenda toda: vai ser dividida entre os lotes e a Cria pelas cabeças de cada mês e entra como nutrição de cada um.</p>}
+          {nutricao && loteId === '0' && <p className="mudo" style={{ marginTop: -6 }} data-testid="nutricaoGeral">Nutrição {varias && geral === 'todas' ? 'de todas as fazendas' : 'da fazenda toda'}: vai ser dividida entre os lotes e a Cria pelas cabeças de cada mês e entra como nutrição de cada um.</p>}
           {tratosNaFase.length > 0 && (
             <div className="alerta atencao" data-testid="avisoDobro"><span className="ic">⚠️</span><div><b>Cuidado para não contar em dobro</b>
               Este lote já tem {tratosNaFase.length} trato{tratosNaFase.length === 1 ? '' : 's'} marcado{tratosNaFase.length === 1 ? '' : 's'} nessa fase ({rs(tratosNaFase.reduce((s, f) => s + f.custo, 0))}, de {fmtData(tratosNaFase.reduce((m, f) => (f.data < m ? f.data : m), tratosNaFase[0].data))} a {fmtData(tratosNaFase.reduce((m, f) => (f.data > m ? f.data : m), tratosNaFase[0].data))}). A ração do trato já entra no custo. Lance aqui só o que ficou fora do trato, como sal ou suplemento dado direto.</div></div>
@@ -196,7 +222,10 @@ function Lancamentos({ abrir, podeLancar }: { abrir: boolean; podeLancar: boolea
               {lancs?.map((l) => (
                 <tr key={l.id}>
                   <td>{fmtData(l.data)}</td>
-                  <td>{NOMES_CATEGORIA[l.categoria]}{l.descricao ? ` · ${l.descricao}` : ''}<div className="mudo" style={{ fontSize: 13 }}>{nomeLote(l.loteId, l.grupoId)}</div></td>
+                  <td>{NOMES_CATEGORIA[l.categoria]}{l.descricao ? ` · ${l.descricao}` : ''}<div className="mudo" style={{ fontSize: 13 }}>{deQuem(l)}</div>
+                    {varias && podeLancar && !l.loteId && !l.grupoId && (
+                      <TrocaFazenda valor={l.propriedadeId} fazendas={fazendas!} rotulo={`Fazenda do lançamento ${l.descricao || NOMES_CATEGORIA[l.categoria]}`} aoMudar={(id) => db.lancamentos.update(l.id!, { propriedadeId: id }).then(() => aviso('Fazenda do lançamento trocada. As contas já mudaram.')).catch((e) => aviso(mensagemDeErro(e), true))} />
+                    )}</td>
                   <td className="n" style={{ color: l.tipo === 'receita' ? 'var(--ok)' : undefined }}>{l.tipo === 'receita' ? '+' : '−'}{rs(l.valor)}</td>
                   <td>{podeLancar && (l.origem === 'manual' || !l.origem) ? <button className="remover" aria-label="Apagar lançamento" onClick={async () => { if (window.confirm(`Apagar este lançamento? ${VAI_PARA_LIXEIRA}`)) await apagar(() => excluirRegistro('lancamentos', l.id!), 'Lançamento apagado.'); }}>×</button> : null}</td>
                 </tr>
@@ -245,10 +274,34 @@ function FaseDoGasto({ lote, data, aoMudarData }: { lote: Lote; data: string; ao
   );
 }
 
+/** Um gasto geral é de uma fazenda só (divide entre o gado dela) ou de todas. */
+export function GeralDe({ valor, aoMudar, fazendas, nome, dica }: { valor: string; aoMudar: (v: string) => void; fazendas: Propriedade[]; nome: string; dica?: string }) {
+  return (
+    <CampoEscolha rotulo="De qual fazenda?" nome={nome} valor={valor} aoMudar={aoMudar} dica={dica ?? 'De uma fazenda: divide só entre o gado dela. De todas: divide entre o gado de todas.'}>
+      {!valor && <option value="">Escolha a fazenda…</option>}
+      {fazendas.map((f) => <option key={f.id} value={String(f.id)}>{f.nome}</option>)}
+      <option value="todas">Todas as fazendas (dividir entre elas)</option>
+    </CampoEscolha>
+  );
+}
+
+/** Troca a fazenda de um custo que já existe (os antigos são de todas as fazendas até a pessoa escolher). */
+function TrocaFazenda({ valor, fazendas, rotulo, aoMudar }: { valor?: number | null; fazendas: Propriedade[]; rotulo: string; aoMudar: (id: number | null) => void }) {
+  return (
+    <select aria-label={rotulo} value={valor ?? ''} onChange={(e) => aoMudar(Number(e.target.value) || null)} style={{ marginTop: 6 }}>
+      <option value="">Todas as fazendas</option>
+      {fazendas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+    </select>
+  );
+}
+
 function Fixos() {
   const aviso = useAviso();
   const apagar = useApagar();
-  const fixos = useLiveQuery(() => db.custosFixos.toArray());
+  const { ativa, varias, fazendas, nome: nomeFazenda } = useFazendaAtiva();
+  const fixos = useLiveQuery(() => db.custosFixos.toArray())?.filter((f) => !ativa || !f.propriedadeId || f.propriedadeId === ativa);
+  const [geralDe, setGeralDe] = useState('');
+  const geral = geralDe || (ativa ? String(ativa) : '');
   const podeCadastrar = usePodeCadastrar();
   const [nome, setNome] = useState('');
   const [valor, setValor] = useState('');
@@ -258,8 +311,9 @@ function Fixos() {
     if (!nome.trim()) return aviso('Dê um nome. Ex.: "Arrendamento do pasto".', true);
     if (!v || v <= 0) return aviso('Informe o valor por mês.', true);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) return aviso('Informe desde quando paga.', true);
+    if (varias && !geral) return aviso('Escolha de qual fazenda é.', true);
     try {
-      await db.custosFixos.add({ nome: nome.trim(), valorMensal: v, desde, criadoEm: Date.now() });
+      await db.custosFixos.add({ nome: nome.trim(), valorMensal: v, desde, propriedadeId: varias ? Number(geral) || null : null, criadoEm: Date.now() });
       setNome(''); setValor('');
       aviso('Custo fixo salvo. Ele é rateado todo dia entre os lotes, por cabeça.');
     } catch (e) { aviso(mensagemDeErro(e), true); }
@@ -276,19 +330,23 @@ function Fixos() {
       <div className="dica">Custos que existem todo mês, como arrendamento ou energia. O app divide pelo número de cabeças de cada lote, dia a dia, como a planilha fazia com o vaqueiro. Salários: cadastre em <Link to="/funcionarios">Funcionários</Link> (não lance aqui de novo).</div>
       {fixos?.map((f) => (
         <div key={f.id} className="cartao linha-lote">
-          <div><b>{f.nome}</b><div className="mudo">desde {fmtData(f.desde)}{f.ate ? ` até ${fmtData(f.ate)}` : ''}</div></div>
+          <div><b>{f.nome}</b><div className="mudo">desde {fmtData(f.desde)}{f.ate ? ` até ${fmtData(f.ate)}` : ''}</div>
+            {varias && (podeCadastrar
+              ? <TrocaFazenda valor={f.propriedadeId} fazendas={fazendas!} rotulo={`Fazenda do custo ${f.nome}`} aoMudar={(id) => db.custosFixos.update(f.id!, { propriedadeId: id }).then(() => aviso('Fazenda do custo trocada. As contas já mudaram.')).catch((e) => aviso(mensagemDeErro(e), true))} />
+              : <div className="mudo">{f.propriedadeId ? nomeFazenda(f.propriedadeId) : 'Todas as fazendas'}</div>)}</div>
           <div style={{ textAlign: 'right' }}><b>{rs(f.valorMensal)}/mês</b><br />
             {!podeCadastrar ? null : !f.ate ? <button className="btn sec pequeno" style={{ marginTop: 6 }} onClick={() => encerrar(f)}>Encerrar</button>
               : <button className="remover" aria-label="Apagar custo fixo" onClick={() => apagar(() => excluirRegistro('custosFixos', f.id!), `Custo fixo "${f.nome}" apagado.`)}>×</button>}
           </div>
         </div>
       ))}
-      {total > 0 && <p><b>Total ativo: {rs(total)}/mês</b></p>}
+      {total > 0 && <p><b>Total ativo: {rs(total)}/mês</b>{ativa && fixos?.some((f) => !f.propriedadeId) && <span className="mudo"> (com os de todas as fazendas inteiros)</span>}</p>}
       {podeCadastrar && <div className="cartao">
         <h3>Novo custo fixo</h3>
         <CampoTexto rotulo="Nome" valor={nome} aoMudar={setNome} nome="fixoNome" />
         <CampoNumero rotulo="Valor por mês" valor={valor} aoMudar={setValor} unidade="R$" nome="fixoValor" />
         <CampoData rotulo="Desde" valor={desde} aoMudar={setDesde} nome="fixoDesde" />
+        {varias && <GeralDe valor={geral} aoMudar={setGeralDe} fazendas={fazendas!} nome="fixoFazenda" />}
         <BotaoGravar className="btn largo" aoGravar={salvar}>Salvar custo fixo</BotaoGravar>
       </div>}
     </>

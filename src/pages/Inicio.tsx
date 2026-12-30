@@ -19,20 +19,23 @@ import { contarAnotacoes } from '../anotacoes';
 import { alertasCria, ativoCria, cabecas as cabecasAnimal } from '../cria';
 import { useCria } from './Cria';
 import { resumoPasto } from '../pasto';
+import { criaDaFazenda } from '../fazendas';
+import { FiltroFazenda, PorFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
 
 export function Inicio() {
   const props = useLiveQuery(() => db.propriedades.toArray());
-  const infos = useLotesInfo();
-  const escala = useEscala(hojeISO());
+  const todosLotes = useLotesInfo();
+  const { ativa, nome: nomeFazenda } = useFazendaAtiva();
+  const escalaToda = useEscala(hojeISO());
   const estoque = useEstoque();
   const tudo = useTudo();
   const papel = usePapel();
   const tarefas = useLiveQuery(contarAnotacoes);
-  const cria = useCria();
-  const pasto = useLiveQuery(() => resumoPasto(), []);
+  const criaToda = useCria();
+  const pastoTodo = useLiveQuery(() => resumoPasto(), []);
   const [todos, setTodos] = useState(false);
   useEffect(() => { if (props?.length) garantirLembretesPadrao().catch(() => {}); }, [props?.length]);
-  if (!props || !infos) return <Topo titulo="BoiForteApp" voltar={false} />;
+  if (!props || !todosLotes) return <Topo titulo="BoiForteApp" voltar={false} />;
 
   if (props.length === 0 && MODO_EXEMPLO) {
     // apagou a fazenda do exemplo inteira: abre de novo ou sai (cadastrar a fazenda de verdade aqui iria para o exemplo)
@@ -74,12 +77,17 @@ export function Inicio() {
     );
   }
 
+  // com uma fazenda escolhida, tudo aqui é só dela (o estoque é um só para todas)
+  const infos = todosLotes.filter((i) => !ativa || i.lote.propriedadeId === ativa);
+  const escala = escalaToda?.filter((l) => !ativa || l.lote.propriedadeId === ativa);
+  const cria = criaToda && criaDaFazenda(criaToda, ativa);
+  const pasto = pastoTodo?.filter((r) => !ativa || r.modulo.propriedadeId === ativa);
   const cabecas = infos.reduce((s, i) => s + (i.lote.qtdCabecas || 0), 0);
   const alertasEstoque = (estoque ?? []).filter((e) => e.situacao.nivel === 'ruim' || e.situacao.nivel === 'atencao')
     .map((e) => ({ nivel: e.situacao.nivel as 'ruim' | 'atencao', titulo: `Estoque: ${e.nome}`, texto: `${e.situacao.texto} Saldo de ${fmtNum(e.situacao.saldoKg, 0)} kg.${e.tipo === 'mistura' ? ' Hora de bater nova ração.' : ''}` }));
   const criaAtivos = cria ? cria.animais.filter(ativoCria) : [];
   const criaCab = criaAtivos.reduce((s, a) => s + cabecasAnimal(a), 0);
-  const alertas = ordenarAlertas([...infos.flatMap((i) => i.alertas), ...alertasEstoque, ...(tudo ? alertasInteligentes(tudo) : []), ...(pasto ?? []).flatMap((r) => r.alertas),
+  const alertas = ordenarAlertas([...infos.flatMap((i) => i.alertas), ...alertasEstoque, ...(tudo ? alertasInteligentes(tudo, hojeISO(), ativa) : []), ...(pasto ?? []).flatMap((r) => r.alertas),
     ...(cria && criaAtivos.length ? alertasCria({ ...cria, hoje: hojeISO() }) : [])]);
   const tratos = (escala ?? []).filter((l) => l.formula);
   const tratosFeitos = tratos.filter((l) => l.fornecimento).length;
@@ -90,8 +98,9 @@ export function Inicio() {
 
   return (
     <>
-      <Topo titulo={props.length === 1 ? props[0].nome : 'BoiForteApp'} voltar={false} />
+      <Topo titulo={props.length === 1 ? props[0].nome : nomeFazenda(ativa) || 'BoiForteApp'} voltar={false} />
       <main>
+        <FiltroFazenda />
         <div className="grade tres">
           <Indicador rotulo="Cabeças" valor={fmtNum(cabecas, 0)} />
           <Indicador rotulo="Lotes ativos" valor={infos.length} />
@@ -152,7 +161,7 @@ export function Inicio() {
             <div><b>Já tem o controle numa planilha ou caderno?</b>Traga a planilha do Excel ou a foto da ficha de papel. O app mostra tudo para conferir antes de gravar.</div>
           </Link>
         )}
-        {infos.map((i) => <CartaoLote key={i.lote.id} info={i} />)}
+        <PorFazenda itens={infos} fazendaDe={(i) => i.lote.propriedadeId} cabecas={(i) => i.lote.qtdCabecas || 0}>{(i) => <CartaoLote key={i.lote.id} info={i} />}</PorFazenda>
       </main>
     </>
   );

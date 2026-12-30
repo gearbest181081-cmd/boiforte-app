@@ -17,6 +17,7 @@ import { useApagar } from '../components/Apagar';
 import { AvisoIA, CampoData, CampoEscolha, CampoTexto, Topo, useAviso } from '../components/ui';
 import { usePapel } from '../nuvem/useNuvem';
 import { mensagemDeErro } from '../erros';
+import { useFazendaAtiva } from '../components/FiltroFazenda';
 
 interface Fonte { nome: string; abas: Aba[]; deFoto?: boolean; observacao?: string | null }
 const MOSTRAR = 40;
@@ -45,7 +46,9 @@ export function TrazerDados() {
     dataPadrao: hoje, loteDestino: null, nomeLoteNovo: '', faseNova: 'rip', sexoNovo: 'macho', grupoDestino: null, nomeGrupoNovo: '',
   });
   const [propId, setPropId] = useState(0);
-  useEffect(() => { if (props?.length && !propId) setPropId(props[0].id!); }, [props, propId]);
+  const { paraNovo } = useFazendaAtiva();
+  // com várias fazendas e nenhuma escolhida, a pessoa escolhe para qual vão os dados
+  useEffect(() => { if (paraNovo && !propId) setPropId(paraNovo); }, [paraNovo, propId]);
   const set = <K extends keyof typeof op>(k: K) => (v: (typeof op)[K]) => setOp((x) => ({ ...x, [k]: v }));
 
   const linhasAba: Cel[][] = fonte?.abas[abaI]?.linhas ?? [];
@@ -239,6 +242,7 @@ export function TrazerDados() {
         <p className="mudo">{TIPOS[tipo].explica}</p>
         {props.length > 1 && (
           <CampoEscolha rotulo="Fazenda" valor={propId} aoMudar={(v) => setPropId(Number(v))}>
+            {!propId && <option value={0}>Escolha a fazenda…</option>}
             {props.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
           </CampoEscolha>
         )}

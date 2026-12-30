@@ -8,12 +8,14 @@ import { hojeISO } from '../calc';
 import { CampoEscolha, Opcoes, Topo, useAviso } from '../components/ui';
 import { periodoDatas, type Periodo } from './Financeiro';
 import { mensagemDeErro } from '../erros';
+import { FiltroFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
 
 const fmt = (c: Celula) => (c == null ? '—' : fmtCelula(c));
 
 export function Relatorios() {
   const tudo = useTudo();
   const props = useLiveQuery(() => db.propriedades.toArray());
+  const { ativa, nome } = useFazendaAtiva();
   const aviso = useAviso();
   const [periodo, setPeriodo] = useState<Periodo>('ano');
   const [criterio, setCriterio] = useState<Criterio>('gmd');
@@ -23,8 +25,8 @@ export function Relatorios() {
     if (!tudo) return null;
     let [de, ate] = periodoDatas(periodo);
     if (periodo === 'tudo') de = [...tudo.lotes.map((l) => l.dataEntrada), ...tudo.lancamentos.map((l) => l.data)].sort()[0] ?? ate;
-    return montarRelatorio(tudo, { de, ate, criterio, incluirEncerrados: encerrados, nomeFazenda: props?.length === 1 ? props[0].nome : undefined });
-  }, [tudo, periodo, criterio, encerrados, props]);
+    return montarRelatorio(tudo, { de, ate, criterio, incluirEncerrados: encerrados, nomeFazenda: props?.length === 1 ? props[0].nome : nome(ativa) || undefined, fazenda: ativa });
+  }, [tudo, periodo, criterio, encerrados, props, ativa]); // eslint-disable-line react-hooks/exhaustive-deps -- nome() vem de props
   if (!rel) return <Topo titulo="Relatórios" voltar />;
 
   const base = `boiforteapp-relatorio-${hojeISO()}`;
@@ -43,6 +45,7 @@ export function Relatorios() {
     <>
       <Topo titulo="Relatórios" voltar />
       <main>
+        <FiltroFazenda />
         <div className="cartao">
           <h3>Enviar relatório</h3>
           <p className="mudo">O PDF é bom para mostrar e mandar no WhatsApp. O Excel é para quem quer mexer nos números.</p>

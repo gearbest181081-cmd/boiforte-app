@@ -21,6 +21,7 @@ import { atualizarNdvi, fotoSatelite, nuvemConfigurada } from '../nuvem/cliente'
 import { sincronizarAgora, useEstadoNuvem, usePapel } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
 import { mensagemDeErro } from '../erros';
+import { FiltroFazenda, PorFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
 
 const SITUACAO: Record<EstadoPiquete['situacao'], { nome: string; classe: string }> = {
   ocupado: { nome: 'Com gado', classe: 'atencao' },
@@ -56,7 +57,8 @@ export function mensagemSatelite(r: { piquetes: number; leituras: number; falhas
 // ---------------------------------------------------------------- lista do pasto
 
 export function Pasto() {
-  const resumo = useLiveQuery(() => resumoPasto(), []);
+  const { ativa, varias } = useFazendaAtiva();
+  const resumo = useLiveQuery(() => resumoPasto(), [])?.filter((r) => !ativa || r.modulo.propriedadeId === ativa);
   const papel = usePapel();
   const est = useEstadoNuvem();
   const online = useOnline();
@@ -64,7 +66,7 @@ export function Pasto() {
   const [buscando, setBuscando] = useState(false);
   const podeSatelite = !!est?.fazenda && (papel === 'dono' || papel === 'gerente') && nuvemConfigurada();
   const podeCadastrar = papel !== undefined && papel !== 'vaqueiro' && papel !== 'consultor';
-  const semContorno = useLiveQuery(() => db.piquetes.filter((p) => !p.contorno || p.contorno.length < 3).count(), []);
+  const semContorno = resumo?.reduce((s, r) => s + r.estados.filter((e) => (e.piquete.contorno?.length ?? 0) < 3).length, 0);
   const secaoNdvi = useRef<HTMLHeadingElement>(null);
 
   const satelite = async () => {
@@ -81,6 +83,7 @@ export function Pasto() {
     <>
       <Topo titulo="Pasto" />
       <main>
+        <FiltroFazenda />
         {resumo?.length === 0 && (
           <div className="dica">Cadastre os módulos e os piquetes em <Link to="/fazenda">Fazenda</Link> (ou importe o mapa do Google Earth inteiro por lá). Depois, mude o gado de piquete por aqui.</div>
         )}
@@ -91,13 +94,13 @@ export function Pasto() {
             <button type="button" className="btn sec" data-testid="verNdvi" onClick={() => secaoNdvi.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>🛰️ Ver NDVI</button>
           </div>
         )}
-        {resumo?.map((r) => <CartaoModulo key={r.modulo.id} r={r} />)}
+        <PorFazenda itens={resumo ?? []} fazendaDe={(r) => r.modulo.propriedadeId} cabecas={(r) => r.estados.reduce((s, e) => s + (e.ocupante?.cabecas ?? 0), 0)}>{(r) => <CartaoModulo key={r.modulo.id} r={r} />}</PorFazenda>
         {podeCadastrar && !!resumo?.length && <Link to="/fazenda" className="btn sec largo" data-testid="cadastrarPiquete">➕ Cadastrar módulo ou piquete</Link>}
         <h2 ref={secaoNdvi}>Satélite (NDVI)</h2>
         {podeSatelite && (
           <button className="btn sec largo" disabled={buscando || !online} onClick={satelite}>{buscando ? 'Consultando o satélite…' : '🛰️ Atualizar o satélite agora'}</button>
         )}
-        {resumo?.map((r) => <NdviModulo key={r.modulo.id} r={r} />)}
+        {resumo?.map((r) => <NdviModulo key={r.modulo.id} r={r} fazenda={varias && !ativa} />)}
         {!!semContorno && <div className="dica">{semContorno} piquete(s) sem contorno. Abra o piquete e grave o contorno andando em volta com o GPS ou importe o arquivo (KML do Google Earth).</div>}
         <p className="mudo">
           O NDVI mede o verde do capim pela foto do satélite Sentinel-2 (a cada ~5 dias, sem nuvem): perto de 0,8 é capim fechado e verde; abaixo de 0,35
@@ -112,13 +115,14 @@ export function Pasto() {
 const nivelNdvi = (v: number) => (v < 0.35 ? { nome: 'Fraco', classe: 'ruim' } : v < 0.6 ? { nome: 'Médio', classe: 'atencao' } : { nome: 'Bom', classe: 'bom' });
 
 /** NDVI de todos os piquetes do módulo, cada um com o gráfico, sem precisar abrir o piquete. */
-function NdviModulo({ r }: { r: ResumoModulo }) {
+function NdviModulo({ r, fazenda }: { r: ResumoModulo; fazenda: boolean }) {
+  const { nome } = useFazendaAtiva();
   const series = useLiveQuery(() => db.ndvi.where('piqueteId').anyOf(r.estados.map((e) => e.piquete.id!)).toArray(), [r.estados.map((e) => e.piquete.id).join(',')]);
   const com = r.estados.filter((e) => r.ndvi.get(e.piquete.id!)?.atual);
   if (!com.length) return null;
   return (
     <div className="cartao" data-testid="ndviModulo">
-      <h3>{r.modulo.nome}</h3>
+      <h3>{r.modulo.nome}{fazenda && <span className="mudo"> · {nome(r.modulo.propriedadeId)}</span>}</h3>
       {com.map((e) => {
         const a = r.ndvi.get(e.piquete.id!)!;
         const n = nivelNdvi(a.atual!.ndvi);
@@ -583,7 +587,7 @@ export function MoverGado() {
   const dados = useLiveQuery(async () => {
     const [lotes, pes, piquetes, modulos, ocupantes] = await Promise.all([db.lotes.toArray(), db.pesagens.toArray(), db.piquetes.toArray(), db.modulos.toArray(), ocupantesAtuais()]);
     const grupos = db.tables.some((t) => t.name === 'grupos')
-      ? ((await db.table('grupos').toArray()) as { id: number; nome: string; encerrado?: boolean; piqueteId?: number | null }[]).filter((g) => !g.encerrado)
+      ? ((await db.table('grupos').toArray()) as { id: number; nome: string; propriedadeId: number; encerrado?: boolean; piqueteId?: number | null }[]).filter((g) => !g.encerrado)
       : [];
     return { lotes: lotes.filter((l) => !l.encerrado), pes, piquetes, modulos, ocupantes, grupos };
   }, []);
@@ -609,7 +613,18 @@ export function MoverGado() {
   const pqAtual = dados?.piquetes.find((p) => p.id === ondeEsta);
   const pqDestino = dados?.piquetes.find((p) => String(p.id) === para);
   const nomePq = (p: Piquete) => `${dados?.modulos.find((m) => m.id === p.moduloId)?.nome ?? ''} › ${p.nome}`;
-  const livres = useMemo(() => (dados?.piquetes ?? []).filter((p) => !dados?.ocupantes.some((o) => o.piqueteId === p.id) || p.id === ondeEsta), [dados, ondeEsta]);
+  const { ativa, varias, nome: nomeFazenda } = useFazendaAtiva();
+  const fazendaPq = (p?: Piquete) => dados?.modulos.find((m) => m.id === p?.moduloId)?.propriedadeId;
+  // Gado e piquete da mesma fazenda: a do lote/grupo escolhido; antes de escolher, a do piquete que abriu a tela ou a do filtro.
+  const doGado = lote?.propriedadeId ?? grupo?.propriedadeId;
+  const abriuCom = !!busca.get('de') || !!busca.get('para');
+  const fazendaGado = busca.get('para') ? fazendaPq(dados?.piquetes.find((p) => String(p.id) === busca.get('para'))) ?? null : abriuCom ? null : ativa;
+  const daFazenda = (x: { propriedadeId: number }) => !fazendaGado || x.propriedadeId === fazendaGado;
+  const comFazenda = (x: { propriedadeId: number }) => (varias && !fazendaGado ? ` (${nomeFazenda(x.propriedadeId)})` : '');
+  const livres = useMemo(() => {
+    const dela = new Set(dados?.modulos.filter((m) => !(doGado ?? fazendaGado) || m.propriedadeId === (doGado ?? fazendaGado)).map((m) => m.id));
+    return (dados?.piquetes ?? []).filter((p) => p.id === ondeEsta || (dela.has(p.moduloId) && !dados?.ocupantes.some((o) => o.piqueteId === p.id)));
+  }, [dados, ondeEsta, doGado, fazendaGado]);
 
   // preenche cabeças e peso estimado de hoje ao escolher o lote
   useEffect(() => {
@@ -652,10 +667,11 @@ export function MoverGado() {
     <>
       <Topo titulo="Mudar de piquete" />
       <main>
-        <CampoEscolha rotulo="Quais animais?" nome="moverQuem" valor={quem} aoMudar={setQuem}>
+        {!abriuCom && <FiltroFazenda aoTrocar={() => { setQuem(''); setPara(''); }} />}
+        <CampoEscolha rotulo="Quais animais?" nome="moverQuem" valor={quem} aoMudar={(v) => { setQuem(v); if (varias && !busca.get('para')) setPara(''); }}>
           <option value="">Escolha</option>
-          {dados.lotes.map((l) => <option key={'l' + l.id} value={`lote:${l.id}`}>Lote {l.nome}</option>)}
-          {dados.grupos.map((g) => <option key={'g' + g.id} value={`grupo:${g.id}`}>Grupo {g.nome}</option>)}
+          {dados.lotes.filter(daFazenda).map((l) => <option key={'l' + l.id} value={`lote:${l.id}`}>Lote {l.nome}{comFazenda(l)}</option>)}
+          {dados.grupos.filter(daFazenda).map((g) => <option key={'g' + g.id} value={`grupo:${g.id}`}>Grupo {g.nome}{comFazenda(g)}</option>)}
         </CampoEscolha>
         <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="moverData" />
 
