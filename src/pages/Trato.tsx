@@ -9,6 +9,7 @@ import { useApagar } from '../components/Apagar';
 import { rs } from './Nutricao';
 import { useVeDinheiro } from '../nuvem/useNuvem';
 import { mensagemDeErro } from '../erros';
+import { FiltroFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
 
 /** Lote escolhido no filtro, nome e por que ele não aparece no dia (se for o caso). */
 type Filtro = { id: number; nome: string; foraDoDia: string | null } | null;
@@ -35,7 +36,11 @@ export function Trato() {
       : loteEscolhido.encerrado ? `O ${loteEscolhido.nome} está encerrado, não tem mais trato.`
       : `O ${loteEscolhido.nome} só entrou em ${fmtData(loteEscolhido.dataEntrada)}. Em ${fmtData(data)} ele ainda não tinha trato.`,
   } : null;
-  const doFiltro = (l: LinhaEscala) => !filtro || l.lote.id === filtro.id;
+  // um lote escolhido vale mais que a fazenda (o link do lote abre o trato dele, seja de qual fazenda for)
+  const { ativa } = useFazendaAtiva();
+  const fazenda = loteId ? null : ativa;
+  const naFazenda = (l: LinhaEscala) => !ativa || l.lote.propriedadeId === ativa;
+  const doFiltro = (l: LinhaEscala) => (filtro ? l.lote.id === filtro.id : !fazenda || naFazenda(l));
 
   const comDieta = escala?.filter((l) => l.formula && doFiltro(l)) ?? [];
   const semDieta = escala?.filter((l) => !l.formula && doFiltro(l)) ?? [];
@@ -53,7 +58,7 @@ export function Trato() {
   comDieta.forEach((l) => porMistura.set(l.formula!.nome, (porMistura.get(l.formula!.nome) ?? 0) + (l.fornecimento ? l.fornecimento.kgFornecido : num(kgs.texto(data, l)) ?? 0)));
 
   // Lista do seletor: os lotes do dia; o escolhido entra mesmo se não estiver no dia (ainda não tinha entrado / encerrado).
-  const opcoesLote = (escala ?? []).map((l) => ({ id: l.lote.id!, nome: l.lote.nome + (l.formula ? '' : ' (sem dieta)') }));
+  const opcoesLote = (escala ?? []).filter(naFazenda).map((l) => ({ id: l.lote.id!, nome: l.lote.nome + (l.formula ? '' : ' (sem dieta)') }));
   if (filtro && !opcoesLote.some((o) => o.id === filtro.id)) opcoesLote.push({ id: filtro.id, nome: filtro.nome });
   const mostraSeletor = opcoesLote.length > 1 || !!filtro;
 
@@ -68,6 +73,7 @@ export function Trato() {
           <button className="btn sec pequeno" aria-label="Próximo dia" onClick={() => setData((d) => somaDias(d, 1))}>›</button>
         </div>
 
+        <FiltroFazenda aoTrocar={() => escolherLote(null)} />
         {mostraSeletor && (
           <div className="cartao" data-testid="filtroLote" style={filtro ? { borderColor: 'var(--verde)', borderWidth: 2 } : undefined}>
             <CampoEscolha rotulo="Ver o trato de qual lote?" nome="loteTrato" valor={filtro ? String(filtro.id) : ''} aoMudar={(v) => escolherLote(Number(v) || null)}
@@ -102,12 +108,12 @@ export function Trato() {
           </div>
         )}
 
-        <TratosEmAberto aberto={verAbertos} setAberto={setVerAbertos} irPara={(d) => { setData(d); window.scrollTo({ top: 0 }); }} kgs={kgs} filtro={filtro} />
+        <TratosEmAberto aberto={verAbertos} setAberto={setVerAbertos} irPara={(d) => { setData(d); window.scrollTo({ top: 0 }); }} kgs={kgs} filtro={filtro} fazenda={fazenda} />
 
         {comDieta.map((l) => <CartaoTrato key={`${l.lote.id}-${data}`} linha={l} data={data} kgs={kgs} />)}
 
         {escala && comDieta.length === 0 && !filtro && (
-          <div className="dica">Nenhum lote com dieta definida. Crie a fórmula em <Link to="/nutricao">Nutrição</Link> e escolha a dieta em cada lote (Editar lote).</div>
+          <div className="dica">Nenhum lote com dieta definida{ativa ? ' nesta fazenda' : ''}. Crie a fórmula em <Link to="/nutricao">Nutrição</Link> e escolha a dieta em cada lote (Editar lote).</div>
         )}
         {semDieta.length > 0 && (
           <>
@@ -178,9 +184,9 @@ function useMarcarTodos() {
 }
 
 /** Busca os dias com trato em aberto e marca todos (ou os escolhidos) de uma vez. */
-function TratosEmAberto({ aberto, setAberto, irPara, kgs, filtro }: { aberto: boolean; setAberto: (v: boolean) => void; irPara: (data: string) => void; kgs: KgDigitado; filtro: Filtro }) {
+function TratosEmAberto({ aberto, setAberto, irPara, kgs, filtro, fazenda }: { aberto: boolean; setAberto: (v: boolean) => void; irPara: (data: string) => void; kgs: KgDigitado; filtro: Filtro; fazenda: number | null }) {
   const [dias, setDias] = useState<string>('15');
-  const todos = useDiasEmAberto(Number(dias));
+  const todos = useDiasEmAberto(Number(dias), hojeISO(), fazenda);
   // com um lote escolhido no filtro, só os dias e o kg desse lote; "Marcar" só marca os dele
   const lista = todos && abertosDoLote(todos, filtro?.id ?? null);
   const veDinheiro = useVeDinheiro();
@@ -196,7 +202,7 @@ function TratosEmAberto({ aberto, setAberto, irPara, kgs, filtro }: { aberto: bo
   const total = (lista ?? []).reduce((s, d) => s + d.abertos.length + d.semConta.length, 0);
   const trocar = (ks: string[], marcar: boolean) => setFora((f) => { const n = new Set(f); for (const k of ks) { if (marcar) n.delete(k); else n.add(k); } return n; });
   // trocou o lote do filtro: começa de novo com tudo escolhido
-  useEffect(() => { setFora(new Set()); setAbertoDia(null); }, [filtro?.id]);
+  useEffect(() => { setFora(new Set()); setAbertoDia(null); }, [filtro?.id, fazenda]);
   const doLote = filtro ? ` do ${filtro.nome}` : '';
 
   const marcar = async () => {

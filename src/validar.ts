@@ -137,11 +137,11 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
   lancamentos: {
     id: ID(false), data: DATA(), tipo: ENUM(['despesa', 'receita']),
     categoria: ENUM(['compra_animais', 'nutricao', 'pasto', 'sanidade', 'mao_obra', 'frete', 'impostos', 'manutencao', 'combustivel', 'outros', 'venda_animais', 'outras_receitas']),
-    descricao: TXT(120), valor: NUM(0, 1_000_000_000, true), loteId: ID(false), grupoId: ID(false), origem: ENUM(['manual', 'compra_lote', 'entrada_lote', 'sanidade'], false), refId: ID(false), criadoEm: CRIADO,
+    descricao: TXT(120), valor: NUM(0, 1_000_000_000, true), loteId: ID(false), grupoId: ID(false), propriedadeId: ID(false), origem: ENUM(['manual', 'compra_lote', 'entrada_lote', 'sanidade'], false), refId: ID(false), criadoEm: CRIADO,
     // dados da compra do lote (ou dos animais acrescentados: entrada_lote), para o servidor refazer a conta
     compraQtd: NUM(0, 1_000_000, false, true), compraPreco: NUM(0, 10_000_000), compraComissao: NUM(0, 1), compraFrete: NUM(0, 100_000_000), compraNf: NUM(0, 100_000_000),
   },
-  custosFixos: { id: ID(false), nome: TXT(80, true), valorMensal: NUM(0, 100_000_000, true), desde: DATA(), ate: DATA(false), criadoEm: CRIADO },
+  custosFixos: { id: ID(false), propriedadeId: ID(false), nome: TXT(80, true), valorMensal: NUM(0, 100_000_000, true), desde: DATA(), ate: DATA(false), criadoEm: CRIADO },
   vendas: {
     id: ID(false), loteId: ID(), data: DATA(), tipo: ENUM(['venda', 'morte']), cabecas: NUM(1, 1_000_000, true, true), pesoMedio: NUM(0, 2000),
     modo: ENUM(['arroba', 'cabeca'], false), preco: NUM(0, 10_000_000), rendimento: NUM(0, 1), comissaoPct: NUM(0, 1), frete: NUM(0, 100_000_000), outros: NUM(0, 100_000_000),
@@ -156,7 +156,7 @@ const ESQUEMAS_BASE: Record<string, Record<string, Regra>> = {
   // Funcionários: o salário entra no custo da fazenda e da @. "usuarioId" liga à conta do app (pessoa da equipe na nuvem);
   // no servidor, só o dono liga, e só a quem é da equipe. O vaqueiro não recebe esta tabela.
   funcionarios: {
-    id: ID(false), nome: TXT(80, true), funcao: TXT(60, true), salario: NUM(0, 1_000_000, true), encargos: NUM(0, 1_000_000),
+    id: ID(false), propriedadeId: ID(false), nome: TXT(80, true), funcao: TXT(60, true), salario: NUM(0, 1_000_000, true), encargos: NUM(0, 1_000_000),
     admissao: DATA(), saida: DATA(false), telefone: TXT(20), usuarioId: TXT(36), obs: TXT(300), criadoEm: CRIADO,
   },
   // autor, autorId e feitaPor: na nuvem quem preenche é o servidor (gatilho em 20261123170000_anotacoes.sql).

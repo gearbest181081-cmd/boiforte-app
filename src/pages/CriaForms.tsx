@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, novoGid, type Animal, type CategoriaCria, type Modulo, type Piquete, type TipoGrupo } from '../db';
+import { db, novoGid, type Animal, type CategoriaCria, type Grupo, type Modulo, type Piquete, type TipoGrupo } from '../db';
 import {
   ativoCria, cabecasGrupo, CATEGORIAS_CRIA, estacaoAtualOuProxima, idadeDias, IDADE_DESMAMA_DIAS, PERMANENCIA_PADRAO, resumoPacote, rotuloAnimal,
   TIPOS_GRUPO, uaGrupo, ultimosPesos, type ItemDesmama,
@@ -19,8 +19,22 @@ import { SanidadeDe } from './Sanidade';
 import { LinhaAnimal, useCria } from './Cria';
 import { usePapel } from '../nuvem/useNuvem';
 import { mensagemDeErro } from '../erros';
+import { criaDaFazenda } from '../fazendas';
+import { FiltroFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
 
 const erro = mensagemDeErro;
+
+/**
+ * A Cria da fazenda escolhida, para os lançamentos. fixo: a tela abriu para um grupo ou uma vaca certos (pode ser de
+ * outra fazenda), então mostra tudo. nomeGrupo: com "todas as fazendas", o nome do grupo leva o da fazenda.
+ */
+export function useCriaDaFazenda(fixo = false) {
+  const tudo = useCria();
+  const { ativa, varias, nome } = useFazendaAtiva();
+  const fazenda = fixo ? null : ativa;
+  const d = useMemo(() => tudo && criaDaFazenda(tudo, fazenda), [tudo, fazenda]);
+  return { d, nomeGrupo: (g: Grupo) => (varias && !fazenda ? `${g.nome} (${nome(g.propriedadeId)})` : g.nome) };
+}
 
 /** Piquetes de uma fazenda, para não mandar o gado de uma para o pasto da outra. atual: onde o grupo já está, mesmo que não seja dela. */
 const piquetesDaFazenda = (piquetes: Piquete[], modulos: Modulo[], fazenda?: number, atual?: number | null) => {
@@ -68,6 +82,7 @@ export function GrupoCria() {
   const [piq, setPiq] = useState('');
   const [obs, setObs] = useState('');
   const [fazenda, setFazenda] = useState('');
+  const { paraNovo, varias, nome: nomeFazenda } = useFazendaAtiva();
   const modulos = useLiveQuery(() => db.modulos.toArray());
   useEffect(() => {
     if (grupo) { setNome(grupo.nome); setTipo(grupo.tipo); setPiq(grupo.piqueteId ? String(grupo.piqueteId) : ''); setObs(grupo.obs ?? ''); setFazenda(String(grupo.propriedadeId)); }
@@ -75,10 +90,11 @@ export function GrupoCria() {
   if (!d || !props || !piquetes || !modulos) return <Topo titulo="Grupo de manejo" />;
   if (!novo && !grupo) return (<><Topo titulo="Grupo de manejo" /><main><p>Grupo não encontrado.</p></main></>);
   const pode = papel !== 'vaqueiro' && papel !== 'consultor';
-  const fid = Number(fazenda) || props[0]?.id;
+  // Com várias fazendas e nenhuma escolhida, a pessoa escolhe: antes o grupo ia sozinho para a primeira.
+  const fid = Number(fazenda) || (novo ? paraNovo ?? undefined : grupo?.propriedadeId);
   const daFazenda = piquetesDaFazenda(piquetes, modulos, fid, fid === grupo?.propriedadeId ? grupo?.piqueteId : null);
   const salvar = async () => {
-    if (!fid) return aviso('Cadastre a fazenda primeiro.', true);
+    if (!fid) return aviso(props.length ? 'Escolha a fazenda do grupo.' : 'Cadastre a fazenda primeiro.', true);
     if (!nome.trim()) return aviso('Dê um nome ao grupo.', true);
     try {
       const r = await salvarGrupo({ propriedadeId: fid, nome: nome.trim(), tipo, piqueteId: piq ? Number(piq) : null, obs: obs.trim() || undefined, encerrado: grupo?.encerrado }, grupo?.id);
@@ -94,6 +110,7 @@ export function GrupoCria() {
       </CampoEscolha>
       {props.length > 1 && (
         <CampoEscolha rotulo="Fazenda" nome="grupoFazenda" valor={String(fid ?? '')} aoMudar={(v) => { setFazenda(v); setPiq(''); }}>
+          {!fid && <option value="">Escolha a fazenda…</option>}
           {props.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
         </CampoEscolha>
       )}
@@ -128,7 +145,7 @@ export function GrupoCria() {
     <>
       <Topo titulo={g.nome} />
       <main>
-        <p className="mudo">{TIPOS_GRUPO[g.tipo]}{p ? ` · piquete ${p.nome}` : ''}{g.encerrado ? ' · encerrado' : ''}</p>
+        <p className="mudo">{varias ? `🏡 ${nomeFazenda(g.propriedadeId)} · ` : ''}{TIPOS_GRUPO[g.tipo]}{p ? ` · piquete ${p.nome}` : ''}{g.encerrado ? ' · encerrado' : ''}</p>
         <div className="grade tres">
           <Indicador rotulo="Cabeças" valor={cabecasGrupo(g.id!, d.animais)} />
           <Indicador rotulo="UA" valor={fmtNum(ua, 1)} sub="450 kg = 1 UA" />
@@ -171,6 +188,7 @@ export function AnimalCriaForm() {
   const nav = useNavigate();
   const aviso = useAviso();
   const d = useCria();
+  const { ativa, varias, nome: nomeFazenda } = useFazendaAtiva();
   const formulas = useLiveQuery(() => db.formulas.toArray());
   const animal = editarId ? d?.animais.find((a) => a.id === editarId) : undefined;
   const [f, setF] = useState({
@@ -201,7 +219,10 @@ export function AnimalCriaForm() {
     ...x, categoria: c, sexo: c === 'touro' ? 'macho' : c === 'bezerro' ? x.sexo : 'femea', porLote: c === 'touro' ? x.porLote : false,
     permanencia: animal ? x.permanencia : String(PERMANENCIA_PADRAO[c] ?? ''),
   }));
-  const grupos = d.grupos.filter((g) => !g.encerrado || g.id === animal?.grupoId);
+  // grupos da fazenda escolhida; o grupo do animal (ou o que abriu a tela) aparece mesmo se for de outra
+  const deOutra = !!animal || !!q.get('grupo');
+  const grupos = d.grupos.filter((g) => (!g.encerrado && (deOutra || !ativa || g.propriedadeId === ativa)) || g.id === animal?.grupoId);
+  const nomeGrupo = (g: Grupo) => (varias && (deOutra || !ativa) ? `${g.nome} (${nomeFazenda(g.propriedadeId)})` : g.nome);
   const femeas = d.animais.filter((a) => a.sexo === 'femea' && (a.categoria === 'matriz' || a.categoria === 'novilha') && a.id !== editarId);
   const touros = d.animais.filter((a) => a.categoria === 'touro' && (a.qtd ?? 1) === 1 && a.id !== editarId);
   const tirarFoto = async (arq?: File) => {
@@ -248,10 +269,11 @@ export function AnimalCriaForm() {
               <CampoEscolha rotulo="É" nome="criaCategoria" valor={f.categoria} aoMudar={(v) => mudarCategoria(v as CategoriaCria)}>
                 {Object.entries(CATEGORIAS_CRIA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </CampoEscolha>
+              {!deOutra && <FiltroFazenda aoTrocar={() => set('grupoId', '')} />}
               {grupos.length === 0 && <div className="alerta atencao"><span className="ic">🔔</span><div><b>Crie um grupo de manejo antes</b><Link to="/cria/grupo/novo">Criar grupo</Link></div></div>}
               <CampoEscolha rotulo="Grupo de manejo" nome="criaGrupo" valor={f.grupoId} aoMudar={(v) => set('grupoId', v)}>
                 <option value="">Escolha…</option>
-                {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
+                {grupos.map((g) => <option key={g.id} value={g.id}>{nomeGrupo(g)}</option>)}
               </CampoEscolha>
             </>
           )}
@@ -339,7 +361,8 @@ export function EventoCria() {
   const [q] = useSearchParams();
   const nav = useNavigate();
   const aviso = useAviso();
-  const d = useCria();
+  const daVaca = !!q.get('vaca');
+  const { d } = useCriaDaFazenda(daVaca);
   const [vaca, setVaca] = useState(Number(q.get('vaca')) || 0);
   const [marcadas, setMarcadas] = useState<number[]>(vaca ? [vaca] : []);
   const [data, setData] = useState(hojeISO());
@@ -393,6 +416,7 @@ export function EventoCria() {
       <Topo titulo={TITULOS[tipo]} />
       <main>
         <div className="cartao">
+          {!daVaca && <FiltroFazenda aoTrocar={() => { setVaca(0); setMarcadas([]); setTouro(0); }} />}
           <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="evData" dica={estacaoId ? `Dentro da ${est!.nome}.` : undefined} />
           {tipo === 'cobertura' ? (
             <>
@@ -455,7 +479,8 @@ export function PesagemCria() {
   const [q] = useSearchParams();
   const nav = useNavigate();
   const aviso = useAviso();
-  const d = useCria();
+  const doGrupo = !!q.get('grupo');
+  const { d, nomeGrupo } = useCriaDaFazenda(doGrupo);
   const [grupo, setGrupo] = useState(q.get('grupo') ?? '');
   const [data, setData] = useState(hojeISO());
   const [pesos, setPesos] = useState<Record<number, string>>({});
@@ -480,9 +505,10 @@ export function PesagemCria() {
       <Topo titulo="Pesar na Cria" />
       <main>
         <div className="cartao">
+          {!doGrupo && <FiltroFazenda aoTrocar={() => { setGrupo(''); setPesos({}); setAtual(null); }} />}
           <CampoEscolha rotulo="Grupo" nome="pesGrupo" valor={grupo} aoMudar={setGrupo}>
             <option value="">Todos</option>
-            {d.grupos.filter((g) => !g.encerrado).map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
+            {d.grupos.filter((g) => !g.encerrado).map((g) => <option key={g.id} value={g.id}>{nomeGrupo(g)}</option>)}
           </CampoEscolha>
           <CampoData rotulo="Data" valor={data} aoMudar={setData} nome="pesData" />
           {naBalanca && (
@@ -515,7 +541,8 @@ export function PesagemCria() {
 export function DesmamaCria() {
   const nav = useNavigate();
   const aviso = useAviso();
-  const d = useCria();
+  const { d, nomeGrupo } = useCriaDaFazenda();
+  const { paraNovo } = useFazendaAtiva();
   const props = useLiveQuery(() => db.propriedades.toArray());
   const piquetes = useLiveQuery(() => db.piquetes.toArray());
   const hoje = hojeISO();
@@ -541,7 +568,8 @@ export function DesmamaCria() {
   // A fazenda do lote: a do grupo dos bezerros marcados (com mais de uma fazenda, a pessoa pode trocar).
   const grupoDe = new Map(d.animais.map((a) => [a.id!, a.grupoId]));
   const doGrupo = d.grupos.find((g) => g.id === (grupo ? Number(grupo) : itens.length ? grupoDe.get(itens[0].animalId) : undefined))?.propriedadeId;
-  const fid = Number(fazenda) || doGrupo || props[0]?.id;
+  const fid = Number(fazenda) || doGrupo || paraNovo || undefined;
+  const deVarias = new Set(itens.map((i) => d.grupos.find((g) => g.id === grupoDe.get(i.animalId))?.propriedadeId)).size > 1;
   const daFazenda = piquetesDaFazenda(piquetes, modulos, fid);
   const piquete = daFazenda.find((p) => String(p.id) === piq);
   const marcarProntos = () => setSel((antes) => {
@@ -553,7 +581,7 @@ export function DesmamaCria() {
     return n;
   });
   const salvar = async () => {
-    if (!fid) return aviso('Cadastre a fazenda primeiro.', true);
+    if (!fid) return aviso(props.length ? 'Escolha a fazenda do lote.' : 'Cadastre a fazenda primeiro.', true);
     if (!window.confirm(`Desmamar ${itens.length} bezerro(s)? Vai criar o lote de RIP.`)) return;
     try {
       const res = await desmamar({
@@ -571,10 +599,11 @@ export function DesmamaCria() {
       <main>
         <div className="dica">A desmama guarda um <b>pacote</b> com o peso, sexo e idade de cada bezerro (numerado no ano: versão 1, 2…) e cria o lote de RIP (recria) com o <b>peso médio ponderado</b>. Cada bezerro continua com o brinco, a mãe e o pai.</div>
         <div className="cartao">
+          <FiltroFazenda aoTrocar={() => { setGrupo(''); setSel({}); setFazenda(''); setPiq(''); setGrupoRep(''); }} />
           <CampoData rotulo="Data da desmama" valor={data} aoMudar={setData} nome="desData" />
           <CampoEscolha rotulo="Bezerros do grupo" nome="desGrupo" valor={grupo} aoMudar={setGrupo}>
             <option value="">Todos</option>
-            {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
+            {grupos.map((g) => <option key={g.id} value={g.id}>{nomeGrupo(g)}</option>)}
           </CampoEscolha>
           <button className="btn sec pequeno" onClick={marcarProntos}>Marcar os que têm 7 meses ou mais</button>
         </div>
@@ -608,6 +637,7 @@ export function DesmamaCria() {
             </div>
             <CampoTexto rotulo="Nome do lote" valor={nome} aoMudar={setNome} nome="desNome" />
             <label className="marcar"><input type="checkbox" checked={separar} onChange={(e) => setSeparar(e.target.checked)} /> Separar machos e fêmeas em dois lotes</label>
+            {deVarias && <div className="alerta atencao" data-testid="desmamaMisturada"><span className="ic">🔔</span><div><b>Bezerros de mais de uma fazenda</b>Vão todos para o mesmo lote. Para separar, escolha a fazenda no alto e faça uma desmama de cada.</div></div>}
             {props.length > 1 && (
               <CampoEscolha rotulo="Fazenda do lote" nome="desFazenda" valor={String(fid ?? '')} aoMudar={(v) => { setFazenda(v); setPiq(''); }}>
                 {props.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
@@ -620,7 +650,7 @@ export function DesmamaCria() {
             {itens.some((i) => i.destino === 'reposicao') && (
               <CampoEscolha rotulo="Grupo das novilhas de reposição" nome="desRep" valor={grupoRep} aoMudar={setGrupoRep}>
                 <option value="">Escolha…</option>
-                {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
+                {grupos.map((g) => <option key={g.id} value={g.id}>{nomeGrupo(g)}</option>)}
               </CampoEscolha>
             )}
             <div className="botoes"><BotaoGravar aoGravar={salvar}>Fazer a desmama</BotaoGravar><button className="btn sec" onClick={() => nav(-1)}>Cancelar</button></div>

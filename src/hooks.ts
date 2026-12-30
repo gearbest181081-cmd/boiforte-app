@@ -145,15 +145,15 @@ export function abertosDoLote(dias: DiaEmAberto[], loteId: number | null): DiaEm
   return out;
 }
 
-/** Tratos em aberto nos últimos `dias` dias até hoje, atualizando sozinho. */
-export function useDiasEmAberto(dias: number, hoje = hojeISO()): DiaEmAberto[] | undefined {
+/** Tratos em aberto nos últimos `dias` dias até hoje, atualizando sozinho. fazenda: só os lotes dela. */
+export function useDiasEmAberto(dias: number, hoje = hojeISO(), fazenda: number | null = null): DiaEmAberto[] | undefined {
   return useLiveQuery(async () => {
     const desde = somaDias(hoje, -(dias - 1));
     const [lotes, pesagens, formulas, ingredientes, fornecimentos, vendas] = await Promise.all([
       db.lotes.toArray(), db.pesagens.toArray(), db.formulas.toArray(), db.ingredientes.toArray(), db.fornecimentos.where('data').between(desde, hoje, true, true).toArray(), db.vendas.toArray(),
     ]);
-    return diasEmAberto(lotes, pesagens, formulas, ingredientes, fornecimentos, hoje, dias, vendas);
-  }, [dias, hoje]);
+    return diasEmAberto(lotes.filter((l) => !fazenda || l.propriedadeId === fazenda), pesagens, formulas, ingredientes, fornecimentos, hoje, dias, vendas);
+  }, [dias, hoje, fazenda]);
 }
 
 /**
@@ -199,12 +199,13 @@ export function useEstoque(hoje = hojeISO()): ItemEstoque[] | undefined {
 }
 
 // ---------- Financeiro e análise dos lotes ----------
-import { custosAntesDepois, custosPorFase, dreLote, ehNutricao, folhaComoFixos, ratear, variacao, type AntesDepois, type CustosDasFases, type DreLote, type LoteFin, type PeriodoFase } from './financeiro';
+import { custosAntesDepois, custosPorFase, dreLote, ehNutricao, folhaComoFixos, ratear, recorteDaFazenda, variacao, type AntesDepois, type CustoFixoFin, type CustosDasFases, type DreLote, type LoteFin, type PeriodoFase } from './financeiro';
 import { emCarencia, pendenciasSanidade, liberacaoAbate } from './sanidade';
 import { lerConfigFin, lerConfig as lerConfigMercado } from './db';
 import type { Lancamento, CustoFixo, EventoSanitario, Lembrete, Animal, Funcionario, Grupo } from './db';
 import { eventosSanidadeAtivos } from './sanidade';
 import { ativoCria, cabecas } from './cria';
+import { sanidadeDaFazenda } from './fazendas';
 
 export interface Tudo {
   lotes: Lote[]; pesagens: Pesagem[]; formulas: Formula[]; ingredientes: Ingrediente[]; fornecimentos: Fornecimento[];
@@ -240,7 +241,7 @@ export function useTudo(): Tudo | undefined {
 
 /** O lote como as contas de dinheiro precisam (com as entradas de animais, para as cabeças de cada dia). */
 export function paraFin(l: Lote): LoteFin {
-  return { id: l.id!, nome: l.nome, dataEntrada: l.dataEntrada, qtdCabecas: l.qtdCabecas, encerrado: l.encerrado, dataSaida: l.dataSaida, entradas: l.entradas };
+  return { id: l.id!, nome: l.nome, dataEntrada: l.dataEntrada, qtdCabecas: l.qtdCabecas, encerrado: l.encerrado, dataSaida: l.dataSaida, entradas: l.entradas, propriedadeId: l.propriedadeId };
 }
 
 export interface AnaliseLote { info: LoteInfo; dre: DreLote; liberacao: { data: string; produto: string } | null }
@@ -250,8 +251,7 @@ export function analisarLotes(t: Tudo, ate = hojeISO()): AnaliseLote[] {
   const loteFin = t.lotes.map(paraFin);
   // O rebanho da Cria entra no rateio como se fosse um lote a mais: assim os custos gerais e a folha
   // se dividem entre a Cria e os lotes pelas cabeças, sem a Cria ficar de graça.
-  const cria = loteCria(t);
-  const todos = cria ? [...loteFin, cria] : loteFin;
+  const todos = [...loteFin, ...lotesCria(t)];
   // Nutrição lançada como geral da fazenda: rateada por cabeça como os outros gastos gerais, mas entra como nutrição.
   const { gerais, nutricao } = separarNutricao(t.lancamentos);
   const rateio = ratear(todos, t.vendas, gerais, t.custosFixos, ate);
@@ -278,8 +278,7 @@ export function custosDasFasesDoLote(t: Tudo, loteId: number, ate = hojeISO(), g
   const l = t.lotes.find((x) => x.id === loteId);
   if (!l) return null;
   const loteFin = t.lotes.map(paraFin);
-  const cria = loteCria(t);
-  const todos = cria ? [...loteFin, cria] : loteFin;
+  const todos = [...loteFin, ...lotesCria(t)];
   const folha = folhaComoFixos(t.funcionarios);
   const { gerais, nutricao } = separarNutricao(t.lancamentos);
   const rateioAte = (d: string) => ({
@@ -310,8 +309,7 @@ export function custosAntesDepoisDoLote(t: Tudo, loteId: number, ate = hojeISO()
   const l = t.lotes.find((x) => x.id === loteId);
   if (!l?.entradas?.length) return null;
   const loteFin = t.lotes.map(paraFin);
-  const cria = loteCria(t);
-  const todos = cria ? [...loteFin, cria] : loteFin;
+  const todos = [...loteFin, ...lotesCria(t)];
   const folha = folhaComoFixos(t.funcionarios);
   const { gerais, nutricao } = separarNutricao(t.lancamentos);
   const rateioAte = (d: string) => ({
@@ -335,30 +333,55 @@ function separarNutricao<T extends { tipo: string; categoria: string }>(ls: T[])
   return { gerais, nutricao };
 }
 
-/** Id do "lote" que representa o rebanho da Cria no rateio. */
-export const ID_RATEIO_CRIA = -1;
-
-/** O rebanho da Cria como um lote para o rateio: cabeças ativas hoje, desde o primeiro animal lançado. */
-export function loteCria(t: Pick<Tudo, 'animais'>) {
+/**
+ * O rebanho da Cria como lotes para o rateio, um por fazenda: cabeças ativas hoje, desde o primeiro animal lançado.
+ * O começo é o mesmo em todas: assim a divisão dos gastos de todas as fazendas dá o mesmo que com a Cria num lote só.
+ * Os ids são negativos, para não bater com os dos lotes.
+ */
+export function lotesCria(t: Pick<Tudo, 'animais' | 'grupos'>): LoteFin[] {
   const cria = t.animais.filter(ativoCria);
-  if (!cria.length) return null;
+  if (!cria.length) return [];
   const inicio = cria.map((a) => a.entrada ?? a.nascimento ?? hojeISO(new Date(a.criadoEm))).sort()[0];
-  return { id: ID_RATEIO_CRIA, nome: 'Cria', dataEntrada: inicio, qtdCabecas: cria.reduce((s, a) => s + cabecas(a), 0) };
+  const dono = new Map(t.grupos.map((g) => [g.id, g.propriedadeId]));
+  const cab = new Map<number | null, number>();
+  for (const a of cria) { const f = dono.get(a.grupoId ?? undefined) ?? null; cab.set(f, (cab.get(f) ?? 0) + cabecas(a)); }
+  return [...cab].map(([propriedadeId, qtdCabecas], i) => ({ id: -1 - i, nome: 'Cria', dataEntrada: inicio, qtdCabecas, propriedadeId }));
+}
+
+/**
+ * O dinheiro de uma fazenda (ou de todas, sem fazenda) para o resultado do período e o fluxo de caixa.
+ * O estoque é um só para todas: no caixa de uma fazenda a ração entra pelo que foi dado no trato dela, não pela compra.
+ */
+export function dinheiroDaFazenda(t: Tudo, fazenda: number | null, ate = hojeISO()) {
+  const folha = folhaComoFixos(t.funcionarios);
+  if (!fazenda) return { lancamentos: t.lancamentos, vendas: t.vendas, fornecimentos: t.fornecimentos, fixos: t.custosFixos as CustoFixoFin[], folha, racao: saidasComRacao(t) };
+  const meus = new Set(t.lotes.filter((l) => l.propriedadeId === fazenda).map((l) => l.id));
+  const fornecimentos = t.fornecimentos.filter((f) => meus.has(f.loteId));
+  const r = recorteDaFazenda({
+    fazenda, lotes: [...t.lotes.map(paraFin), ...lotesCria(t)], grupos: t.grupos, saidas: t.vendas,
+    lancamentos: t.lancamentos, fixos: t.custosFixos, folha, ate,
+  });
+  return { ...r, vendas: t.vendas.filter((v) => meus.has(v.loteId)), fornecimentos, racao: fornecimentos.map((f) => ({ data: f.data, valor: f.custo })) };
 }
 
 /**
  * Custo da Cria num período: despesas lançadas nos grupos de manejo (inclui vacinas) + a parte da Cria
- * nos custos gerais, custos fixos e folha (rateio por cabeça-dia junto com os lotes).
+ * nos custos gerais, custos fixos e folha (rateio por cabeça-dia junto com os lotes). fazenda: só a Cria dela.
  */
-export function custoCriaPeriodo(t: Tudo, de: string, ate: string): { diretos: number; rateio: number; folha: number; total: number } {
-  const diretos = t.lancamentos.filter((l) => l.tipo === 'despesa' && l.grupoId && l.data >= de && l.data <= ate).reduce((s, l) => s + l.valor, 0);
-  const cria = loteCria(t);
+export function custoCriaPeriodo(t: Tudo, de: string, ate: string, fazenda: number | null = null): { diretos: number; rateio: number; folha: number; total: number } {
+  const dono = new Map(t.grupos.map((g) => [g.id, g.propriedadeId]));
+  const diretos = t.lancamentos.filter((l) => l.tipo === 'despesa' && l.grupoId && (!fazenda || dono.get(l.grupoId) === fazenda) && l.data >= de && l.data <= ate).reduce((s, l) => s + l.valor, 0);
+  const cria = lotesCria(t);
+  const minha = cria.filter((c) => !fazenda || c.propriedadeId === fazenda);
   let rateio = 0, folha = 0;
-  if (cria) {
+  if (minha.length) {
     const loteFin = t.lotes.map(paraFin);
-    const todos = [...loteFin, cria];
+    const todos = [...loteFin, ...cria];
     const antes = somaDiasLocal(de, -1);
-    const r = (lanc: typeof t.lancamentos, fixos: Parameters<typeof ratear>[3], d: string) => ratear(todos, t.vendas, lanc, fixos, d).get(ID_RATEIO_CRIA) ?? 0;
+    const r = (lanc: typeof t.lancamentos, fixos: Parameters<typeof ratear>[3], d: string) => {
+      const m = ratear(todos, t.vendas, lanc, fixos, d);
+      return minha.reduce((s, c) => s + (m.get(c.id) ?? 0), 0);
+    };
     rateio = r(t.lancamentos, t.custosFixos, ate) - r(t.lancamentos, t.custosFixos, antes);
     const fol = folhaComoFixos(t.funcionarios);
     folha = r([], fol, ate) - r([], fol, antes);
@@ -366,15 +389,15 @@ export function custoCriaPeriodo(t: Tudo, de: string, ate: string): { diretos: n
   return { diretos, rateio, folha, total: diretos + rateio + folha };
 }
 
-/** Alertas que cruzam financeiro, sanidade e desempenho. */
-export function alertasInteligentes(t: Tudo, hoje = hojeISO()): Alerta[] {
+/** Alertas que cruzam financeiro, sanidade e desempenho. fazenda: só os lotes, os grupos e as vacinas dela. */
+export function alertasInteligentes(t: Tudo, hoje = hojeISO(), fazenda: number | null = null): Alerta[] {
   const out: Alerta[] = [];
   const atual = analisarLotes(t, hoje);
   const fimMesPassado = somaDiasLocal(hoje.slice(0, 8) + '01', -1);
   const passado = analisarLotes(t, fimMesPassado);
   for (const a of atual) {
     const l = a.info.lote;
-    if (l.encerrado) continue;
+    if (l.encerrado || (fazenda && l.propriedadeId !== fazenda)) continue;
     const antes = passado.find((p) => p.info.lote.id === l.id);
     const v = variacao(antes?.dre.custoArrobaProduzida ?? null, a.dre.custoArrobaProduzida);
     // só compara depois de 45 dias de lote: no começo a @ produzida é pequena e qualquer gasto muda muito o custo
@@ -391,7 +414,7 @@ export function alertasInteligentes(t: Tudo, hoje = hojeISO()): Alerta[] {
       else if (diasEntre(hoje, car.data) <= 30 || (a.info.projecao && diasEntre(hoje, a.info.projecao.dataPrevista) <= 45)) out.push({ nivel: 'atencao', titulo: `${l.nome} em carência até ${car.data.split('-').reverse().join('/')}`, texto: `Por causa de ${car.produto}. Só libere para abate depois dessa data.`, para: `/lotes/${l.id}?aba=saude` });
     }
   }
-  for (const p of pendenciasSanidade(eventosSanidadeAtivos(t.sanidade, t.lotes, t.grupos, t.animais), t.lembretes, hoje)) {
+  for (const p of pendenciasSanidade(eventosSanidadeAtivos(sanidadeDaFazenda(t.sanidade, t, fazenda), t.lotes, t.grupos, t.animais), t.lembretes, hoje)) {
     out.push({ nivel: p.nivel, titulo: p.titulo, texto: p.texto });
   }
   // vacina marcada e prazos do calendário: o aviso leva para a Sanidade

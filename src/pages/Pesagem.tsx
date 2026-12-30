@@ -13,6 +13,7 @@ import type { LeituraBalanca, LeituraBalancaLote } from '../../supabase/function
 import { estaNoLote } from '../cabecas';
 import { juntarBrincos, PESO_MAX, PESO_MIN, type LinhaPeso } from '../pesagem';
 import { mensagemDeErro } from '../erros';
+import { FiltroFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
 
 type Linha = LinhaPeso;
 
@@ -23,6 +24,9 @@ export function Pesagem() {
   const lotes = useLiveQuery(() => db.lotes.filter((l) => !l.encerrado).toArray());
   const [sel, setSel] = useState<number>(loteId ? Number(loteId) : 0);
   const lote = lotes?.find((l) => l.id === sel);
+  const { ativa, varias, nome: nomeFazenda } = useFazendaAtiva();
+  // o lote escolhido aparece mesmo se for de outra fazenda (veio pelo botão Pesar dele)
+  const naLista = lotes?.filter((l) => !ativa || l.propriedadeId === ativa || l.id === sel);
   const pesagens = useLiveQuery(() => (sel ? db.pesagens.where('loteId').equals(sel).toArray() : Promise.resolve([] as PesagemT[])), [sel]);
   const animais = useLiveQuery(() => (sel ? db.animais.where('loteId').equals(sel).toArray() : Promise.resolve([] as Animal[])), [sel]);
 
@@ -220,9 +224,10 @@ export function Pesagem() {
     <>
       <Topo titulo="Pesagem" />
       <main>
+        {!loteId && <FiltroFazenda aoTrocar={() => setSel(0)} />}
         <CampoEscolha rotulo="Lote" nome="lote" valor={sel} aoMudar={(v) => setSel(Number(v))}>
           <option value={0}>Escolha o lote…</option>
-          {lotes?.map((l) => <option key={l.id} value={l.id}>{l.nome} ({l.qtdCabecas} cab)</option>)}
+          {naLista?.map((l) => <option key={l.id} value={l.id}>{l.nome} ({l.qtdCabecas} cab){varias && l.propriedadeId !== ativa ? ` · ${nomeFazenda(l.propriedadeId)}` : ''}</option>)}
         </CampoEscolha>
 
         {lote && (

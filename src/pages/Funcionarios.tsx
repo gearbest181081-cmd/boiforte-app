@@ -19,6 +19,8 @@ import { useSessao } from '../nuvem/sessao';
 import { linkWhatsApp } from '../exportar';
 import { idDaRota } from '../navegacao';
 import { mensagemDeErro } from '../erros';
+import { FiltroFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
+import { GeralDe } from './Financeiro';
 
 export const FUNCOES = ['Vaqueiro', 'Gerente', 'Tratorista', 'Campeiro', 'Retireiro', 'Serviços gerais', 'Cozinheira'];
 /** 13º (1/12) + férias com 1/3 (1/12 × 4/3), por mês, sobre o salário. */
@@ -42,7 +44,9 @@ function useEquipe(fazendaId?: string) {
 
 export function Funcionarios() {
   const papel = usePapel();
-  const funcs = useLiveQuery(() => db.funcionarios.toArray());
+  const { ativa, varias, nome: nomeFazenda } = useFazendaAtiva();
+  const funcs = useLiveQuery(() => db.funcionarios.toArray())?.filter((f) => !ativa || !f.propriedadeId || f.propriedadeId === ativa);
+  const fazendaDe = (f: Funcionario) => (varias ? (f.propriedadeId ? nomeFazenda(f.propriedadeId) : 'Todas as fazendas') : undefined);
   const est = useEstadoNuvem();
   const { lista } = useEquipe(est?.fazenda?.id);
   const hoje = hojeISO();
@@ -64,16 +68,17 @@ export function Funcionarios() {
     <>
       <Topo titulo="Funcionários" />
       <main>
+        <FiltroFazenda />
         <div className="dica">Cadastre quem trabalha na fazenda. O salário entra sozinho no custo da fazenda e no custo da @ produzida, dividido entre os lotes pelas cabeças, dia a dia. Não lance o salário de novo em Dinheiro.</div>
         {funcs && funcs.length > 0 && (
           <p data-testid="folhaTotal"><b>Folha deste mês: {rs(total)}</b> <span className="mudo">({ativos.length} {ativos.length === 1 ? 'pessoa' : 'pessoas'}, com encargos)</span></p>
         )}
-        {ativos.map((f) => <CartaoFuncionario key={f.id} f={f} membro={membro(f)} nuvem={!!est?.fazenda} />)}
+        {ativos.map((f) => <CartaoFuncionario key={f.id} f={f} membro={membro(f)} nuvem={!!est?.fazenda} fazenda={fazendaDe(f)} />)}
         {podeMudar && <Link to="/funcionarios/novo" className="btn largo" style={{ margin: '12px 0' }}>+ Cadastrar funcionário</Link>}
         {sairam.length > 0 && (
           <>
             <h2>Já saíram</h2>
-            {sairam.map((f) => <CartaoFuncionario key={f.id} f={f} membro={membro(f)} nuvem={!!est?.fazenda} />)}
+            {sairam.map((f) => <CartaoFuncionario key={f.id} f={f} membro={membro(f)} nuvem={!!est?.fazenda} fazenda={fazendaDe(f)} />)}
           </>
         )}
       </main>
@@ -81,13 +86,14 @@ export function Funcionarios() {
   );
 }
 
-function CartaoFuncionario({ f, membro, nuvem }: { f: Funcionario; membro?: Membro; nuvem: boolean }) {
+function CartaoFuncionario({ f, membro, nuvem, fazenda }: { f: Funcionario; membro?: Membro; nuvem: boolean; fazenda?: string }) {
   const acesso = !nuvem ? null : f.usuarioId ? (membro ? `Usa o app: ${PAPEIS[membro.papel].nome}${membro.bloqueado ? ' (pausado)' : ''}` : 'Usa o app') : 'Não usa o app';
   return (
     <Link to={`/funcionarios/${f.id}`} className="cartao linha-lote" style={{ textDecoration: 'none', color: 'inherit', display: 'flex' }} data-testid="cartaoFuncionario">
       <div>
         <b>{f.nome}</b>
         <div className="mudo">{f.funcao} · {f.saida ? `de ${fmtData(f.admissao)} até ${fmtData(f.saida)}` : `desde ${fmtData(f.admissao)}`}</div>
+        {fazenda && <div className="mudo">🏡 {fazenda}</div>}
         {acesso && <div className="mudo">{acesso}</div>}
       </div>
       <div style={{ textAlign: 'right' }}><b>{rs(custoMensalFuncionario(f))}</b><div className="mudo">por mês</div></div>
@@ -126,6 +132,10 @@ function Formulario({ f }: { f: Funcionario | null }) {
   const [obs, setObs] = useState(f?.obs ?? '');
   const [usuarioId, setUsuarioId] = useState<string>(f?.usuarioId ?? '');
 
+  const { ativa, varias, fazendas } = useFazendaAtiva();
+  const [ondeTrabalha, setOndeTrabalha] = useState(f ? String(f.propriedadeId ?? 'todas') : '');
+  const onde = ondeTrabalha || (ativa ? String(ativa) : '');
+
   const custo = (numReais(salario) ?? 0) + (numReais(encargos) ?? 0);
   const calc13 = () => {
     const s = numReais(salario);
@@ -143,7 +153,9 @@ function Formulario({ f }: { f: Funcionario | null }) {
     if (s == null || s < 0) return aviso('Informe o salário por mês.', true);
     if (e == null || e < 0) return aviso('Confira os outros gastos por mês.', true);
     if (saida && saida < admissao) return aviso('A saída não pode ser antes da entrada.', true);
+    if (varias && !onde) return aviso('Escolha em qual fazenda trabalha.', true);
     const dados = {
+      ...(varias ? { propriedadeId: Number(onde) || null } : {}),
       nome: nome.trim(), funcao: funcao.trim(), salario: s, encargos: e || undefined, admissao, saida: saida || null,
       telefone: telefone.trim() || undefined, obs: obs.trim() || undefined, usuarioId: usuarioId || null,
     };
@@ -176,6 +188,7 @@ function Formulario({ f }: { f: Funcionario | null }) {
               ))}
             </div>
           </div>
+          {varias && <div className="cartao"><GeralDe valor={onde} aoMudar={setOndeTrabalha} fazendas={fazendas!} nome="funcFazenda" dica="Onde trabalha. O salário é dividido só entre o gado dessa fazenda." /></div>}
           <div className="cartao">
             <h3>Quanto custa por mês</h3>
             <CampoNumero rotulo="Salário por mês" valor={salario} aoMudar={setSalario} unidade="R$" nome="funcSalario" />

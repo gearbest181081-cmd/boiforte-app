@@ -91,7 +91,7 @@ function CartaoPropriedade({ p, editar }: { p: Propriedade; editar?: () => void 
   const [mapa, setMapa] = useState(false);
   const podeMudar = !!editar;
   const apagar = async () => {
-    if (!window.confirm(`Apagar a fazenda "${p.nome}" com todos os lotes, pesagens, módulos e piquetes? ${VAI_PARA_LIXEIRA}`)) return;
+    if (!window.confirm(`Apagar a fazenda "${p.nome}" com todos os lotes, pesagens, módulos e piquetes, e os gastos, custos fixos e funcionários que são só dela? ${VAI_PARA_LIXEIRA}`)) return;
     await apagarComDesfazer(() => excluirPropriedade(p.id!), `Fazenda "${p.nome}" apagada.`);
   };
   return (

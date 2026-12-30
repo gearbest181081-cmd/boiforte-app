@@ -12,12 +12,14 @@ import { sigla } from './Fazenda';
 import { usePapel } from '../nuvem/useNuvem';
 import { idDaRota } from '../navegacao';
 import { mensagemDeErro } from '../erros';
+import { useFazendaAtiva } from '../components/FiltroFazenda';
 
 const ICONE = { bom: '✅', atencao: '⚠️', ruim: '⛔' } as const;
 
 export function Rastreabilidade() {
   const [busca, setBusca] = useSearchParams();
   const papel = usePapel();
+  const { ativa } = useFazendaAtiva();
   const podeMudar = papel !== 'vaqueiro' && papel !== 'consultor';
   const dados = useLiveQuery(async () => {
     const [props, lotes, animais, gtas, vendas, lancamentos, sanidade] = await Promise.all([
@@ -28,7 +30,7 @@ export function Rastreabilidade() {
   if (!dados) return <Topo titulo="Rastreabilidade" />;
   if (!dados.props.length) return (<><Topo titulo="Rastreabilidade" /><main><p>Cadastre a fazenda primeiro.</p><Link to="/fazenda" className="btn largo">Cadastrar fazenda</Link></main></>);
   const idBusca = Number(busca.get('fazenda'));
-  const prop = dados.props.find((p) => p.id === idBusca) ?? dados.props[0];
+  const prop = dados.props.find((p) => p.id === idBusca) ?? dados.props.find((p) => p.id === ativa) ?? dados.props[0];
   const hoje = hojeISO();
   const itens = conferirRastreabilidade({ ...dados, prop, propsTotal: dados.props.length, hoje });
   const nota = notaRastreabilidade(itens);
@@ -138,6 +140,7 @@ export function GtaForm() {
   const nav = useNavigate();
   const aviso = useAviso();
   const papel = usePapel();
+  const { ativa, fazendas } = useFazendaAtiva();
   const podeMudar = papel !== 'vaqueiro' && papel !== 'consultor';
   const nova = !id || id === 'nova';
   const dados = useLiveQuery(async () => {
@@ -146,9 +149,9 @@ export function GtaForm() {
     const lotes = await db.lotes.toArray();
     return { gta, props, lotes };
   }, [id]);
-  if (!dados) return <Topo titulo="GTA" />;
+  if (!dados || !fazendas) return <Topo titulo="GTA" />;
   if (!nova && !dados.gta) return (<><Topo titulo="GTA" /><main><p>GTA não encontrada.</p><Link to="/rastreabilidade" className="btn sec largo">Voltar</Link></main></>);
-  const propInicial = dados.gta?.propriedadeId ?? (Number(busca.get('fazenda')) || dados.props[0]?.id);
+  const propInicial = dados.gta?.propriedadeId ?? (Number(busca.get('fazenda')) || ativa || dados.props[0]?.id);
   return <FormGta key={id ?? 'nova'} gta={dados.gta ?? null} propInicial={propInicial} props={dados.props} lotes={dados.lotes} podeMudar={podeMudar}
     aoSair={() => nav(`/rastreabilidade?fazenda=${propInicial ?? ''}`, { replace: true })} aviso={aviso} />;
 }

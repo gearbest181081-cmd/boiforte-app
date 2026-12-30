@@ -372,12 +372,13 @@ export async function desfazerDesmama(id: number) {
  * Lotação dos módulos de pasto onde há grupo da Cria (usa lotacaoAlta do Pasto).
  * O peso do grupo vem dos animais da Cria (última pesagem ou peso de referência), não só do que foi anotado na entrada do piquete.
  */
-export async function lotacaoDaCria(hoje = hojeISO()): Promise<LotacaoCria[]> {
+export async function lotacaoDaCria(hoje = hojeISO(), fazenda: number | null = null): Promise<LotacaoCria[]> {
   const [modulos, piquetes, ocupacoes, ocupantes, grupos] = await Promise.all([
     db.modulos.toArray(), db.piquetes.toArray(), lerOcupacoes(hoje), ocupantesAtuais(hoje), db.grupos.toArray(),
   ]);
   const out: LotacaoCria[] = [];
   for (const m of modulos) {
+    if (fazenda && m.propriedadeId !== fazenda) continue;
     const meus = piquetes.filter((p) => p.moduloId === m.id);
     const ids = new Set(meus.map((p) => p.id));
     const daCria = grupos.filter((g) => !g.encerrado && g.piqueteId != null && ids.has(g.piqueteId));

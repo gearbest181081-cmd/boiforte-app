@@ -3032,6 +3032,155 @@ const sessaoFalsa = (id, email) => {
       await cl.close();
     }
 
+    if (nuvemNoBuild) {
+      console.log('37. Duas fazendas: a Cria pergunta a fazenda em todo lançamento e as telas separam');
+      const cz = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR' });
+      await cz.route(/supabase\.co/, (r) => r.abort());
+      const ID3 = '37373737-3737-4737-8737-373737373737';
+      await cz.addInitScript(([v, versao, id]) => {
+        if (localStorage.getItem('boiforte-sessao')) return;
+        localStorage.setItem('boiforte-sessao', v);
+        localStorage.setItem('boiforte-termos-aceitos', JSON.stringify([{ usuario: id, versao, em: new Date().toISOString(), enviado: true }]));
+      }, [sessaoFalsa(ID3, 'duas@exemplo.com'), VERSAO_LEGAL, ID3]);
+      const pz = await cz.newPage();
+      pz.on('pageerror', (e) => erros.push(e.message));
+      pz.on('dialog', (d) => d.accept());
+      const esperar = async (fn, ms = 8000) => { for (const fim = Date.now() + ms; Date.now() < fim; await pz.waitForTimeout(50)) if (await fn()) return true; return false; };
+      const printFaz = async (n, cheia = true) => {
+        await pz.evaluate(() => window.scrollTo(0, 0));
+        await pz.locator('.toast').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+        await pz.screenshot({ path: path.join(FOTOS, '37-' + n + '.png'), fullPage: cheia });
+      };
+      const novaFazenda = async (nome, primeira) => {
+        await pz.goto(URL + '#/fazenda');
+        if (!primeira) await pz.getByRole('button', { name: /fazenda$/i }).filter({ hasText: '+' }).click();
+        await pz.locator('input[name=fazendaNome]').fill(nome);
+        await pz.getByRole('button', { name: 'Salvar fazenda' }).click();
+        await pz.getByRole('heading', { name: nome }).waitFor();
+      };
+      const novoLote = async (nome, qtd, fazenda) => {
+        await pz.goto(URL + '#/lotes/novo');
+        await pz.locator('input[name=nome]').fill(nome);
+        if (fazenda) await pz.locator('select[name=fazenda]').selectOption({ label: fazenda });
+        await pz.locator('input[name=qtd]').fill(qtd);
+        await pz.locator('input[name=pesoEntrada]').fill('300');
+        await pz.getByRole('button', { name: 'Salvar lote' }).click();
+        await pz.getByRole('heading', { name: nome }).first().waitFor();
+      };
+      await novaFazenda('Boa Vista', true);
+      await pz.goto(URL + '#/cria');
+      await pz.getByRole('link', { name: '+ Grupo de manejo' }).waitFor();
+      confere(await pz.getByTestId('filtroFazenda').count() === 0, 'com uma fazenda só, a Cria não pergunta a fazenda');
+      await novaFazenda('Santa Rita', false);
+
+      const novoGrupo = async (nome, fazenda) => {
+        await pz.goto(URL + '#/cria');
+        await pz.getByRole('link', { name: '+ Grupo de manejo' }).click();
+        await pz.locator('input[name=grupoNome]').fill(nome);
+        if (!(await pz.locator('select[name=grupoFazenda]').inputValue())) {
+          await pz.getByRole('button', { name: 'Salvar' }).click();
+          await pz.locator('.toast', { hasText: /fazenda/i }).waitFor();
+          confere(true, 'grupo novo não salva sem dizer a fazenda');
+        }
+        await pz.locator('select[name=grupoFazenda]').selectOption({ label: fazenda });
+        await pz.getByRole('button', { name: 'Salvar' }).click();
+        await pz.getByRole('heading', { name: nome }).first().waitFor();
+      };
+      const novaVaca = async (brinco, fazenda, grupo) => {
+        await pz.goto(URL + '#/cria/animal/novo');
+        await pz.locator('select[name=fazendaAtiva]').selectOption({ label: fazenda });
+        await pz.locator('select[name=criaGrupo]').selectOption({ label: grupo });
+        await pz.locator('input[name=criaBrinco]').fill(brinco);
+        await pz.locator('input[name=criaNascimento]').fill('2019-05-01');
+        if (brinco === 'R1') await printFaz('cria-animal');
+        await pz.getByRole('button', { name: 'Salvar' }).click();
+        await pz.getByRole('heading', { name: 'Crias e reprodução' }).waitFor();
+      };
+      const opcoes = (nome) => pz.locator(`select[name=${nome}] option`).allInnerTexts();
+      await novoGrupo('Vacas da sede', 'Boa Vista');
+      await novoGrupo('Vacas do retiro', 'Santa Rita');
+      await novaVaca('B1', 'Boa Vista', 'Vacas da sede');
+      await pz.goto(URL + '#/cria/animal/novo');
+      await pz.locator('select[name=fazendaAtiva]').selectOption({ label: 'Santa Rita' });
+      await pz.locator('select[name=criaGrupo] option', { hasText: 'Vacas do retiro' }).waitFor({ state: 'attached' });
+      confere(!(await opcoes('criaGrupo')).some((o) => o.includes('sede')), 'animal novo: escolhida a Santa Rita, só aparecem os grupos dela');
+      await novaVaca('R1', 'Santa Rita', 'Vacas do retiro');
+      for (const [rota, campo, o] of [['varios', 'variosGrupo', 'vários de uma vez'], ['evento', 'evVaca', 'parto'], ['pesar', 'pesGrupo', 'pesagem'], ['desmama', 'desGrupo', 'desmama']]) {
+        await pz.goto(URL + '#/cria/' + (rota === 'varios' ? 'animal/varios' : rota === 'evento' ? 'evento/parto' : rota));
+        await pz.getByTestId('filtroFazenda').waitFor({ timeout: 8000 }).catch(() => {});
+        const tem = await pz.locator('select[name=fazendaAtiva]').count() === 1;
+        await pz.locator(`select[name=${campo}]`).waitFor({ timeout: 5000 }).catch(() => {});
+        const ops = await opcoes(campo);
+        confere(tem && !ops.some((x) => /sede|^B1/.test(x)), `${o}: pergunta a fazenda e só mostra o que é dela (${ops.join(' / ')})`);
+      }
+      await pz.goto(URL + '#/cria/evento/monta');
+      await pz.getByTestId('filtroFazenda').waitFor();
+      confere(await pz.getByText('B1', { exact: true }).count() === 0 && await pz.getByText('R1', { exact: true }).count() > 0, 'monta: só as vacas da fazenda escolhida');
+      await pz.goto(URL + '#/cria/evento/parto');
+      await pz.locator('select[name=evVaca]').selectOption({ label: 'R1' });
+      await pz.locator('input[name=evBzBrinco]').fill('R1-1');
+      await pz.getByRole('radio', { name: 'Fêmea' }).click();
+      await pz.locator('input[name=evBzPeso]').fill('31');
+      await printFaz('cria-parto');
+      await pz.getByRole('button', { name: 'Salvar' }).click();
+      await pz.locator('.toast').waitFor();
+      await pz.goto(URL + '#/cria');
+      await pz.locator('select[name=fazendaAtiva]').selectOption('');
+      confere(await esperar(async () => (await pz.getByTestId('parteFazenda').count()) === 2), 'Cria com todas as fazendas: grupos separados pelo nome da fazenda');
+      const partes = await pz.getByTestId('parteFazenda').allInnerTexts();
+      confere(/Santa Rita[\s\S]*Vacas do retiro/.test(partes.join('#').split('#')[1] ?? ''), 'o que foi lançado na Santa Rita ficou na Santa Rita');
+      await printFaz('cria-todas');
+      await pz.locator('select[name=fazendaAtiva]').selectOption({ label: 'Santa Rita' });
+      await pz.getByText('Vacas da sede').first().waitFor({ state: 'detached' });
+      await printFaz('cria-uma');
+
+      await pz.locator('select[name=fazendaAtiva]').selectOption('');
+      await novoLote('RIP sede', '30', 'Boa Vista');
+      await novoLote('TIP retiro', '60', 'Santa Rita');
+      await pz.goto(URL + '#/lotes');
+      confere(await esperar(async () => (await pz.getByTestId('parteFazenda').count()) === 2), 'Lotes: separados por fazenda');
+      await printFaz('lotes');
+      await pz.locator('select[name=fazendaAtiva]').selectOption({ label: 'Santa Rita' });
+      await pz.getByText('RIP sede').first().waitFor({ state: 'detached' });
+      confere(await pz.getByText('TIP retiro').count() > 0, 'Lotes: escolhida a fazenda, só os lotes dela');
+      await pz.locator('select[name=fazendaAtiva]').selectOption('');
+
+      const lancar = async (valor, fazenda) => {
+        await pz.goto(URL + '#/lotes');
+        await pz.goto(URL + '#/financeiro?aba=lancamentos&acao=novo');
+        await pz.locator('input[name=lancValor]').fill(valor);
+        await pz.locator('.toast').waitFor({ state: 'hidden' }); // o aviso do lançamento anterior
+        if (!fazenda) {
+          await pz.getByRole('button', { name: /^Salvar/ }).click();
+          await pz.locator('.toast', { hasText: 'Escolha de qual fazenda é.' }).waitFor();
+          confere(true, 'gasto geral não salva sem dizer de qual fazenda é');
+        }
+        await pz.locator('select[name=lancFazenda]').selectOption(fazenda ? { label: fazenda } : 'todas');
+        if (fazenda) await printFaz('gasto');
+        await pz.getByRole('button', { name: /^Salvar/ }).click();
+        await pz.locator('.toast', { hasText: 'Lançamento salvo.' }).waitFor();
+      };
+      await lancar('900', 'Santa Rita');
+      await lancar('500', null);
+      const resultado = async (fazenda) => {
+        await pz.goto(URL + '#/financeiro?aba=resultado');
+        await pz.locator('select[name=fazendaAtiva]').selectOption(fazenda ? { label: fazenda } : '');
+        await pz.getByTestId('dicaFazenda').waitFor({ state: fazenda ? 'visible' : 'detached' });
+        return Number((await pz.getByTestId('resultadoPeriodo').innerText()).replace(/[^\d,-]/g, '').replace(',', '.'));
+      };
+      const [rTodas, rRita, rVista] = [await resultado(null), await resultado('Santa Rita'), await resultado('Boa Vista')];
+      confere(rTodas === -1400 && rRita < -900 && rVista < 0 && rVista > -500 && Math.abs(rRita + rVista - rTodas) < 0.02, `Dinheiro: Santa Rita ${rRita} + Boa Vista ${rVista} = todas ${rTodas}`);
+      await resultado('Santa Rita');
+      await printFaz('dinheiro');
+      for (const [rota, n] of [['', 'inicio'], ['trato', 'trato'], ['pasto', 'pasto'], ['sanidade', 'saude'], ['relatorios', 'relatorios'], ['pesagem', 'pesagem'], ['funcionarios', 'funcionarios']]) {
+        await pz.goto(URL + '#/' + rota);
+        const ok = await pz.getByTestId('filtroFazenda').first().waitFor({ timeout: 6000 }).then(() => true, () => false);
+        confere(ok, `${n}: tem a escolha da fazenda`);
+        await printFaz(n);
+      }
+      await cz.close();
+    }
+
     confere(erros.length === 0, 'nenhum erro de JavaScript' + (erros.length ? ': ' + erros.join(' | ') : ''));
   } catch (e) {
     console.log('ERRO: ' + e.message);

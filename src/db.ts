@@ -268,10 +268,12 @@ export interface Lancamento {
   id?: number; gid?: string; data: string; tipo: 'despesa' | 'receita'; categoria: Categoria; descricao?: string; valor: number;
   loteId?: number | null; // vazio = custo indireto, rateado entre os lotes
   grupoId?: number | null; // custo de um grupo de manejo da Cria (entra no custo do bezerro desmamado)
+  propriedadeId?: number | null; // gasto geral de uma fazenda só (rateia entre o gado dela). Vazio = de todas as fazendas
   origem?: 'manual' | 'compra_lote' | 'entrada_lote' | 'sanidade'; refId?: number; criadoEm: number;
   compraQtd?: number; compraPreco?: number; compraComissao?: number; compraFrete?: number; compraNf?: number;
 }
-export interface CustoFixo { id?: number; gid?: string; nome: string; valorMensal: number; desde: string; ate?: string | null; criadoEm: number }
+/** propriedadeId: custo de uma fazenda só (rateia entre o gado dela). Vazio = de todas as fazendas. */
+export interface CustoFixo { id?: number; gid?: string; propriedadeId?: number | null; nome: string; valorMensal: number; desde: string; ate?: string | null; criadoEm: number }
 export interface Venda {
   id?: number; gid?: string; loteId: number; data: string; tipo: 'venda' | 'morte'; cabecas: number; pesoMedio?: number; modo?: 'arroba' | 'cabeca'; preco?: number;
   rendimento?: number; comissaoPct?: number; frete?: number; outros?: number; valorBruto: number; valorLiquido: number; comprador?: string; obs?: string; criadoEm: number;
@@ -284,7 +286,8 @@ export interface EventoSanitario {
 export interface Lembrete { id?: number; gid?: string; titulo: string; mes: number; dia: number; antecedenciaDias: number; obs?: string; criadoEm: number }
 /** Funcionário da fazenda. Salário + encargos (por mês) entram no custo da fazenda e da @ produzida. */
 export interface Funcionario {
-  id?: number; gid?: string; nome: string; funcao: string; salario: number; encargos?: number; admissao: string; saida?: string | null;
+  id?: number; gid?: string; propriedadeId?: number | null; // fazenda onde trabalha (vazio = todas)
+  nome: string; funcao: string; salario: number; encargos?: number; admissao: string; saida?: string | null;
   telefone?: string; usuarioId?: string | null; // conta do app (pessoa da equipe na nuvem); vazio = não usa o app
   obs?: string; criadoEm: number;
 }
@@ -774,6 +777,8 @@ export async function excluirPropriedade(id: number) {
     for (const g of await db.grupos.where('propriedadeId').equals(id).primaryKeys()) await excluirGrupoInteiro(g);
     for (const m of await db.modulos.where('propriedadeId').equals(id).primaryKeys()) await excluirModulo(m);
     await db.gtas.where('propriedadeId').equals(id).delete();
+    // Gastos gerais, custos fixos e funcionários só desta fazenda (os de todas as fazendas ficam).
+    for (const t of [db.lancamentos, db.custosFixos, db.funcionarios]) await t.filter((r: { propriedadeId?: number | null }) => r.propriedadeId === id).delete();
     await db.propriedades.delete(id);
   });
 }

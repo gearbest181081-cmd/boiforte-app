@@ -16,6 +16,8 @@ import { carregarTudo, custoCriaPeriodo } from '../hooks';
 import { usePapel, useVeDinheiro } from '../nuvem/useNuvem';
 import { rs } from './Nutricao';
 import { mensagemDeErro } from '../erros';
+import { criaDaFazenda, desmamasDaFazenda } from '../fazendas';
+import { FiltroFazenda, PorFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
 
 /** Tudo da Cria de uma vez (as telas fazem as contas a partir daqui). */
 export async function carregarCria() {
@@ -30,7 +32,9 @@ export type DadosTelaCria = Awaited<ReturnType<typeof carregarCria>>;
 type Aba = 'rebanho' | 'reproducao' | 'desmama' | 'indices' | 'decisoes';
 
 export function Cria() {
-  const d = useCria();
+  const tudo = useCria();
+  const { ativa } = useFazendaAtiva();
+  const d = useMemo(() => tudo && criaDaFazenda(tudo, ativa), [tudo, ativa]);
   const papel = usePapel();
   const [aba, setAba] = useState<Aba>(() => (sessionStorage.getItem('cria-aba') as Aba) || 'rebanho');
   const mudar = (a: Aba) => { setAba(a); try { sessionStorage.setItem('cria-aba', a); } catch { /* sem armazenamento */ } };
@@ -43,6 +47,7 @@ export function Cria() {
       <Topo titulo="Cria" />
       <main>
         <p className="mudo">Vacas, touros e bezerros até a desmama. Aqui se trabalha com <b>grupo de manejo</b>; os lotes ficam para RIP, TIP e Confinamento.</p>
+        <FiltroFazenda />
         <div className="grade quatro">
           <Indicador rotulo="Matrizes" valor={conta('matriz')} />
           <Indicador rotulo="Novilhas" valor={conta('novilha')} />
@@ -64,9 +69,9 @@ export function Cria() {
         <div style={{ height: 14 }} />
         {aba === 'rebanho' && <Rebanho d={d} hoje={hoje} />}
         {aba === 'reproducao' && <Reproducao d={d} hoje={hoje} />}
-        {aba === 'desmama' && <AbaDesmama d={d} hoje={hoje} />}
-        {aba === 'indices' && <Indices d={d} hoje={hoje} />}
-        {aba === 'decisoes' && <Decisoes d={d} hoje={hoje} />}
+        {aba === 'desmama' && <AbaDesmama d={d} hoje={hoje} fazenda={ativa} />}
+        {aba === 'indices' && <Indices d={d} hoje={hoje} fazenda={ativa} />}
+        {aba === 'decisoes' && <Decisoes d={d} hoje={hoje} fazenda={ativa} />}
       </main>
     </>
   );
@@ -91,7 +96,7 @@ function Rebanho({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
     <>
       <h2>Grupos de manejo</h2>
       {grupos.length === 0 && <div className="dica">Comece criando um grupo (ex.: “Vacas do retiro”, “Touros”, “Novilhas de reposição”). Depois lance os animais nele.</div>}
-      {grupos.map((g) => {
+      <PorFazenda itens={grupos} fazendaDe={(g) => g.propriedadeId} cabecas={(g) => cabecasGrupo(g.id!, d.animais)}>{(g) => {
         const p = g.piqueteId ? pq.get(g.piqueteId) : undefined;
         const ua = uaGrupo(g.id!, d.animais, d.pesos);
         return (
@@ -101,7 +106,7 @@ function Rebanho({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
             <p className="mudo" style={{ margin: '6px 0 0' }}>{p ? `Piquete ${p.nome}` : 'Sem piquete'} · {fmtNum(ua, 1)} UA{p?.areaHa ? ` · ${fmtNum(ua / p.areaHa, 2)} UA/ha` : ''}</p>
           </Link>
         );
-      })}
+      }}</PorFazenda>
       <div className="botoes">
         {podeGrupo && <Link to="/cria/grupo/novo" className="btn sec">+ Grupo de manejo</Link>}
         {papel !== 'consultor' && <Link to="/cria/animal/novo" className="btn sec">+ Animal</Link>}
@@ -221,7 +226,9 @@ function FormEstacao({ fechar, aviso }: { fechar: () => void; aviso: (m: string,
 
 // ---------- Desmama ----------
 
-function AbaDesmama({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
+function AbaDesmama({ d, hoje, fazenda }: { d: DadosTelaCria; hoje: string; fazenda: number | null }) {
+  const daFazenda = new Set(desmamasDaFazenda(d.desmamas, d.grupos, fazenda).map((x) => x.id));
+  const desmamas = d.desmamas.filter((x) => daFazenda.has(x.id));
   const aviso = useAviso();
   const papel = usePapel();
   const bezerros = d.animais.filter((a) => ativoCria(a) && a.categoria === 'bezerro')
@@ -241,8 +248,8 @@ function AbaDesmama({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
           extra={p ? `desmama ${fmtData(p.data)} com ~${fmtNum(p.peso, 0)} kg${a.creep ? ' (creep)' : ''}${p.diasFaltando <= 0 ? ' · já na idade' : ''}` : 'sem data de nascimento'} />
       ))}
       <h2>Pacotes de desmama</h2>
-      {d.desmamas.length === 0 && <p className="mudo">Nenhuma desmama feita.</p>}
-      {[...d.desmamas].sort((a, b) => (a.data < b.data ? 1 : -1)).map((x) => (
+      {desmamas.length === 0 && <p className="mudo">Nenhuma desmama feita.</p>}
+      {[...desmamas].sort((a, b) => (a.data < b.data ? 1 : -1)).map((x) => (
         <div key={x.id} className="cartao">
           <div className="linha-lote"><h3>Desmama {x.ano} · versão {x.versao}</h3><span className="num">{x.cabecas} cab</span></div>
           <p className="mudo" style={{ margin: '4px 0' }}>
@@ -263,7 +270,7 @@ function AbaDesmama({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
 
 // ---------- IPM e custo ----------
 
-function Indices({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
+function Indices({ d, hoje, fazenda }: { d: DadosTelaCria; hoje: string; fazenda: number | null }) {
   const veDinheiro = useVeDinheiro();
   const matrizes = d.animais.filter((a) => ativoCria(a) && a.categoria === 'matriz');
   const linhas = useMemo(() => calcularIpm(matrizes, d.eventos, d.animais, d.desmamas, d.estacoes, hoje), [d, hoje]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -279,7 +286,7 @@ function Indices({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
         <Indicador rotulo="Crias machos" valor={tot.m + tot.f ? `${Math.round((tot.m / (tot.m + tot.f)) * 100)}%` : '—'} />
         <Indicador rotulo="Crias fêmeas" valor={tot.m + tot.f ? `${Math.round((tot.f / (tot.m + tot.f)) * 100)}%` : '—'} />
       </div>
-      {veDinheiro && <CustoBezerro d={d} hoje={hoje} />}
+      {veDinheiro && <CustoBezerro d={d} hoje={hoje} fazenda={fazenda} />}
       <h2>Possíveis descartes</h2>
       {descarte.length === 0 && <p className="mudo">Nenhuma vaca com motivo para descarte agora.</p>}
       {descarte.map((l) => (
@@ -310,16 +317,17 @@ function Indices({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
   );
 }
 
-function CustoBezerro({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
+function CustoBezerro({ d, hoje, fazenda }: { d: DadosTelaCria; hoje: string; fazenda: number | null }) {
+  const desmamas = desmamasDaFazenda(d.desmamas, d.grupos, fazenda);
   const tudo = useLiveQuery(carregarTudo);
-  const anos = [...new Set([Number(hoje.slice(0, 4)), ...d.desmamas.map((x) => x.ano)])].sort((a, b) => b - a);
-  const [ano, setAno] = useState(String(anos.find((a) => d.desmamas.some((x) => x.ano === a)) ?? anos[0]));
+  const anos = [...new Set([Number(hoje.slice(0, 4)), ...desmamas.map((x) => x.ano)])].sort((a, b) => b - a);
+  const [ano, setAno] = useState(String(anos.find((a) => desmamas.some((x) => x.ano === a)) ?? anos[0]));
   if (!tudo) return null;
   // safra: os 12 meses que terminam na desmama do ano (custo de manter vacas, touros e bezerros nesse tempo)
-  const desm = d.desmamas.filter((x) => x.ano === Number(ano));
+  const desm = desmamas.filter((x) => x.ano === Number(ano));
   const ate = desm.length ? desm.map((x) => x.data).sort().pop()! : `${ano}-12-31`;
   const de = `${Number(ate.slice(0, 4)) - 1}${ate.slice(4)}`;
-  const custo = custoCriaPeriodo(tudo, de, ate);
+  const custo = custoCriaPeriodo(tudo, de, ate, fazenda);
   const c = custoBezerro(custo.total, desm);
   return (
     <div className="cartao">
@@ -343,9 +351,9 @@ function CustoBezerro({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
 
 // ---------- Decisões ----------
 
-function Decisoes({ d, hoje }: { d: DadosTelaCria; hoje: string }) {
+function Decisoes({ d, hoje, fazenda }: { d: DadosTelaCria; hoje: string; fazenda: number | null }) {
   const veDinheiro = useVeDinheiro();
-  const lotacao = useLiveQuery(() => lotacaoDaCria(hoje), [hoje]);
+  const lotacao = useLiveQuery(() => lotacaoDaCria(hoje, fazenda), [hoje, fazenda]);
   const lista = decisoesCria({ ...d, hoje, lotacao });
   return (
     <>

@@ -4,7 +4,7 @@
 // (Chave nova do localStorage com dado da pessoa ou da fazenda? Ponha aqui. O teste rastros.test.ts confere.)
 
 /** Dados da fazenda. */
-export const RASTROS_DA_FAZENDA = ['boiforte-consultor', 'boiforte-whats-dono'] as const;
+export const RASTROS_DA_FAZENDA = ['boiforte-consultor', 'boiforte-whats-dono', 'boiforte-fazenda-ativa'] as const;
 /** Dados de quem estava na conta. */
 export const RASTROS_DA_CONTA = [
   ...RASTROS_DA_FAZENDA, 'boiforte-consultor-dados', 'boiforte-meu-nome', 'boiforte-ultimo-email', 'boiforte-assinatura',

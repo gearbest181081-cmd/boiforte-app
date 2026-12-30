@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { FiltroFazenda, useFazendaAtiva } from '../components/FiltroFazenda';
+import { sanidadeDaFazenda } from '../fazendas';
 import { Link } from 'react-router-dom';
 import { usePodeCadastrar, usePodeLancar } from '../nuvem/useNuvem';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -119,6 +121,7 @@ function FormEvento({ alvo, qtd, aoTerminar }: { alvo: AlvoSanidade; qtd: number
 export function Sanidade() {
   useEffect(() => { garantirLembretesPadrao().catch(() => {}); }, []);
   const dados = useLiveQuery(async () => ({ eventos: await db.sanidade.toArray(), lotes: await db.lotes.toArray(), lembretes: await db.lembretes.toArray(), grupos: await db.grupos.toArray(), animais: await db.animais.toArray() }));
+  const { ativa } = useFazendaAtiva();
   const aviso = useAviso();
   const apagar = useApagar();
   const [titulo, setTitulo] = useState('');
@@ -128,8 +131,8 @@ export function Sanidade() {
   const podeCadastrar = usePodeCadastrar(); // lembretes do calendário: dono e gerente
   if (!dados) return <Topo titulo="Sanidade" voltar />;
   const hoje = hojeISO();
-  const pend = pendenciasSanidade(eventosSanidadeAtivos(dados.eventos, dados.lotes, dados.grupos, dados.animais), [], hoje, 30);
-  const carencias = dados.lotes.filter((l) => !l.encerrado).map((l) => ({ l, c: emCarencia(dados.eventos, l.id!, hoje) })).filter((x) => x.c);
+  const pend = pendenciasSanidade(eventosSanidadeAtivos(sanidadeDaFazenda(dados.eventos, dados, ativa), dados.lotes, dados.grupos, dados.animais), [], hoje, 30);
+  const carencias = dados.lotes.filter((l) => !l.encerrado && (!ativa || l.propriedadeId === ativa)).map((l) => ({ l, c: emCarencia(dados.eventos, l.id!, hoje) })).filter((x) => x.c);
   const addLembrete = async () => {
     if (!titulo.trim()) return aviso('Escreva o lembrete.', true);
     try { await db.lembretes.add({ titulo: titulo.trim(), mes: Number(mes), dia: Number(dia), antecedenciaDias: 15, criadoEm: Date.now() }); setTitulo(''); }
@@ -139,6 +142,7 @@ export function Sanidade() {
     <>
       <Topo titulo="Sanidade" voltar />
       <main>
+        <FiltroFazenda />
         {podeLancar && <Link to="/lotes?escolher=saude" className="btn largo" data-testid="sanLancar">💉 Lançar vacina ou remédio</Link>}
         <h2>Próximos 30 dias</h2>
         {pend.length === 0 && <p className="mudo">Nada agendado. Para lançar ou agendar uma dose, toque em <b>Lançar vacina ou remédio</b> e escolha o lote.</p>}

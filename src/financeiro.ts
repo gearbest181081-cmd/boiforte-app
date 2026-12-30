@@ -23,16 +23,18 @@ export type CategoriaReceita = keyof typeof CATEGORIAS_RECEITA;
 export type Categoria = CategoriaDespesa | CategoriaReceita;
 export const NOMES_CATEGORIA: Record<string, string> = { ...CATEGORIAS_DESPESA, ...CATEGORIAS_RECEITA, nutricao: 'Nutrição', fixos: 'Custos fixos rateados', folha: 'Salários dos funcionários', oportunidade: 'Custo de oportunidade' };
 
-export interface LancamentoFin { data: string; tipo: 'despesa' | 'receita'; categoria: Categoria; valor: number; loteId?: number | null; grupoId?: number | null }
-export interface CustoFixoFin { nome: string; valorMensal: number; desde: string; ate?: string | null }
+export interface LancamentoFin { data: string; tipo: 'despesa' | 'receita'; categoria: Categoria; valor: number; loteId?: number | null; grupoId?: number | null; propriedadeId?: number | null }
+export interface CustoFixoFin { nome: string; valorMensal: number; desde: string; ate?: string | null; propriedadeId?: number | null }
 export interface VendaFin { loteId: number; data: string; tipo: 'venda' | 'morte'; cabecas: number; pesoMedio?: number; valorLiquido: number }
 export interface FornecimentoFin { loteId: number; data: string; custo: number }
-export interface FuncionarioFin { salario: number; encargos?: number; admissao: string; saida?: string | null }
+export interface FuncionarioFin { salario: number; encargos?: number; admissao: string; saida?: string | null; propriedadeId?: number | null }
 /** Lançamento de nutrição (ração, sal, suplemento) lançado à mão, sem passar pelo Trato. */
 export const ehNutricao = (l: { tipo: string; categoria: string }) => l.tipo === 'despesa' && l.categoria === 'nutricao';
 
 export interface LoteFin {
   id: number; nome: string; dataEntrada: string; qtdCabecas: number; encerrado?: boolean; dataSaida?: string | null;
+  /** Fazenda do lote: gasto geral de uma fazenda só é dividido entre os lotes dela. */
+  propriedadeId?: number | null;
   /** Animais acrescentados depois do começo (src/entradas.ts): contam do dia da entrada em diante. */
   entradas?: EntradaFin[];
 }
@@ -50,7 +52,7 @@ export const custoMensalFuncionario = (f: FuncionarioFin) => f.salario + (f.enca
 export function folhaComoFixos(funcionarios: FuncionarioFin[]): CustoFixoFin[] {
   return funcionarios
     .filter((f) => custoMensalFuncionario(f) > 0)
-    .map((f) => ({ nome: 'folha', valorMensal: custoMensalFuncionario(f), desde: f.admissao, ate: f.saida ?? null }));
+    .map((f) => ({ nome: 'folha', valorMensal: custoMensalFuncionario(f), desde: f.admissao, ate: f.saida ?? null, propriedadeId: f.propriedadeId }));
 }
 
 /** Folha do mês de hoje: soma de quem está trabalhando (sem data de saída ou saída depois de hoje). */
@@ -109,6 +111,7 @@ function inicioDoMes(d: string): string { return d.slice(0, 8) + '01'; }
  * Rateia custos indiretos entre os lotes:
  * - lançamento sem lote (e sem grupo da Cria): dividido pelas cabeça-dias de cada lote no mês do lançamento;
  * - custo fixo mensal: cada dia vale valorMensal × 12 ÷ 365, dividido pelas cabeças do dia.
+ * Gasto de uma fazenda (propriedadeId): só entre os lotes dela. Sem fazenda: entre os lotes de todas, como sempre foi.
  * Retorna R$ por lote até a data `ate`.
  */
 export function ratear(lotes: LoteFin[], saidas: VendaFin[], lancamentos: LancamentoFin[], fixos: CustoFixoFin[], ate: string): Map<number, number> {
@@ -122,11 +125,13 @@ export function ratear(lotes: LoteFin[], saidas: VendaFin[], lancamentos: Lancam
     if (!v) { v = lotes.map((l) => cabecasNoDia(l, saidas, d)); cab.set(d, v); }
     return v;
   };
+  /** Cabeças que dividem o gasto: as da fazenda dele, ou todas. */
+  const paga = (v: number[], fazenda?: number | null) => (fazenda ? v.map((c, i) => (lotes[i].propriedadeId === fazenda ? c : 0)) : v);
   for (const l of lancamentos) {
     if (l.tipo !== 'despesa' || l.loteId || l.grupoId || l.data > ate) continue; // de lote ou da Cria: custo direto, não rateia
     const ini = inicioDoMes(l.data), fim = fimDoMes(l.data);
     const pesos = lotes.map(() => 0);
-    for (let d = ini; d <= fim; d = somaDias(d, 1)) diaCab(d).forEach((c, i) => { pesos[i] += c; });
+    for (let d = ini; d <= fim; d = somaDias(d, 1)) paga(diaCab(d), l.propriedadeId).forEach((c, i) => { pesos[i] += c; });
     const total = pesos.reduce((a, b) => a + b, 0);
     if (!total) continue;
     lotes.forEach((lt, i) => out.set(lt.id, out.get(lt.id)! + (l.valor * pesos[i]) / total));
@@ -136,13 +141,56 @@ export function ratear(lotes: LoteFin[], saidas: VendaFin[], lancamentos: Lancam
     const fim = f.ate && f.ate < ate ? f.ate : ate;
     const porDia = (f.valorMensal * 12) / 365;
     for (let d = de; d <= fim; d = somaDias(d, 1)) {
-      const c = diaCab(d);
+      const c = paga(diaCab(d), f.propriedadeId);
       const total = c.reduce((a, b) => a + b, 0);
       if (!total) continue;
       lotes.forEach((lt, i) => { if (c[i]) out.set(lt.id, out.get(lt.id)! + (porDia * c[i]) / total); });
     }
   }
   return out;
+}
+
+/**
+ * Recorta os gastos e as receitas para ver o dinheiro de UMA fazenda. O que é dela (do lote, do grupo da Cria ou lançado
+ * para ela) entra inteiro. O que é de todas as fazendas entra pela parte dela nas cabeça-dias do mês, a mesma ideia do
+ * rateio. Somando as fazendas dá o total (menos os meses sem gado em nenhuma, que não têm como dividir).
+ * Os custos fixos de todas viram um pedaço por mês, porque a parte da fazenda muda de um mês para o outro.
+ */
+export function recorteDaFazenda<L extends LancamentoFin>(p: {
+  fazenda: number; lotes: LoteFin[]; grupos: { id?: number; propriedadeId: number }[]; saidas: VendaFin[];
+  lancamentos: L[]; fixos: CustoFixoFin[]; folha: CustoFixoFin[]; ate: string;
+}): { lancamentos: L[]; fixos: CustoFixoFin[]; folha: CustoFixoFin[] } {
+  const donoLote = new Map(p.lotes.map((l) => [l.id, l.propriedadeId]));
+  const donoGrupo = new Map(p.grupos.map((g) => [g.id, g.propriedadeId]));
+  const cache = new Map<string, number>();
+  const parte = (dia: string) => {
+    const ini = inicioDoMes(dia);
+    let v = cache.get(ini);
+    if (v == null) {
+      let dela = 0, total = 0;
+      for (const l of p.lotes) { const c = cabecaDias(l, p.saidas, ini, fimDoMes(ini)); total += c; if (l.propriedadeId === p.fazenda) dela += c; }
+      v = total ? dela / total : 0;
+      cache.set(ini, v);
+    }
+    return v;
+  };
+  const lancamentos = p.lancamentos.flatMap((l) => {
+    const dono = l.loteId ? donoLote.get(l.loteId) : l.grupoId ? donoGrupo.get(l.grupoId) : l.propriedadeId;
+    if (l.loteId || l.grupoId || dono) return dono === p.fazenda ? [l] : [];
+    const x = parte(l.data);
+    return x ? [{ ...l, valor: l.valor * x }] : [];
+  });
+  const cortar = (fixos: CustoFixoFin[]) => fixos.flatMap((f) => {
+    if (f.propriedadeId) return f.propriedadeId === p.fazenda ? [f] : [];
+    const fim = f.ate && f.ate < p.ate ? f.ate : p.ate;
+    const out: CustoFixoFin[] = [];
+    for (let d = f.desde; d <= fim; d = somaDias(fimDoMes(d), 1)) {
+      const x = parte(d), fimMes = fimDoMes(d);
+      if (x) out.push({ ...f, valorMensal: f.valorMensal * x, desde: d, ate: fimMes < fim ? fimMes : fim });
+    }
+    return out;
+  });
+  return { lancamentos, fixos: cortar(p.fixos), folha: cortar(p.folha) };
 }
 
 // ---------- DRE por lote ----------

@@ -25,12 +25,12 @@ export const REFERENCIAS: Record<string, Referencias> = {
   batidas: { campos: { formulaId: 'formulas' }, listas: { itens: { ingredienteId: 'ingredientes' } } },
   fornecimentos: { campos: { loteId: 'lotes', formulaId: 'formulas' } },
   config: { campos: {} },
-  lancamentos: { campos: { loteId: 'lotes', grupoId: 'grupos', refId: { porCampo: 'origem', mapa: { compra_lote: 'lotes', entrada_lote: 'lotes', sanidade: 'sanidade' } } } },
-  custosFixos: { campos: {} },
+  lancamentos: { campos: { loteId: 'lotes', grupoId: 'grupos', propriedadeId: 'propriedades', refId: { porCampo: 'origem', mapa: { compra_lote: 'lotes', entrada_lote: 'lotes', sanidade: 'sanidade' } } } },
+  custosFixos: { campos: { propriedadeId: 'propriedades' } },
   vendas: { campos: { loteId: 'lotes' } },
   sanidade: { campos: { loteId: 'lotes', grupoId: 'grupos', animalId: 'animais' } },
   lembretes: { campos: {} },
-  funcionarios: { campos: {} }, // usuarioId é o id da conta (não é registro): o servidor confere que é da equipe
+  funcionarios: { campos: { propriedadeId: 'propriedades' } }, // usuarioId é o id da conta (não é registro): o servidor confere que é da equipe
   anotacoes: { campos: { moduloId: 'modulos', piqueteId: 'piquetes' } },
   grupos: { campos: { propriedadeId: 'propriedades', piqueteId: 'piquetes' } },
   estacoes: { campos: {} },
